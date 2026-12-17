@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [Windows 测试](https://github.com/Sanjeever/lxnt/actions/runs/50064419096)已通过七个程序，覆盖参数和重复写入。检查 [argv.s](test/fixtures/argv.s) 中的字节扫描。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，已到达 `0x4d63a5: NEG RAX`。在辅助向量中提供 ELF 程序头信息，再评估 musl 初始化。
+1. [七个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50064933783)已通过，覆盖 UTF-8 参数和字节扫描。检查 [binary.s](test/fixtures/binary.s) 的有符号位移回归测试。
+2. 在辅助向量中提供程序头、入口和页大小。修正启动布局后，使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 重新验证 `lxnt exec .tmp/busybox echo LXNT`。
 
 ## 待验证
 

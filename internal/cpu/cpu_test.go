@@ -186,6 +186,23 @@ func TestMemoryFaults(t *testing.T) {
 	}
 }
 
+func TestNegativeDisplacement(t *testing.T) {
+	c := New(code{
+		0x4c, 0x8d, 0x05, 0xf9, 0xff, 0xff, 0xff, // lea r8,[rip-7]
+		0x48, 0x8d, 0x87, 0x00, 0xff, 0xff, 0xff, // lea rax,[rdi-256]
+		0x0f, 0x05,
+	}, 0, 0, 3)
+	c.Regs[RDI] = 300
+	if err := c.Run(); err != nil || c.Regs[R8] != 0 || c.Regs[RAX] != 44 {
+		t.Fatalf("rip relative %#x, base relative %#x: %v", c.Regs[R8], c.Regs[RAX], err)
+	}
+	// moffs64 为完整地址，高 32 位不能丢失。
+	c = New(code{0x48, 0xa1, 0, 0, 0, 0, 1, 0, 0, 0, 0x0f, 0x05}, 0, 0, 2)
+	if err := c.Run(); !errors.Is(err, io.EOF) {
+		t.Fatalf("absolute address: %v", err)
+	}
+}
+
 func TestSignedStackArithmetic(t *testing.T) {
 	for _, tc := range []struct {
 		insn               code

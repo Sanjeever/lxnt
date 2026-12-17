@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [Windows tests](https://github.com/Sanjeever/lxnt/actions/runs/50064419096) passed all seven fixtures including arguments and repeated stores. Check the byte scan in [argv.s](test/fixtures/argv.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) reaches `0x4d63a5: NEG RAX`. Supply the ELF program headers in the auxiliary vector before evaluating musl initialization.
+1. [Seven Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50064933783) passed, including UTF-8 arguments and byte scans. Check the signed displacement regression in [binary.s](test/fixtures/binary.s).
+2. Supply program headers, entry and page size in the auxiliary vector. Recheck `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) after correcting the startup layout.
 
 ## Pending verification
 

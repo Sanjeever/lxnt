@@ -10,6 +10,10 @@ import (
 // 解码器在 64 位寻址模式下给出通用寄存器或 RIP。段和地址宽度前缀在取指时拒绝。
 func (c *CPU) address(m x86asm.Mem, next uint64) uint64 {
 	addr := uint64(m.Disp)
+	// x86asm 将 disp32 解码为无符号数。无基址、无 SIB 的 moffs64 保留完整地址。
+	if m.Base != 0 || m.Scale != 0 {
+		addr = uint64(int64(int32(m.Disp)))
+	}
 	switch m.Base {
 	case 0:
 	case x86asm.RIP:

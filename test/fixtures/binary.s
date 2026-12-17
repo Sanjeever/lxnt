@@ -5,6 +5,10 @@ payload:
 .text
 .global _start
 _start:
+    lea _start(%rip), %rax
+    mov $_start, %r8d
+    cmp %r8, %rax
+    jne failed
     mov %rsp, %r8
     and $-16, %r8
     cmp %rsp, %r8
