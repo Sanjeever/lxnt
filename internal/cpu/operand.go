@@ -79,8 +79,8 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		}
 		dst.write(c.address(mem, next))
 		return nil
-	case x86asm.INC:
-		result, flags := arithmetic(dst.read(), 1, dst.mask, true)
+	case x86asm.INC, x86asm.DEC:
+		result, flags := arithmetic(dst.read(), 1, dst.mask, inst.Op == x86asm.INC)
 		c.flags = flags&^1 | c.flags&1
 		dst.write(result)
 		return nil

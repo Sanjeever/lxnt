@@ -33,6 +33,7 @@ phdr:
     lea __ehdr_start+64(%rip), %r8
     cmp %r8, %rdx
     jne failed
+    mov %rdx, %r12
     jmp checked
 phent:
     cmp $56, %rdx
@@ -43,6 +44,7 @@ phnum:
     and $65535, %eax
     cmp %rax, %rdx
     jne failed
+    mov %rdx, %r13
     jmp checked
 pagesz:
     cmp $4096, %rdx
@@ -53,6 +55,22 @@ checked:
 done:
     cmp $5, %edi
     jne failed
+    cmp $0, %r13
+    jbe failed
+    cmp $65535, %r13
+    ja failed
+    xor %ecx, %ecx
+headers:
+    mov (%r12), %eax
+    cmp $1, %eax
+    jne skip
+    inc %ecx
+skip:
+    add $56, %r12
+    dec %r13
+    jne headers
+    test %ecx, %ecx
+    je failed
     mov $15, %edi
     jmp finish
 failed:

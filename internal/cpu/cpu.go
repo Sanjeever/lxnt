@@ -116,15 +116,15 @@ func (c *CPU) Run() error {
 				}
 				c.Regs[index] = value
 			}
-		case x86asm.JMP, x86asm.JE, x86asm.JNE:
+		case x86asm.JMP, x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
 				return unsupported(c.IP, inst)
 			}
-			if inst.Op == x86asm.JMP || (inst.Op == x86asm.JE) == (c.flags&zeroFlag != 0) {
+			if c.takeBranch(inst.Op) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.TEST:
+		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.TEST:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
@@ -181,6 +181,25 @@ func unsupported(ip uint64, inst x86asm.Inst) error {
 }
 
 const zeroFlag = 1 << 6
+
+func (c *CPU) takeBranch(op x86asm.Op) bool {
+	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
+	switch op {
+	case x86asm.JE:
+		return zero
+	case x86asm.JNE:
+		return !zero
+	case x86asm.JA:
+		return !carry && !zero
+	case x86asm.JBE:
+		return carry || zero
+	case x86asm.JB:
+		return carry
+	case x86asm.JAE:
+		return !carry
+	}
+	return op == x86asm.JMP
+}
 
 func arithmetic(a, b, mask uint64, add bool) (uint64, uint64) {
 	d := (a - b) & mask

@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. 检查 [auxv.s](test/fixtures/auxv.s) 在 Windows 上的结果。[位移修复](https://github.com/Sanjeever/lxnt/actions/runs/50065590756)后，本机用 Clang 和 LLD 构建的样例已通过。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，遍历辅助向量时停在 `0x4bec68: JA .+9`。测试无符号条件跳转和程序头遍历。
+1. [八个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50066141022)已通过。检查 [auxv.s](test/fixtures/auxv.s) 的程序头循环。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d63a5: NEG RAX`。测试线程局部存储的对齐运算。
 
 ## 待验证
 

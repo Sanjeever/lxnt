@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. Check [auxv.s](test/fixtures/auxv.s) on Windows. It passed locally with Clang and LLD after the [displacement fix](https://github.com/Sanjeever/lxnt/actions/runs/50065590756).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4bec68: JA .+9` when scanning auxiliary entries. Test unsigned branches and program header iteration.
+1. [All eight Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50066141022) passed. Check the program header loop in [auxv.s](test/fixtures/auxv.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d63a5: NEG RAX`. Test thread-local storage alignment arithmetic.
 
 ## Pending verification
 

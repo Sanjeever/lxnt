@@ -247,3 +247,29 @@ func TestRegisterOperations(t *testing.T) {
 		t.Fatalf("32-bit mov: %+v, %v", c, err)
 	}
 }
+
+func TestUnsignedBranches(t *testing.T) {
+	for _, tc := range []struct {
+		op    byte
+		taken [3]bool
+	}{
+		{0x77, [3]bool{false, false, true}}, // JA
+		{0x76, [3]bool{true, true, false}},  // JBE
+		{0x72, [3]bool{true, false, false}}, // JB
+		{0x73, [3]bool{false, true, true}},  // JAE
+	} {
+		for i, x := range []uint64{0, 1, ^uint64(0)} {
+			c := New(code{0x48, 0x83, 0xf8, 1, tc.op, 2, 0x0f, 5, 0x0f, 5}, 0, 0, 3)
+			c.Regs[RAX] = x
+			if err := c.Run(); err != nil || (c.IP == 10) != tc.taken[i] {
+				t.Errorf("op %#x value %#x: ip %d, %v", tc.op, x, c.IP, err)
+			}
+		}
+	}
+	c := New(code{0x48, 0xff, 0xc8, 0x0f, 0x05}, 0, 0, 2)
+	c.flags |= 1
+	c.Regs[RAX] = 1
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0 || c.Regs[R11] != 0x247 {
+		t.Fatalf("dec: %+v, %v", c, err)
+	}
+}
