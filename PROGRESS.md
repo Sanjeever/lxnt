@@ -16,7 +16,7 @@
 
 ## Next actions
 
-1. Check the Windows benchmark for the first guest write and full process lifetime.
+1. Recheck Windows with QueryPerformanceCounter. [Run 50061103258](https://github.com/Sanjeever/lxnt/actions/runs/50061103258) reported a zero median for the first write with the original timer.
 2. Measure interpreter costs and document gaps before the static BusyBox experiment.
 
 ## Pending verification

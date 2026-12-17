@@ -16,7 +16,7 @@
 
 ## 下一步
 
-1. 查看 Windows 首次来宾写入及完整进程耗时的基准结果。
+1. 用 QueryPerformanceCounter 在 Windows 复测。[运行 50061103258](https://github.com/Sanjeever/lxnt/actions/runs/50061103258) 中原计时器测得的首次写入中位数为零。
 2. 测量解释器开销，记录运行静态 BusyBox 前的差距。
 
 ## 待验证

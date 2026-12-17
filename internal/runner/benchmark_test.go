@@ -12,14 +12,14 @@ import (
 )
 
 type timedOutput struct {
-	start  time.Time
+	start  time.Duration
 	first  time.Duration
 	output bytes.Buffer
 }
 
 func (w *timedOutput) Write(p []byte) (int, error) {
 	if w.output.Len() == 0 {
-		w.first = time.Since(w.start)
+		w.first = benchmarkTime() - w.start
 	}
 	return w.output.Write(p)
 }
@@ -36,7 +36,7 @@ func BenchmarkHello(b *testing.B) {
 		for i := range samples {
 			var out timedOutput
 			var stderr bytes.Buffer
-			out.start = time.Now()
+			out.start = benchmarkTime()
 			f, err := os.Open(path)
 			if err != nil {
 				b.Fatal(err)
@@ -57,9 +57,9 @@ func BenchmarkHello(b *testing.B) {
 			cmd := exec.Command(cli, "exec", path)
 			var out, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &stderr
-			start := time.Now()
+			start := benchmarkTime()
 			err := cmd.Run()
-			samples[i] = time.Since(start)
+			samples[i] = benchmarkTime() - start
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 42 || out.String() != "LXNT\n" || stderr.String() != "ok\n" {
 				b.Fatalf("stdout %q, stderr %q, exec %v", out.Bytes(), stderr.Bytes(), err)
@@ -71,6 +71,9 @@ func BenchmarkHello(b *testing.B) {
 
 func reportLatency(b *testing.B, samples []time.Duration) {
 	b.StopTimer()
+	if slices.Min(samples) <= 0 {
+		b.Fatal("non-positive latency sample")
+	}
 	// Go 基准测试先单独运行一次，再按指定次数采样。
 	if len(samples) == 1 {
 		b.Logf("first observation: %v", samples[0])
