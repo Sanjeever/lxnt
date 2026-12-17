@@ -31,7 +31,7 @@ go test -v -count=1 ./...
 
 ## 静态 BusyBox
 
-[BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。Linux 记录 `echo`、`cat` 和空目录下 `ls -a` 的输出及退出状态。对照用例包括普通、无参数和 UTF-8 的 `echo`，二进制管道、空输入和缺失文件的 `cat`，以及空目录的 `ls -a .`。Windows 单独下载相同摘要的 BusyBox，使用 `lxnt exec` 运行相同参数，逐字节对比两个输出流，并核对退出状态和独立诊断文件。工作流不分发 BusyBox。
+[BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。Linux 记录 `echo`、`cat` 和空目录下 `ls -a` 的输出及退出状态。对照用例包括普通、无参数和 UTF-8 的 `echo`，二进制管道、空输入和缺失文件的 `cat`，以及空目录的 `ls -a .`。双文件测试会把 Linux 使用的两个文件一起传到 Windows，通过 `--file` 逆序载入，对比 `cat` 的拼接结果和 `ls -a .` 的排序。Windows 单独下载相同摘要的 BusyBox，使用 `lxnt exec` 运行相同参数，逐字节对比两个输出流，并核对退出状态和独立诊断文件。工作流不分发 BusyBox。
 
 ## 差分测试
 

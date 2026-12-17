@@ -14,8 +14,8 @@
 
 ## Next actions
 
-1. Check [file.s](test/fixtures/file.s) for file mode, size, read position and sendfile output on Windows.
-2. Verify BusyBox cat and ls with explicit files. Local macOS arm64 checks passed for a binary file and a two-file listing.
+1. [Run 50086762099](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) matched all 18 Linux fixtures on Windows, including regular file metadata and bytes. Verify the two-file BusyBox cat and ls comparisons.
+2. Once the applets pass, establish the first dynamically linked Alpine reference for Phase 2.
 
 ## Pending verification
 

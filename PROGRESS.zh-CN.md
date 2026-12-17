@@ -14,8 +14,8 @@
 
 ## 下一步
 
-1. 核对 [file.s](test/fixtures/file.s) 在 Windows 上的文件模式、大小、读取位置和 sendfile 输出。
-2. 验证 BusyBox cat 和 ls 对指定文件的处理。macOS arm64 本机已通过二进制文件和双文件列表检查。
+1. [运行 50086762099](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) 已在 Windows 上通过 18 个 Linux 测试程序，覆盖普通文件元数据和内容。核对 BusyBox cat 和 ls 的双文件测试。
+2. 小程序通过后，为 Phase 2 建立首个动态链接的 Alpine 基准。
 
 ## 待验证
 

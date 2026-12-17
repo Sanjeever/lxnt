@@ -87,6 +87,30 @@ jobs:
           test "$status" -eq 0
           printf '.\n..\n' | cmp - ../results/listing.out
           test ! -s ../results/listing.err
+      - name: Trace regular files and a nonempty directory
+        shell: bash
+        run: |
+          tracer=$(command -v strace)
+          mkdir .tmp/files
+          cd .tmp/files
+          printf 'LXNT\x00\xff\r\n' >sample.bin
+          printf 'second\n' >second.txt
+          chmod 444 sample.bin second.txt
+          cp sample.bin second.txt ../results/
+          observe_files() {
+            local name=$1 status=0
+            shift
+            timeout 5s env -i "$tracer" -o "../$name.trace" ../busybox "$@" \
+              >"../results/$name.out" 2>"../results/$name.err" || status=$?
+            cat "../$name.trace"
+            printf '%s\n' "$status" >"../results/$name.status"
+            test "$status" -eq 0
+            test ! -s "../results/$name.err"
+          }
+          observe_files joined cat sample.bin second.txt
+          cat sample.bin second.txt | cmp - ../results/joined.out
+          observe_files nonempty ls -a .
+          printf '.\n..\nsample.bin\nsecond.txt\n' | cmp - ../results/nonempty.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: busybox-results
@@ -127,10 +151,11 @@ jobs:
         timeout-minutes: 1
         shell: bash
         run: |
+          files=()
           compare_applet() {
             local name=$1 status=0
             shift
-            LXNT_DIAGNOSTICS=".tmp/$name.log" .tmp/lxnt.exe exec .tmp/busybox "$@" \
+            LXNT_DIAGNOSTICS=".tmp/$name.log" .tmp/lxnt.exe exec "${files[@]}" .tmp/busybox "$@" \
               >".tmp/$name.out" 2>".tmp/$name.err" || status=$?
             cat ".tmp/$name.log"
             test ! -s ".tmp/$name.log"
@@ -146,3 +171,6 @@ jobs:
           printf '' | compare_applet eof cat
           compare_applet missing cat missing
           compare_applet listing ls -a .
+          files=(--file .tmp/results/second.txt --file .tmp/results/sample.bin)
+          compare_applet joined cat sample.bin second.txt
+          compare_applet nonempty ls -a .
