@@ -96,9 +96,40 @@ func TestLimitAndFaults(t *testing.T) {
 			t.Errorf("fetch %x: %v", b, err)
 		}
 	}
-	for _, b := range []code{{0xf4}, {0xff, 0xe0}, {0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
+	for _, b := range []code{{0xf4}, {0xff, 0xe0}, {0x8a, 0x00}, {0xf0, 0x0f, 0x05}} {
 		if err := New(b, 0, 0, 5).Run(); err == nil || !strings.Contains(err.Error(), "unsupported") {
 			t.Errorf("instruction %x: %v", b, err)
+		}
+	}
+}
+
+func TestMemoryOperands(t *testing.T) {
+	b := make(code, 80)
+	copy(b, code{
+		0x48, 0x8d, 0x7c, 0xc2, 0xf8, // lea rdi,[rdx+rax*8-8]
+		0x48, 0x89, 0x37, // mov [rdi],rsi
+		0x4c, 0x8b, 0x47, 0x00, // mov r8,[rdi]
+		0x89, 0x77, 0x08, // mov [rdi+8],esi
+		0x44, 0x8b, 0x4f, 0x08, // mov r9d,[rdi+8]
+		0x0f, 0x05,
+	})
+	b[68] = 0xab
+	c := New(b, 0, 0, 6)
+	c.Regs[RDX], c.Regs[RAX], c.Regs[RSI], c.Regs[R9] = 40, 3, 0x1234567887654321, ^uint64(0)
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Regs[RDI] != 56 || c.Regs[R8] != c.Regs[RSI] || c.Regs[R9] != 0x87654321 || b[68] != 0xab {
+		t.Fatalf("memory operands: %+v, %x", c, b[56:])
+	}
+}
+
+func TestMemoryFaults(t *testing.T) {
+	for _, b := range []code{{0x48, 0x8b, 0x37}, {0x48, 0x89, 0x37}} {
+		c := New(b, 0, 0, 1)
+		c.Regs[RSI] = 99
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSI] != 99 {
+			t.Fatalf("memory fault: %+v, %v", c, err)
 		}
 	}
 }

@@ -118,6 +118,12 @@ func (c *CPU) Run() error {
 				next += uint64(rel)
 			}
 		case x86asm.MOV, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND:
+			if dest, ok := inst.Args[0].(x86asm.Mem); ok && inst.Op == x86asm.MOV {
+				if err := c.store(inst, dest, next); err != nil {
+					return err
+				}
+				break
+			}
 			dst, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || dst < x86asm.EAX || dst > x86asm.R15 {
 				return unsupported(c.IP, inst)
@@ -129,23 +135,16 @@ func (c *CPU) Run() error {
 			}
 			if inst.Op == x86asm.LEA {
 				mem, ok := inst.Args[1].(x86asm.Mem)
-				if !ok || mem.Base != x86asm.RIP || mem.Index != 0 {
+				if !ok {
 					return unsupported(c.IP, inst)
 				}
-				*reg = (next + uint64(mem.Disp)) & mask
+				*reg = c.address(mem, next) & mask
 			} else {
-				var value uint64
-				switch src := inst.Args[1].(type) {
-				case x86asm.Imm:
-					value = uint64(src) & mask
-				case x86asm.Reg:
-					if src < x86asm.EAX || src > x86asm.R15 {
-						return unsupported(c.IP, inst)
-					}
-					value = c.Regs[(src-x86asm.EAX)%16] & mask
-				default:
-					return unsupported(c.IP, inst)
+				value, err := c.source(inst, next)
+				if err != nil {
+					return err
 				}
+				value &= mask
 				switch inst.Op {
 				case x86asm.MOV:
 					*reg = value

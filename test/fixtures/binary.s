@@ -27,10 +27,16 @@ finish:
     syscall
 
 payload_size:
+    lea 8(%rsp), %r10
+    mov (%r10), %rax
+    cmp $1, %rax
+    jne failed
     mov $7, %r9d
     xor $3, %r9d
     push %r9
-    pop %rdx
+    mov (%rsp), %rdx
+    mov %r10, (%rsp)
+    pop %r8
     ret
 
 .section .note.GNU-stack,"",@progbits
