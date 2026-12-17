@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory"}
 
 func input(name string) *bytes.Reader {
 	if name == "input" {

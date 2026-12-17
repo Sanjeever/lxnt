@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. Check the directory buffer initialization in [stat.s](test/fixtures/stat.s).
-2. On macOS arm64, `ls -a .` exits 0 with no output after getdents64 returns -ENOSYS. Linux lists `.` and `..`. Implement enumeration, descriptor flags and vectored output.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50082791997). Check [directory enumeration](test/fixtures/directory.s) on Windows.
+2. On macOS arm64, ls -a . reads two directory entries and reaches BSF at 0x4d2da0. Implement the scan and verify writev against the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50082125872).
 
 ## Pending verification
 

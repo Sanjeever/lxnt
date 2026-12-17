@@ -57,3 +57,30 @@ func TestDescriptorLifetime(t *testing.T) {
 		t.Fatalf("read directory: %d %v", got, err)
 	}
 }
+
+func TestDirectoryCursor(t *testing.T) {
+	mem := make(data, 64)
+	copy(mem, ".\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.open(0, 0x90000) != 3 || task.open(0, 0) != 4 {
+		t.Fatal("open")
+	}
+	if task.fcntl(3, 1, 0) != 1 || task.fcntl(3, 2, 0) != 0 || task.fcntl(3, 1, 0) != 0 {
+		t.Fatal("descriptor flags")
+	}
+	if task.getdents64(3, 8, 23) != einval || task.getdents64(3, 60, 24) != efault {
+		t.Fatal("entry errors")
+	}
+	if task.getdents64(3, 8, 24) != 24 || string(mem[27:29]) != ".\x00" {
+		t.Fatal("first entry")
+	}
+	if task.getdents64(3, 8, 48) != 24 || string(mem[27:30]) != "..\x00" || task.getdents64(3, 8, 48) != 0 {
+		t.Fatal("second entry and EOF")
+	}
+	if task.getdents64(4, 8, 48) != 48 || task.close(3) != 0 || task.getdents64(3, 8, 48) != ebadf {
+		t.Fatal("independent handles")
+	}
+	if task.open(0, 0) != 3 || task.getdents64(3, 8, 48) != 48 {
+		t.Fatal("stale cursor")
+	}
+}

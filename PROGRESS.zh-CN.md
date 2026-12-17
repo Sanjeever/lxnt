@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. 检查 [stat.s](test/fixtures/stat.s) 的目录缓冲区初始化。
-2. 在 macOS arm64 上，`ls -a .` 遇到 getdents64 返回 -ENOSYS 后退出 0，输出为空。Linux 列出 `.` 和 `..`。实现目录枚举、描述符标志和向量写入。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50082791997)。核对 [Windows 目录枚举测试](test/fixtures/directory.s)。
+2. 在 macOS arm64 上，ls -a . 已读取两个目录项，停在 0x4d2da0 的 BSF。实现位扫描并对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50082125872)验证 writev。
 
 ## 待验证
 

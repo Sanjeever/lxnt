@@ -15,13 +15,16 @@ const (
 	sysOpen          = 2
 	sysClose         = 3
 	sysStat          = 4
+	sysLstat         = 6
 	sysMmap          = 9
 	sysMunmap        = 11
 	sysBrk           = 12
 	sysRtSigprocmask = 14
+	sysIoctl         = 16
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysExit          = 60
+	sysFcntl         = 72
 	sysGetuid        = 102
 	sysGetgid        = 104
 	sysSetuid        = 105
@@ -30,6 +33,7 @@ const (
 	sysGetegid       = 108
 	sysArchPrctl     = 158
 	sysGettid        = 186
+	sysGetdents64    = 217
 	sysSetTidAddress = 218
 	sysExitGroup     = 231
 
@@ -60,7 +64,7 @@ type Task struct {
 	clearChildTID  uint64
 	blocked        uint64
 	rootCreated    time.Time
-	fds            [1024]descriptor
+	fds            [1024]fdEntry
 	Memory         Memory
 	Stdin          io.Reader
 	readErr        error
@@ -71,7 +75,7 @@ type Task struct {
 // 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem,
-		fds: [1024]descriptor{stdinFD, stdoutFD, stderrFD}, Stdout: stdout, Stderr: stderr}
+		fds: [1024]fdEntry{{kind: stdinFD}, {kind: stdoutFD}, {kind: stderrFD}}, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
@@ -110,8 +114,18 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
 	case sysRtSigprocmask:
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
-	case sysStat:
+	case sysStat, sysLstat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysGetdents64:
+		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
+	case sysFcntl:
+		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
+	case sysIoctl:
+		if t.descriptor(uint32(c.args[0])) == closedFD {
+			complete(r, ebadf)
+		} else {
+			complete(r, enotty)
+		}
 	case sysOpen:
 		complete(r, t.open(c.args[0], uint32(c.args[1])))
 	case sysClose:

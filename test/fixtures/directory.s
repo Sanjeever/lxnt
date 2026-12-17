@@ -1,0 +1,56 @@
+.section .rodata
+path:
+    .asciz "."
+.text
+.global _start
+_start:
+    sub $64, %rsp
+    mov $2, %eax
+    lea path(%rip), %rdi
+    mov $0x90000, %esi
+    syscall
+    test %rax, %rax
+    js failed
+    mov %eax, %edi
+    mov $72, %eax
+    mov $1, %esi
+    syscall
+    cmp $1, %rax
+    jne failed
+    mov $72, %eax
+    mov $2, %esi
+    xor %edx, %edx
+    syscall
+    test %rax, %rax
+    jne failed
+    mov %rsp, %rsi
+    mov $48, %edx
+    mov $217, %eax
+    syscall
+    cmp $48, %rax
+    jne failed
+    cmpw $24, 16(%rsp)
+    jne failed
+    cmpw $24, 40(%rsp)
+    jne failed
+    cmpb $4, 18(%rsp)
+    jne failed
+    cmpb $4, 42(%rsp)
+    jne failed
+    mov $217, %eax
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $23, %edi
+    jmp finish
+failed:
+    mov $1, %edi
+finish:
+    mov $60, %eax
+    syscall
+
+.section .note.GNU-stack,"",@progbits
