@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All fifteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50077813938) passed. Check sign-extended pushes in [mapping.s](test/fixtures/mapping.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4bfa39: BT ESI, R8L`. The guest wrote LXNT plus LF but the CLI failed with 125 during cleanup. Test the complete exit path. See the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
+1. [Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50078363355) passed. Check register bit tests during unmapping in [mapping.s](test/fixtures/mapping.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` now matches the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677) for stdout, stderr and exit 0. The same pinned executable also passed local checks for no arguments and `-n` with UTF-8. Compare all three cases on Windows.
 
 ## Pending verification
 

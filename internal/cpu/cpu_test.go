@@ -505,6 +505,17 @@ func TestUnsignedDivision(t *testing.T) {
 	}
 }
 
+func TestRegisterBitTest(t *testing.T) {
+	for _, tc := range []struct{ idx, carry uint64 }{{0, 0}, {31, 1}, {63, 1}, {32, 0}} {
+		c := New(code{0x44, 0x0f, 0xa3, 0xc6, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RSI], c.Regs[R8] = 0x180000000, tc.idx
+		c.flags = 0x247
+		if err := c.Run(); err != nil || c.flags != 0x246|tc.carry || c.Regs[RSI] != 0x180000000 {
+			t.Errorf("bit %d: %+v, %v", tc.idx, c, err)
+		}
+	}
+}
+
 type readOnly struct{ code }
 
 func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }

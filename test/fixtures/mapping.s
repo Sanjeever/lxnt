@@ -50,6 +50,12 @@ _start:
     call check_fault
     cmpq $42, 4096(%r12)
     jne failed
+    mov 4096(%r12), %eax
+    mov $33, %ecx
+    bt %ecx, %eax
+    jae failed
+    bt $0, %rax
+    jb failed
     mov $11, %eax
     mov %r12, %rdi
     mov $8192, %esi

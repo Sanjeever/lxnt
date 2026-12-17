@@ -109,6 +109,17 @@ func (c *CPU) Run() error {
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
+		case x86asm.BT:
+			base, ok := c.register(inst.Args[0])
+			if !ok {
+				return unsupported(c.IP, inst)
+			}
+			index, err := c.readOperand(inst, 1, next)
+			if err != nil {
+				return err
+			}
+			index &= uint64(bits.Len64(base.mask) - 1)
+			c.flags = c.flags&^1 | (base.read()>>index)&1
 		case x86asm.DIV:
 			if inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes != 8 {
 				return unsupported(c.IP, inst)

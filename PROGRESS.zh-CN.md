@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50077813938)已通过。核对 [mapping.s](test/fixtures/mapping.s) 的立即数符号扩展。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4bfa39: BT ESI, R8L`。来宾已写出 LXNT 和换行符，CLI 在清理阶段返回 125。验证完整退出流程。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
+1. [Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50078363355)已通过。核对 [mapping.s](test/fixtures/mapping.s) 中解除映射前的寄存器位测试。
+2. 在 macOS arm64 上，`lxnt exec .tmp/busybox echo LXNT` 的两个输出流和退出码 0 均与 [Linux 基准](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)一致。同一份程序在本机还通过了无参数以及 `-n` 配合 UTF-8 的测试。在 Windows 上对比三种情况。
 
 ## 待验证
 
