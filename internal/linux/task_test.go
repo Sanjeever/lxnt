@@ -43,6 +43,36 @@ func TestInputBounds(t *testing.T) {
 	}
 }
 
+func TestWriteVectors(t *testing.T) {
+	mem := make(data, 64)
+	var out bytes.Buffer
+	tk := NewTask(mem, &out, shortWriter(3))
+	copy(mem[48:], "abcd")
+	for i, v := range []uint64{48, 2, ^uint64(0), 0, 50, 2} {
+		binary.LittleEndian.PutUint64(mem[i*8:], v)
+	}
+	if n, err := tk.writev(1, 0, 3); err != nil || n != 4 || out.String() != "abcd" {
+		t.Fatalf("writev: %d %q %v", n, out.String(), err)
+	}
+	if n, err := tk.writev(2, 0, 3); err != nil || n != 3 {
+		t.Fatalf("short: %d %v", n, err)
+	}
+	out.Reset()
+	binary.LittleEndian.PutUint64(mem[32:], 64)
+	if n, err := tk.writev(1, 0, 3); err != nil || n != 2 || out.String() != "ab" {
+		t.Fatalf("partial: %d %q %v", n, out.String(), err)
+	}
+	binary.LittleEndian.PutUint64(mem[40:], ^uint64(0))
+	for _, tc := range []struct {
+		addr, count uint64
+		want        int64
+	}{{0, 3, einval}, {0, 1025, einval}, {64, 1, efault}, {64, 0, 0}} {
+		if n, err := tk.writev(1, tc.addr, tc.count); err != nil || n != tc.want {
+			t.Errorf("%+v: %d %v", tc, n, err)
+		}
+	}
+}
+
 func (data) Brk(uint64) uint64 { panic("unexpected brk on a fixed test buffer") }
 func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")

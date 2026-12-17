@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50083373747). Check BSF in [directory.s](test/fixtures/directory.s).
-2. On macOS arm64, `ls -a .` now reaches writev (20), which returns -ENOSYS. Test two output vectors and partial writes.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50083895062). Check the two-vector [stdin round trip](test/fixtures/input.s).
+2. On macOS arm64, `ls -a .` writes `.\n` then stops at `0x4bfd62: LOCK OR`. Verify synchronization, final flush and process exit.
 
 ## Pending verification
 

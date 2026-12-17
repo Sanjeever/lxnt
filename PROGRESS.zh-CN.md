@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50083373747)。检查 [directory.s](test/fixtures/directory.s) 的 BSF。
-2. 在 macOS arm64 上，`ls -a .` 已调用 writev（20），返回 -ENOSYS。验证双向量输出和部分写入。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50083895062)。检查[标准输入回写](test/fixtures/input.s)的双向量输出。
+2. macOS arm64 上的 `ls -a .` 写入 `.\n` 后停在 `0x4bfd62: LOCK OR`。验证同步、剩余输出和退出状态。
 
 ## 待验证
 

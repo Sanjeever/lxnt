@@ -13,10 +13,18 @@ _start:
     call read_input
     cmp $8, %rax
     jne failed
+    sub $32, %rsp
+    mov %rsi, (%rsp)
+    movq $4, 8(%rsp)
+    add $4, %rsi
+    mov %rsi, 16(%rsp)
+    movq $4, 24(%rsp)
+    mov %rsp, %rsi
     mov $1, %edi
-    mov $1, %eax
-    mov $8, %edx
+    mov $20, %eax
+    mov $2, %edx
     syscall
+    add $32, %rsp
     cmp $8, %rax
     jne failed
     call read_input

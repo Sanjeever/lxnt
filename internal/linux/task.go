@@ -21,6 +21,7 @@ const (
 	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
+	sysWritev        = 20
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysExit          = 60
@@ -140,8 +141,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		} else {
 			complete(r, einval)
 		}
-	case sysWrite:
-		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
+	case sysWrite, sysWritev:
+		write := t.write
+		if c.number == sysWritev {
+			write = t.writev
+		}
+		result, err := write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
 			return 0, false, err
 		}
@@ -236,6 +241,40 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 }
 
 func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
+	return t.writeBuffers(fd, []buffer{{addr, count}})
+}
+
+type buffer struct{ addr, size uint64 }
+
+func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
+	if kind := t.descriptor(fd); kind != stdoutFD && kind != stderrFD {
+		return ebadf, nil
+	}
+	if count > 1024 {
+		return einval, nil
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	raw := t.buf[:count*16]
+	if err := t.Memory.Read(addr, raw); err != nil {
+		return efault, nil
+	}
+	vectors := make([]buffer, count)
+	var total uint64
+	for i := range vectors {
+		v := raw[i*16:]
+		size := binary.LittleEndian.Uint64(v[8:])
+		if size > 1<<63-1-total {
+			return einval, nil
+		}
+		total += size
+		vectors[i] = buffer{binary.LittleEndian.Uint64(v), size}
+	}
+	return t.writeBuffers(fd, vectors)
+}
+
+func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
 	case stdoutFD:
@@ -245,25 +284,41 @@ func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 	default:
 		return ebadf, nil
 	}
-	var done uint64
-	for done < count {
-		b := t.buf[:min(count-done, uint64(len(t.buf)))]
-		if err := t.Memory.Read(addr+done, b); err != nil {
-			if done > 0 {
-				break
+	// 聚合相邻向量，保留短写和后续来宾访问故障前已写出的字节数。
+	var done int64
+	used := 0
+	for _, v := range vectors {
+		for v.size > 0 {
+			n := int(min(uint64(len(t.buf)-used), v.size))
+			if err := t.Memory.Read(v.addr, t.buf[used:used+n]); err != nil {
+				if done == 0 && used == 0 {
+					return efault, nil
+				}
+				return t.flush(fd, dst, used, done)
 			}
-			return efault, nil
-		}
-		n, err := dst.Write(b)
-		if n > 0 {
-			done += uint64(n)
-		}
-		if err != nil && done == 0 {
-			return 0, fmt.Errorf("write guest fd %d: %w", fd, err)
-		}
-		if n != len(b) || err != nil {
-			break
+			used += n
+			v.addr += uint64(n)
+			v.size -= uint64(n)
+			if used == len(t.buf) {
+				total, err := t.flush(fd, dst, used, done)
+				if err != nil || total != done+int64(used) {
+					return total, err
+				}
+				done = total
+				used = 0
+			}
 		}
 	}
-	return int64(done), nil
+	return t.flush(fd, dst, used, done)
+}
+
+func (t *Task) flush(fd uint32, dst io.Writer, used int, done int64) (int64, error) {
+	if used == 0 {
+		return done, nil
+	}
+	n, err := dst.Write(t.buf[:used])
+	if err != nil && done == 0 && n == 0 {
+		return 0, fmt.Errorf("write guest fd %d: %w", fd, err)
+	}
+	return done + int64(n), nil
 }

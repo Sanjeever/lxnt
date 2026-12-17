@@ -26,6 +26,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
 | `ioctl` | 16 | Standard streams and directories return ENOTTY for terminal queries. |
+| `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Reject a nonseekable stdin source with EINVAL so guests can use read and write. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
