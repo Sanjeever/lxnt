@@ -10,8 +10,13 @@ import (
 
 const instructionLimit = 1_000_000
 
-func Exec(argv []string, file, stdin io.Reader, stdout, stderr io.Writer, paths ...string) (uint8, error) {
-	img, err := loader.Read(file)
+type Program struct {
+	ELF, Interpreter io.Reader
+	Files            []string
+}
+
+func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
+	img, err := loader.Load(program.ELF, program.Interpreter)
 	if err != nil {
 		return 0, err
 	}
@@ -19,9 +24,9 @@ func Exec(argv []string, file, stdin io.Reader, stdout, stderr io.Writer, paths 
 	if err != nil {
 		return 0, err
 	}
-	c := cpu.New(m, img.Entry, m.StackPointer, instructionLimit)
+	c := cpu.New(m, img.Start, m.StackPointer, instructionLimit)
 	task := linux.NewTask(m, stdout, stderr)
-	task.Files, err = snapshot(paths)
+	task.Files, err = snapshot(program.Files)
 	if err != nil {
 		return 0, err
 	}

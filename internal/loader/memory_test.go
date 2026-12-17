@@ -69,14 +69,14 @@ func TestStack(t *testing.T) {
 	if m.StackPointer%16 != 0 {
 		t.Fatalf("unaligned rsp %#x", m.StackPointer)
 	}
-	var header [144]byte
+	var header [160]byte
 	if err := m.Read(m.StackPointer, header[:]); err != nil {
 		t.Fatal(err)
 	}
 	if binary.LittleEndian.Uint64(header[:]) != 1 || !bytes.Equal(header[16:32], make([]byte, 16)) {
 		t.Fatalf("stack = %x", header)
 	}
-	for i, want := range []uint64{6, 4096, 3, 0x400040, 4, 56, 5, 2, 9, img.Entry, 25, stackTop - 16, 0, 0} {
+	for i, want := range []uint64{6, 4096, 3, 0x400040, 4, 56, 5, 2, 7, 0, 9, img.Entry, 25, stackTop - 16, 0, 0} {
 		if got := binary.LittleEndian.Uint64(header[32+i*8:]); got != want {
 			t.Errorf("auxv[%d] = %#x, want %#x", i, got, want)
 		}
@@ -85,7 +85,7 @@ func TestStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := binary.LittleEndian.Uint64(header[120:])
+	addr := binary.LittleEndian.Uint64(header[136:])
 	var first, second [16]byte
 	if err := m.Read(addr, first[:]); err != nil {
 		t.Fatal(err)

@@ -23,21 +23,35 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--file path]... <elf> [args...]", "execution failed"
+	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... <elf> [args...]", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--file 路径]... <elf> [参数...]", "执行失败"
+		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... <elf> [参数...]", "执行失败"
 	}
 	if len(args) < 2 || args[0] != "exec" {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
 	args = args[1:]
-	var files []string
-	for len(args) >= 2 && args[0] == "--file" {
-		files = append(files, args[1])
+	var program runner.Program
+	for len(args) >= 2 && (args[0] == "--file" || args[0] == "--interpreter") {
+		if args[0] == "--file" {
+			program.Files = append(program.Files, args[1])
+		} else {
+			if program.Interpreter != nil {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			ld, err := os.Open(args[1])
+			if err != nil {
+				fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+				return 125
+			}
+			defer ld.Close()
+			program.Interpreter = ld
+		}
 		args = args[2:]
 	}
-	if len(args) == 0 || args[0] == "--file" {
+	if len(args) == 0 || args[0] == "--file" || args[0] == "--interpreter" {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
@@ -47,7 +61,8 @@ func run(args []string) int {
 		return 125
 	}
 	defer f.Close()
-	status, err := runner.Exec(args, f, os.Stdin, os.Stdout, os.Stderr, files...)
+	program.ELF = f
+	status, err := runner.Exec(args, program, os.Stdin, os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 		return 125

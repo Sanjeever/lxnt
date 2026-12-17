@@ -12,7 +12,11 @@
 
 ## 初始栈
 
-入口栈按 16 字节对齐，包含 argc、argv、空环境和辅助向量。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
+入口栈按 16 字节对齐，包含 argc、argv、空环境和辅助向量。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
+
+## 解释器入口
+
+实验性 ET_DYN 加载使用固定偏移。主程序为 `0x555500000000`，解释器为 `0x400000000000`。调用方通过 `--interpreter` 提供文件。PT_INTERP 不会触发宿主路径查找。执行从解释器开始，AT_BASE 指向解释器基址，AT_ENTRY 和 AT_PHDR 描述主程序。重定位由来宾解释器负责。
 
 ## 首批行为
 

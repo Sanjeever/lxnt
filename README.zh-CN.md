@@ -6,7 +6,7 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
 
-**Phase 2 开发中。** Go 解释器在 [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) 运行[测试程序](test/fixtures)和 [BusyBox 1.35.0 的 `echo`、`cat` 和 `ls`](https://github.com/Sanjeever/lxnt/actions/runs/50087312491)，结果与 Linux 一致。当前支持[部分指令](docs/execution-backends.zh-CN.md)和[部分 Linux 系统调用](docs/linux-abi.zh-CN.md)。请使用可信的静态 ELF。LXNT 尚无[沙箱](docs/security.zh-CN.md)和容器支持。详见[开发进度](PROGRESS.zh-CN.md)。
+**Phase 2 开发中。** Go 解释器在 [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) 运行[测试程序](test/fixtures)和 [BusyBox 1.35.0 的 `echo`、`cat` 和 `ls`](https://github.com/Sanjeever/lxnt/actions/runs/50087312491)，结果与 Linux 一致。当前支持[部分指令](docs/execution-backends.zh-CN.md)和[部分 Linux 系统调用](docs/linux-abi.zh-CN.md)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)和容器支持。详见[开发进度](PROGRESS.zh-CN.md)。
 
 ## 运行基准程序
 
@@ -17,6 +17,8 @@ go build -o lxnt.exe ./cmd/lxnt
 .\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
 $LASTEXITCODE
 ```
+
+实验选项 `--interpreter <路径>` 可为带 PT_INTERP 的位置无关可执行文件显式提供解释器。已验证的范围见[开发进度](PROGRESS.zh-CN.md)。
 
 在 ELF 路径前添加 `--file <路径>`，按文件名把指定普通文件的只读副本放入来宾根目录。默认目录为空。该选项可重复使用，最多 256 个文件，合计 16 MiB。文件名不能重复。
 

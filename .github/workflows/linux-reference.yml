@@ -45,6 +45,11 @@ jobs:
               ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
               readelf -hW -lW ".tmp/reference/$name"
             done
+            as --64 test/fixtures/interpreter.s -o .tmp/interpreter.o
+            ld -m elf_x86_64 -shared -e _start .tmp/interpreter.o -o .tmp/reference/interpreter
+            as --64 test/fixtures/pie.s -o .tmp/pie.o
+            ld -m elf_x86_64 -pie --dynamic-linker ./interpreter -e _start .tmp/pie.o -o .tmp/reference/pie
+            readelf -hW -lW .tmp/reference/interpreter .tmp/reference/pie
           } | tee .tmp/reference/build.txt
 
       - name: Check raw output and exit status on Linux
@@ -85,7 +90,7 @@ jobs:
           test ! -s directory.stdout.bin
           test ! -s directory.stderr.bin
           test "$(id -u)" -ne 0
-          for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22; do
+          for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22 pie=24; do
             name=${spec%=*}
             status=0
             timeout 5s "./$name" >"$name.stdout.bin" 2>"$name.stderr.bin" || status=$?

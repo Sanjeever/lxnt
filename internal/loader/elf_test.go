@@ -98,3 +98,45 @@ func TestRead(t *testing.T) {
 		}
 	}
 }
+
+func TestInterpreterLayout(t *testing.T) {
+	program := fixture(t, func(h *elf.Header64, p []elf.Prog64) {
+		h.Type = uint16(elf.ET_DYN)
+		p[1] = elf.Prog64{Type: uint32(elf.PT_INTERP), Off: 176, Filesz: 3}
+	})
+	program = append(program, 'l', 'd', 0)
+	interp := fixture(t, func(h *elf.Header64, _ []elf.Prog64) { h.Type = uint16(elf.ET_DYN) })
+	img, err := Load(bytes.NewReader(program), bytes.NewReader(interp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Entry != programBase+0x400000 || img.Start != interpreterBase+0x400000 || img.phdr != programBase+0x400040 {
+		t.Fatalf("entry %#x start %#x phdr %#x", img.Entry, img.Start, img.phdr)
+	}
+	m, err := img.Map("pie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b [4]byte
+	for _, addr := range []uint64{img.Entry, img.Start} {
+		if _, err := m.Fetch(addr, b[:]); err != nil || string(b[:]) != "\x7fELF" {
+			t.Fatalf("fetch %#x: %x %v", addr, b, err)
+		}
+	}
+	if m.Brk(0) != programBase+0x401000 {
+		t.Fatalf("heap %#x", m.Brk(0))
+	}
+	overlap := fixture(t, func(h *elf.Header64, p []elf.Prog64) {
+		h.Type = uint16(elf.ET_DYN)
+		p[1].Vaddr = programBase - interpreterBase + 0x400000
+	})
+	for _, pair := range [][2][]byte{{program, overlap}, {program, program}, {interp, interp}, {program, fixture(t, nil)}, {program[:178], interp}} {
+		if _, err := Load(bytes.NewReader(pair[0]), bytes.NewReader(pair[1])); err == nil {
+			t.Error("accepted invalid interpreter pair")
+		}
+	}
+	program[len(program)-1] = 'x'
+	if _, err := Load(bytes.NewReader(program), bytes.NewReader(interp)); err == nil {
+		t.Fatal("unterminated PT_INTERP")
+	}
+}

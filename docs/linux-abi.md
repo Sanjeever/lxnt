@@ -12,7 +12,11 @@ The first target is the Linux x86-64 LP64 syscall ABI. Keep this contract separa
 
 ## Initial stack
 
-The 16-byte-aligned stack contains argc, argv, an empty environment and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_ENTRY, AT_RANDOM and AT_NULL. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address. AT_RANDOM points to 16 fresh random bytes per execution.
+The 16-byte-aligned stack contains argc, argv, an empty environment and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_ENTRY, AT_RANDOM and AT_NULL. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address. AT_RANDOM points to 16 fresh random bytes per execution.
+
+## Interpreter entry
+
+Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the program and `0x400000000000` for the interpreter. The caller supplies the file through `--interpreter`. PT_INTERP never triggers a host path lookup. Execution starts in the interpreter. AT_BASE identifies its load bias, while AT_ENTRY and AT_PHDR describe the main program. The guest interpreter owns relocation.
 
 ## First behaviors
 

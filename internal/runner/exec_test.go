@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie"}
 
 func guestFiles(dir, name string) []string {
 	if name == "file" {
@@ -48,7 +48,16 @@ func TestLinuxFixtures(t *testing.T) {
 			}
 			defer f.Close()
 			var stdout, stderr bytes.Buffer
-			status, err := Exec(append([]string{name}, arguments(name)...), f, input(name), &stdout, &stderr, guestFiles(dir, name)...)
+			program := Program{ELF: f, Files: guestFiles(dir, name)}
+			if name == "pie" {
+				ld, err := os.Open(filepath.Join(dir, "interpreter"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer ld.Close()
+				program.Interpreter = ld
+			}
+			status, err := Exec(append([]string{name}, arguments(name)...), program, input(name), &stdout, &stderr)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,6 +96,9 @@ func TestCLI(t *testing.T) {
 			defer cancel()
 			diag := filepath.Join(t.TempDir(), "diagnostics")
 			args := []string{"exec"}
+			if name == "pie" {
+				args = append(args, "--interpreter", filepath.Join(dir, "interpreter"))
+			}
 			for _, path := range guestFiles(dir, name) {
 				args = append(args, "--file", path)
 			}

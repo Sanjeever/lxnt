@@ -35,6 +35,7 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 		3, img.phdr, // AT_PHDR
 		4, uint64(binary.Size(elf.Prog64{})), // AT_PHENT
 		5, img.phnum, // AT_PHNUM
+		7, img.interpBase, // AT_BASE
 		9, img.Entry, // AT_ENTRY
 		25, stackTop - randomSize, // AT_RANDOM
 		0, 0, // AT_NULL

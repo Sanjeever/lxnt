@@ -9,5 +9,6 @@
 - Run trusted static Linux x86-64 ELF fixtures with `lxnt exec <elf> [args...]`. The Go interpreter supports a limited instruction set, stdin reads, stdout and stderr writes, heap resizing, private anonymous mappings, file metadata, signal masks, unprivileged guest user and group IDs, `getpid`, `gettid`, `set_tid_address`, `exit`, `exit_group` and guest FS base access via `arch_prctl`.
 - Run static BusyBox 1.35.0 `echo`, `cat` and `ls -a` on Windows x64, including stdin, missing files and read-only directory listings.
 - Pass read-only files to the guest with repeated `--file` options, up to 256 files and 16 MiB per invocation.
+- Load a position-independent program and start its explicitly supplied interpreter with the experimental `--interpreter` option.
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/
