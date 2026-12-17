@@ -228,6 +228,17 @@ func TestComplementAndPadding(t *testing.T) {
 	}
 }
 
+func TestPrefixedPadding(t *testing.T) {
+	c := New(code{0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0, 0, 0, 0, 0x0f, 5}, 0, 0, 2)
+	c.Regs[RAX] = ^uint64(0)
+	if err := c.Run(); err != nil || c.IP != 13 || c.Regs[RAX] != ^uint64(0) {
+		t.Fatalf("prefixed NOP: %+v %v", c, err)
+	}
+	if err := New(code{0xf0, 0x90, 0x0f, 5}, 0, 0, 2).Run(); err == nil {
+		t.Fatal("accepted LOCK NOP")
+	}
+}
+
 func TestZeroExtension(t *testing.T) {
 	c := New(code{
 		0x40, 0x0f, 0xb6, 0xf6, // movzx esi,sil
@@ -499,6 +510,11 @@ func TestSignedDivision(t *testing.T) {
 }
 
 func TestUnsignedDivision(t *testing.T) {
+	d := New(code{0xf7, 0xf1, 0x0f, 5}, 0, 0, 2)
+	d.Regs[RDX], d.Regs[RAX], d.Regs[RCX] = 0xffffffff00000001, 0xffffffff00000001, 2
+	if err := d.Run(); err != nil || d.Regs[RAX] != 1<<31 || d.Regs[RDX] != 1 {
+		t.Fatalf("32-bit division: %+v, %v", d, err)
+	}
 	b := code{0x49, 0xf7, 0xf7, 0x0f, 5}
 	c := New(b, 0, 0, 2)
 	c.Regs[RDX], c.Regs[RAX], c.Regs[R15] = 1, 1, 2

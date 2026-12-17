@@ -6,6 +6,7 @@
 
 ## 已验证
 
+- **解释器交接。** [运行 50088750729](https://github.com/Sanjeever/lxnt/actions/runs/50088750729) 在 Windows 上通过 19 个 ELF 用例。最小来宾解释器核对 AT_BASE 后跳转到 AT_ENTRY，位置无关主程序核对 AT_PHDR 后退出 24。
 - **Phase 2，Linux。** [运行 50088001550](https://github.com/Sanjeever/lxnt/actions/runs/50088001550) 在 Ubuntu x86-64 上显式调用 Alpine 3.22.8 musl。动态 echo 退出 0。shell 管道创建子进程，将 `LXNT\n` 重定向到 `result.bin`，退出 37。
 - **Phase 1。** [运行 50087312491](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) 在 Linux 和 Windows 10.0.26100 amd64 上对比同一份静态 BusyBox 1.35.0。echo、cat 和 ls 共九组调用的两个输出流和退出状态均一致，覆盖二进制输入、缺失文件和非空目录。
 - **Phase 0 和 ABI 扩展。** [18 个 Linux 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50086762099)已通过 Go 运行器和 Windows CLI 测试，覆盖 0444 权限、文件大小及读取偏移。异常输入返回 125，诊断单独保存。详见[指令范围](docs/execution-backends.zh-CN.md)、[Linux ABI](docs/linux-abi.zh-CN.md) 和[启动性能基准](docs/performance.zh-CN.md#phase-0-实测)。
@@ -13,8 +14,8 @@
 
 ## 下一步
 
-1. 在 Windows 上对比 [pie.s](test/fixtures/pie.s) 与 [interpreter.s](test/fixtures/interpreter.s)。macOS arm64 本机已核对 AT_BASE、AT_ENTRY 和 AT_PHDR，退出 24。
-2. 使用固定版本的 [Alpine 文件](.github/workflows/alpine.yml)执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT`，macOS arm64 上停在 `0x40000003650e: DATA16 CS NOP`。验证带前缀的填充指令。
+1. 核对 Windows 解释器的带前缀 NOP 和 32 位无符号除法。随后验证 XMM 与通用寄存器间的数据传送。
+2. 使用固定版本的 [Alpine 文件](.github/workflows/alpine.yml)执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT`，macOS arm64 上停在 `0x40000004132b: MOVQ X0, RDI`。
 
 ## 待验证
 

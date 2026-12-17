@@ -70,7 +70,15 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("decode at %#x: %w", c.IP, err)
 		}
 		next := c.IP + uint64(inst.Len)
-		if inst.Op == x86asm.NOP && (inst.Prefix[0] == 0 || inst.Prefix[0]&0xff == x86asm.PrefixDataSize && inst.Prefix[1] == 0) {
+		if inst.Op == x86asm.NOP {
+			for _, p := range inst.Prefix {
+				if p == 0 {
+					break
+				}
+				if p&x86asm.PrefixInvalid != 0 || (p&0xff != x86asm.PrefixDataSize && p&0xff != x86asm.PrefixCS && !p.IsREX()) {
+					return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
+				}
+			}
 			c.IP = next
 			continue
 		}
@@ -144,10 +152,10 @@ func (c *CPU) Run() error {
 			index &= uint64(bits.Len64(base.mask) - 1)
 			c.flags = c.flags&^1 | (base.read()>>index)&1
 		case x86asm.DIV:
-			if inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes != 8 {
+			if inst.DataSize != 64 && inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
-			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != ^uint64(0) {
+			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
 			divisor, err := c.readOperand(inst, 0, next)
@@ -157,10 +165,19 @@ func (c *CPU) Run() error {
 			if divisor == 0 {
 				return fmt.Errorf("%w at %#x: zero divisor", ErrDivide, c.IP)
 			}
-			if c.Regs[RDX] >= divisor {
+			hi, lo := c.Regs[RDX], c.Regs[RAX]
+			if inst.DataSize == 32 {
+				hi = uint64(uint32(hi))
+			}
+			if hi >= divisor {
 				return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
 			}
-			c.Regs[RAX], c.Regs[RDX] = bits.Div64(c.Regs[RDX], c.Regs[RAX], divisor)
+			if inst.DataSize == 32 {
+				q, r := bits.Div32(uint32(hi), uint32(lo), uint32(divisor))
+				c.Regs[RAX], c.Regs[RDX] = uint64(q), uint64(r)
+			} else {
+				c.Regs[RAX], c.Regs[RDX] = bits.Div64(hi, lo, divisor)
+			}
 		case x86asm.IDIV:
 			if inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes != 4 {
 				return unsupported(c.IP, inst)

@@ -6,6 +6,7 @@
 
 ## Verified
 
+- **Interpreter handoff.** [Run 50088750729](https://github.com/Sanjeever/lxnt/actions/runs/50088750729) passed all 19 ELF cases on Windows. A minimal guest interpreter checked AT_BASE and jumped to AT_ENTRY. The position-independent program checked AT_PHDR and exited 24.
 - **Phase 2, Linux.** [Run 50088001550](https://github.com/Sanjeever/lxnt/actions/runs/50088001550) explicitly invoked Alpine 3.22.8 musl on Ubuntu x86-64. Dynamic echo exited 0. A shell pipeline forked children, redirected `LXNT\n` into `result.bin` and exited 37.
 - **Phase 1.** [Run 50087312491](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) compared the same pinned static BusyBox 1.35.0 on Linux and Windows 10.0.26100 amd64. All nine invocations matched both streams and status across echo, cat and ls, including binary input, missing files and a nonempty directory.
 - **Phase 0 and ABI extensions.** [18 Linux fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) passed the Go runner and Windows CLI checks, including mode 0444, file size and read offsets. Malformed input returned 125 with separate diagnostics. See the [instruction subset](docs/execution-backends.md), [Linux ABI](docs/linux-abi.md) and [startup baseline](docs/performance.md#phase-0-baseline).
@@ -13,8 +14,8 @@
 
 ## Next actions
 
-1. Compare [pie.s](test/fixtures/pie.s) and [interpreter.s](test/fixtures/interpreter.s) on Windows. The local macOS arm64 build checked AT_BASE, AT_ENTRY and AT_PHDR and exited 24.
-2. For the pinned [Alpine files](.github/workflows/alpine.yml), `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x40000003650e: DATA16 CS NOP` on macOS arm64. Test prefixed instruction padding.
+1. Check the interpreter’s prefixed NOP and unsigned 32-bit division on Windows. Then test moves between XMM and general registers.
+2. For the pinned [Alpine files](.github/workflows/alpine.yml), `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x40000004132b: MOVQ X0, RDI` on macOS arm64.
 
 ## Pending verification
 

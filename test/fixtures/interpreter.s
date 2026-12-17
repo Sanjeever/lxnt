@@ -1,6 +1,7 @@
 .text
 .global _start
 _start:
+    .byte 0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0, 0, 0, 0
     mov (%rsp), %rcx
     lea 16(%rsp,%rcx,8), %rsi
 env:
@@ -27,6 +28,12 @@ aux:
 check:
     lea __ehdr_start(%rip), %rax
     cmp %rax, %r12
+    jne failed
+    mov $17, %eax
+    xor %edx, %edx
+    mov $5, %ecx
+    div %ecx
+    cmp $2, %edx
     jne failed
     test %r13, %r13
     je failed
