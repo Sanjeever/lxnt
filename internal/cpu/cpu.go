@@ -46,6 +46,7 @@ type CPU struct {
 }
 
 var ErrLimit = errors.New("instruction limit reached")
+var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
 	return &CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: limit}
@@ -87,6 +88,24 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.CDQ:
+			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
+		case x86asm.CDQE:
+			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
+		case x86asm.IDIV:
+			if inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes != 4 {
+				return unsupported(c.IP, inst)
+			}
+			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != 0xffffffff {
+				return unsupported(c.IP, inst)
+			}
+			raw, err := c.readOperand(inst, 0, next)
+			if err != nil {
+				return err
+			}
+			if err := c.divide32(int64(int32(raw))); err != nil {
+				return err
+			}
 		case x86asm.SYSCALL:
 			c.Regs[RCX], c.Regs[R11] = next, c.flags
 			c.IP = next
@@ -152,6 +171,20 @@ func (c *CPU) Run() error {
 		c.IP = next
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+}
+
+func (c *CPU) divide32(divisor int64) error {
+	dividend := int64(c.Regs[RDX]<<32 | uint64(uint32(c.Regs[RAX])))
+	if divisor == 0 {
+		return fmt.Errorf("%w at %#x: zero divisor", ErrDivide, c.IP)
+	}
+	quotient := dividend / divisor
+	if int64(int32(quotient)) != quotient {
+		return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
+	}
+	c.Regs[RAX] = uint64(uint32(quotient))
+	c.Regs[RDX] = uint64(uint32(dividend % divisor))
+	return nil
 }
 
 func (c *CPU) repeatStore32() error {

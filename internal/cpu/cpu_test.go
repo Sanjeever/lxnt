@@ -387,3 +387,23 @@ func TestRightShift(t *testing.T) {
 		}
 	}
 }
+
+func TestSignedDivision(t *testing.T) {
+	c := New(code{0x99, 0xf7, 0xf9, 0x48, 0x98, 0x0f, 0x05}, 0, 0, 4)
+	c.Regs[RAX], c.Regs[RCX] = 0xfffffff7, 4
+	if err := c.Run(); err != nil || c.Regs[RAX] != ^uint64(1) || c.Regs[RDX] != 0xffffffff {
+		t.Fatalf("signed division: %+v, %v", c, err)
+	}
+	for _, r := range []Registers{
+		{RAX: 1, RCX: 0},
+		{RDX: 1, RCX: 1},
+		{RDX: 0xffffffff, RAX: 0x80000000, RCX: 0xffffffff},
+		{RDX: 0x80000000, RCX: 0xffffffff},
+	} {
+		c := New(code{0xf7, 0xf9}, 0, 0, 1)
+		c.Regs = r
+		if err := c.Run(); !errors.Is(err, ErrDivide) || c.IP != 0 || c.Regs != r {
+			t.Fatalf("fault %+v: %+v, %v", r, c, err)
+		}
+	}
+}

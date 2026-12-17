@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50069606245) passed. Check [binary.s](test/fixtures/binary.s) for byte extension, complement and padding.
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x403f29: CDQ`. The trace reached getuid, stat("/etc/busybox.conf") and getgid, all returning -ENOSYS. Compare Linux behavior before claiming applet support.
+1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50070052758) passed. Check signed division in [binary.s](test/fixtures/binary.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d86cb: SBB EAX, EAX`. Compare the Linux call trace. getuid, stat("/etc/busybox.conf"), getgid and rt_sigprocmask returned -ENOSYS.
 
 ## Pending verification
 

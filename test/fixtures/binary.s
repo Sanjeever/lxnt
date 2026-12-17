@@ -49,8 +49,18 @@ payload_size:
     mov (%r10), %rax
     cmp $1, %rax
     jne failed
+    mov $-17, %eax
+    cdq
+    mov $4, %ecx
+    idiv %ecx
+    cmp $-1, %edx
+    jne failed
+    cltq
+    neg %rax
     mov $7, %r9d
     xor $3, %r9d
+    cmp %r9, %rax
+    jne failed
     push %r9
     mov (%rsp), %rdx
     mov %r10, (%rsp)
