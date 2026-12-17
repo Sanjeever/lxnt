@@ -140,6 +140,13 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
+	case x86asm.BSF:
+		if value == 0 {
+			c.flags |= zeroFlag
+		} else {
+			c.flags &^= zeroFlag
+			dst.write(uint64(bits.TrailingZeros64(value)))
+		}
 	case x86asm.MOVSXD:
 		dst.write(uint64(int64(int32(value))))
 	case x86asm.MOVSX:

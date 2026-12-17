@@ -29,6 +29,10 @@ _start:
     syscall
     cmp $48, %rax
     jne failed
+    bsf %rax, %r8
+    je failed
+    cmp $4, %r8
+    jne failed
     cmpw $24, 16(%rsp)
     jne failed
     cmpw $24, 40(%rsp)

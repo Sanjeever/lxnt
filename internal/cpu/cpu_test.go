@@ -536,6 +536,20 @@ func TestRegisterBitTest(t *testing.T) {
 	}
 }
 
+func TestBitScan(t *testing.T) {
+	for _, value := range []uint64{0, 1, 0x48, 1 << 63} {
+		c := New(code{0x48, 0x0f, 0xbc, 0xc2, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RDX] = value
+		c.flags |= zeroFlag
+		if err := c.Run(); err != nil || (c.flags&zeroFlag != 0) != (value == 0) {
+			t.Fatalf("input %#x: %+v, %v", value, c, err)
+		}
+		if value != 0 && uint64(1)<<c.Regs[RAX] != value&-value {
+			t.Errorf("input %#x index %d", value, c.Regs[RAX])
+		}
+	}
+}
+
 type readOnly struct{ code }
 
 func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }

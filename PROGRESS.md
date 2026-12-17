@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50082791997). Check [directory enumeration](test/fixtures/directory.s) on Windows.
-2. On macOS arm64, ls -a . reads two directory entries and reaches BSF at 0x4d2da0. Implement the scan and verify writev against the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50082125872).
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50083373747). Check BSF in [directory.s](test/fixtures/directory.s).
+2. On macOS arm64, `ls -a .` now reaches writev (20), which returns -ENOSYS. Test two output vectors and partial writes.
 
 ## Pending verification
 

@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50082791997)。核对 [Windows 目录枚举测试](test/fixtures/directory.s)。
-2. 在 macOS arm64 上，ls -a . 已读取两个目录项，停在 0x4d2da0 的 BSF。实现位扫描并对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50082125872)验证 writev。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50083373747)。检查 [directory.s](test/fixtures/directory.s) 的 BSF。
+2. 在 macOS arm64 上，`ls -a .` 已调用 writev（20），返回 -ENOSYS。验证双向量输出和部分写入。
 
 ## 待验证
 
