@@ -4,12 +4,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 const (
 	sysWrite         = 1
+	sysStat          = 4
 	sysRtSigprocmask = 14
 	sysGetpid        = 39
 	sysExit          = 60
@@ -24,13 +26,15 @@ const (
 	sysSetTidAddress = 218
 	sysExitGroup     = 231
 
-	archSetFS = 0x1002
-	archGetFS = 0x1003
-	eperm     = -1
-	ebadf     = -9
-	efault    = -14
-	einval    = -22
-	enosys    = -38
+	archSetFS    = 0x1002
+	archGetFS    = 0x1003
+	eperm        = -1
+	enoent       = -2
+	enametoolong = -36
+	ebadf        = -9
+	efault       = -14
+	einval       = -22
+	enosys       = -38
 )
 
 type Memory interface {
@@ -43,6 +47,7 @@ type Task struct {
 	uid, gid       uint32
 	clearChildTID  uint64
 	blocked        uint64
+	rootCreated    time.Time
 	Memory         Memory
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
@@ -50,7 +55,7 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{tid: 1, uid: 1000, gid: 1000, Memory: mem, Stdout: stdout, Stderr: stderr}
+	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
@@ -75,6 +80,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
 	case sysRtSigprocmask:
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
+	case sysStat:
+		complete(r, t.stat(c.args[0], c.args[1]))
 	case sysWrite:
 		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {

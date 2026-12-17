@@ -19,6 +19,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
+| `stat` | 4 | Each run starts with an empty read-only directory as its root and working directory. Host files are outside this view. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |

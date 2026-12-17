@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All eleven Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50071362030) passed. Check [signal mask changes](test/fixtures/sigmask.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d86cb: SBB EAX, EAX`. Compare stat and allocation with the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
+1. [All twelve Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50071896824) passed. Check the [empty guest root](test/fixtures/stat.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d86cb: SBB EAX, EAX`. stat now reports ENOENT for /etc/busybox.conf. Compare synchronization and allocation with the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
 
 ## Pending verification
 

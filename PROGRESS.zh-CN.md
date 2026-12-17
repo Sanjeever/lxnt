@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十一个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50071362030)已通过。检查[信号掩码变化](test/fixtures/sigmask.s)。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)验证 stat 和内存分配。
+1. [十二个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50071896824)已通过。检查[空来宾根目录](test/fixtures/stat.s)。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。stat 查询 /etc/busybox.conf 已返回 ENOENT。对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)验证同步和内存分配。
 
 ## 待验证
 
