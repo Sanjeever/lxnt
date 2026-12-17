@@ -6,6 +6,6 @@
 
 ### Added
 
-- Run trusted static Linux x86-64 ELF fixtures with `lxnt exec <elf> [args...]`. The Go interpreter supports a limited instruction set, stdout and stderr writes, `exit` and `exit_group`.
+- Run trusted static Linux x86-64 ELF fixtures with `lxnt exec <elf> [args...]`. The Go interpreter supports a limited instruction set, stdout and stderr writes, `exit`, `exit_group` and guest FS base access via `arch_prctl`.
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

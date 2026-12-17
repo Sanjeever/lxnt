@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs"}
 
 func arguments(name string) []string {
 	if name == "argv" {

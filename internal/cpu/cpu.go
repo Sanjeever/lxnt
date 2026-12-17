@@ -26,9 +26,10 @@ const (
 	R13
 	R14
 	R15
+	FSBase
 )
 
-type Registers [16]uint64
+type Registers [FSBase + 1]uint64
 
 type Memory interface {
 	Fetch(addr uint64, dst []byte) (int, error)
@@ -74,7 +75,11 @@ func (c *CPU) Run() error {
 			c.IP = next
 			continue
 		}
-		if inst.Prefix[0] != 0 && (!inst.Prefix[0].IsREX() || inst.Prefix[1] != 0) {
+		prefix := 0
+		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 {
+			prefix++
+		}
+		if inst.Prefix[prefix] != 0 && (!inst.Prefix[prefix].IsREX() || inst.Prefix[prefix+1] != 0) {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {

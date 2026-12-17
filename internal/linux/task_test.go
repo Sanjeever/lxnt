@@ -2,6 +2,7 @@ package linux
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"testing"
@@ -10,6 +11,34 @@ import (
 )
 
 type data []byte
+
+func (d data) Write(addr uint64, src []byte) error {
+	if addr > uint64(len(d)) || uint64(len(src)) > uint64(len(d))-addr {
+		return io.EOF
+	}
+	copy(d[addr:], src)
+	return nil
+}
+
+func TestArchPrctl(t *testing.T) {
+	mem := make(data, 8)
+	task := Task{Memory: mem}
+	var r cpu.Registers
+	for _, tc := range []struct {
+		op, addr uint64
+		want     int64
+	}{
+		{0x1002, 0x123456789, 0}, {0x1002, ^uint64(0), -1}, {0x1003, 1, -14}, {0x1003, 0, 0}, {0xffff, 0, -22},
+	} {
+		r[cpu.RAX], r[cpu.RDI], r[cpu.RSI] = 158, tc.op, tc.addr
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want || r[cpu.FSBase] != 0x123456789 {
+			t.Fatalf("arch_prctl %+v: %+v %v %v", tc, r, exit, err)
+		}
+	}
+	if got := binary.LittleEndian.Uint64(mem); got != 0x123456789 {
+		t.Fatalf("base %#x", got)
+	}
+}
 
 func (d data) Read(addr uint64, dst []byte) error {
 	if addr > uint64(len(d)) || uint64(len(dst)) > uint64(len(d))-addr {

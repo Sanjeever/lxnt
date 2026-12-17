@@ -20,6 +20,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | --- | --- | --- |
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
+| `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.

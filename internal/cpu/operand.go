@@ -7,7 +7,7 @@ import (
 	"golang.org/x/arch/x86/x86asm"
 )
 
-// 解码器在 64 位寻址模式下给出通用寄存器或 RIP。段和地址宽度前缀在取指时拒绝。
+// LEA 只计算偏移量，实际访问内存时再加段基址。
 func (c *CPU) address(m x86asm.Mem, next uint64) uint64 {
 	addr := uint64(m.Disp)
 	// x86asm 将 disp32 解码为无符号数。无基址、无 SIB 的 moffs64 保留完整地址。
@@ -23,6 +23,14 @@ func (c *CPU) address(m x86asm.Mem, next uint64) uint64 {
 	}
 	if m.Index != 0 {
 		addr += c.Regs[m.Index-x86asm.RAX] * uint64(m.Scale)
+	}
+	return addr
+}
+
+func (c *CPU) linear(m x86asm.Mem, next uint64) uint64 {
+	addr := c.address(m, next)
+	if m.Segment == x86asm.FS {
+		addr += c.Regs[FSBase]
 	}
 	return addr
 }
@@ -135,7 +143,7 @@ func (c *CPU) source(inst x86asm.Inst, next uint64) (uint64, error) {
 			break
 		}
 		var data [8]byte
-		if err := c.mem.Read(c.address(src, next), data[:inst.MemBytes]); err != nil {
+		if err := c.mem.Read(c.linear(src, next), data[:inst.MemBytes]); err != nil {
 			return 0, fmt.Errorf("read at IP %#x: %w", c.IP, err)
 		}
 		return binary.LittleEndian.Uint64(data[:]), nil
@@ -153,7 +161,7 @@ func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	}
 	var data [8]byte
 	binary.LittleEndian.PutUint64(data[:], value)
-	if err := c.mem.Write(c.address(dst, next), data[:inst.MemBytes]); err != nil {
+	if err := c.mem.Write(c.linear(dst, next), data[:inst.MemBytes]); err != nil {
 		return fmt.Errorf("write at IP %#x: %w", c.IP, err)
 	}
 	return nil

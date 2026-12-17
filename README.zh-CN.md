@@ -6,7 +6,7 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
 
-**Phase 1 开发中。** Go 解释器在 [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50066141022) 运行八个[测试程序](test/fixtures)，结果与 Linux 一致。当前支持[部分指令](docs/execution-backends.zh-CN.md)和三个 Linux 系统调用。请使用可信的静态 ELF。LXNT 尚无[沙箱](docs/security.zh-CN.md)和容器支持。详见[开发进度](PROGRESS.zh-CN.md)。
+**Phase 1 开发中。** Go 解释器在 [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50066141022) 运行八个[测试程序](test/fixtures)，结果与 Linux 一致。当前支持[部分指令](docs/execution-backends.zh-CN.md)和四个 Linux 系统调用。请使用可信的静态 ELF。LXNT 尚无[沙箱](docs/security.zh-CN.md)和容器支持。详见[开发进度](PROGRESS.zh-CN.md)。
 
 ## 运行基准程序
 

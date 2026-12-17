@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
 
@@ -10,15 +11,21 @@ import (
 const (
 	sysWrite     = 1
 	sysExit      = 60
+	sysArchPrctl = 158
 	sysExitGroup = 231
 
-	ebadf  = -9
-	efault = -14
-	enosys = -38
+	archSetFS = 0x1002
+	archGetFS = 0x1003
+	eperm     = -1
+	ebadf     = -9
+	efault    = -14
+	einval    = -22
+	enosys    = -38
 )
 
 type Memory interface {
 	Read(addr uint64, dst []byte) error
+	Write(addr uint64, src []byte) error
 }
 
 type Task struct {
@@ -32,6 +39,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	switch c.number {
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
+	case sysArchPrctl:
+		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
 	case sysWrite:
 		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
@@ -42,6 +51,25 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, enosys)
 	}
 	return 0, false, nil
+}
+
+func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
+	switch op {
+	case archSetFS:
+		if addr >= 1<<47-4096 {
+			return eperm
+		}
+		r[cpu.FSBase] = addr
+	case archGetFS:
+		var b [8]byte
+		binary.LittleEndian.PutUint64(b[:], r[cpu.FSBase])
+		if err := t.Memory.Write(addr, b[:]); err != nil {
+			return efault
+		}
+	default:
+		return einval
+	}
+	return 0
 }
 
 func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
