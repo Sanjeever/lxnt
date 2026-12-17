@@ -4,13 +4,71 @@
 
 LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux x86-64 二进制程序和 OCI 容器镜像，无需 WSL、虚拟机或 Linux 内核。Linux ABI 兼容层和运行时主体计划使用 Go 实现。
 
-**项目处于设计阶段。** 当前仓库收录项目计划，尚无可执行程序、已支持的镜像或经过验证的安全隔离能力。
+长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
+
+**Phase 0 进行中。** [Linux 基准程序](https://github.com/Sanjeever/lxnt/actions/workflows/linux-reference.yml)已在 GitHub Actions 上通过验证。Windows 执行、容器支持和隔离能力仍待验证。下一项任务见[开发进度](PROGRESS.zh-CN.md)。
 
 ## 首个里程碑
 
 在 Linux 和 Windows 上运行同一个静态链接 ELF，逐字节比较标准输出、标准错误，并核对退出状态。Windows 端先用 CPU 模拟器验证兼容层，再通过独立实验评估同架构动态二进制翻译。
 
-从 [Phase 0 实施计划](docs/phase-0.zh-CN.md) 开始。文档定义了首个测试程序、原型范围和验收条件。
+[Phase 0 实施计划](docs/phase-0.zh-CN.md)定义了测试程序和验收标准。
+
+## Coding Agent 任务提示词
+
+用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。
+
+**贡献一项改动**
+
+```text
+阅读 AGENTS.md 和 PROGRESS.md，从当前里程碑中选择一个可以独立推进的行为。
+在贡献分支上补充针对性测试，实现改动并验证。整理适合拉取请求的变更摘要、
+验证证据和剩余缺口。由我决定何时推送和提交拉取请求。
+```
+
+**跨阶段持续开发，供已获授权的维护者使用**
+
+```text
+持续自主推进 LXNT。阅读 AGENTS.md 和 PROGRESS.md，对照代码和 CI 核对进度，
+按路线图推进。使用 GitHub Actions 获取 Linux 基准。每项独立改动完成审查和验证后，
+更新进度，自动提交并推送到 Sanjeever/lxnt 的 main 分支。跟进触发的 CI 并修复失败。
+阶段验收通过后直接进入下一阶段。遇到阻塞时继续独立工作，说明仍需我决定的事项。
+```
+
+在支持 Goals 的 Codex 客户端中，维护者后续可用这条短指令接续工作。
+
+```text
+/goal 按 AGENTS.md 从 PROGRESS.md 接续开发，持续自主推进 LXNT。逐项验证、提交并推送 main。
+```
+
+<details>
+<summary>查询进度、审查修复或优化性能</summary>
+
+**查询进度**
+
+```text
+阅读 PROGRESS.md、近期提交和相关 CI 记录，保持文件不变。
+说明哪些能力已在 Windows 验证，哪些仅在 Linux 运行过，
+以及当前最影响下一个工作负载的缺失行为。
+```
+
+**审查并修复**
+
+```text
+对照当前里程碑的验收条件和 Linux ABI，独立审查现有实现。
+重点寻找错误处理、内存边界和资源生命周期方面的反例。
+复现并修复已确认的缺陷，补充回归测试，报告证据和未测试的路径。
+```
+
+**性能优化**
+
+```text
+从 PROGRESS.md 选择已能运行的工作负载。按 docs/performance.md 测量基准，
+定位主要开销并验证一项优化。在相同条件下比较结果，重新检查正确性。
+保留有实测收益的改动，报告结果和代价。
+```
+
+</details>
 
 ## 项目导航
 
@@ -20,7 +78,8 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 | Linux 请求如何交给 Windows 处理？ | [系统架构](docs/architecture.zh-CN.md) |
 | 如何执行来宾指令？ | [执行后端](docs/execution-backends.zh-CN.md) |
 | 系统调用要保留哪些行为？ | [Linux ABI](docs/linux-abi.zh-CN.md) |
-| 如何验证兼容性？ | [测试策略](docs/testing.zh-CN.md) |
+| 如何验证兼容性？ | [测试策略](docs/testing.zh-CN.md) · [兼容性证据](docs/compatibility.zh-CN.md) |
+| 性能如何测量？ | [性能目标](docs/performance.zh-CN.md) |
 | 当前可以信任哪些输入？ | [安全边界](docs/security.zh-CN.md) |
 | 跑通第一个 ELF 后做什么？ | [路线图](docs/roadmap.zh-CN.md) |
 

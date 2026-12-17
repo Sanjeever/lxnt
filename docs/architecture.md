@@ -35,3 +35,11 @@ Local ELF or OCI process configuration
 When the backend stops for `write(1, buf, n)`, the ABI layer looks up guest descriptor 1 and obtains readable bytes through the guest memory interface. The Windows adapter writes to the configured output stream. The ABI layer returns the number of bytes written or a Linux error. The backend resumes the guest at the next instruction.
 
 Start with a single guest task and explicit output streams. Before accepting third-party workloads, evaluate a restricted worker process with a separate supervisor. Measure any cross-process cost on the syscall path. See [security](security.md) and [execution backends](execution-backends.md).
+
+## From runner to engine
+
+The local CLI should call engine operations directly. A future Docker Engine API adapter will translate versioned requests into the same operations. The adapter can stay up while clients need it. An optional desktop client should reuse that interface.
+
+The engine will resolve registry references, check image layers, prepare private writable storage and manage ports, mounts and task lifetimes. The runtime receives a process configuration and explicit resources. Keep image formats and HTTP details out of syscall handlers.
+
+Evaluate existing OCI tooling and BuildKit against a reproducible Dockerfile build before committing to an integration. Record host requirements, licensing, output compatibility and idle cost. A build that needs a separate Linux worker must be identified as such.

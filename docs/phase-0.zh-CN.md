@@ -2,11 +2,23 @@
 
 [English](phase-0.md) · [首页](../README.zh-CN.md) · [路线图](roadmap.zh-CN.md)
 
-**状态为待实施。** 在 Windows x86-64 上以普通用户权限执行可信 Linux x86-64 程序。Windows 端运行时无需 WSL、虚拟机、Linux 内核或自定义驱动。本实验允许使用 CPU 模拟器。
+在 Windows x86-64 上以普通用户权限执行可信 Linux x86-64 程序。Windows 端运行时无需 WSL、虚拟机、Linux 内核或自定义驱动。本实验允许使用 CPU 模拟器。选择里程碑前先看[开发进度](../PROGRESS.zh-CN.md)。
+
+| 里程碑 | 完成依据 |
+| --- | --- |
+| M0.1 | 同一次 Linux 运行的构建产物、ELF 头和输出记录。 |
+| M0.2 | 加载器接受基准程序，拒绝畸形或不支持的布局。 |
+| M0.3 | 来宾映射、访问边界、清零和初始栈测试通过。 |
+| M0.4 | 后端在 Windows 上能暂停、恢复并限制执行时间。 |
+| M0.5 | 寄存器解码和系统调用结果回传通过专项测试。 |
+| M0.6 | 首批三个系统调用及其负向用例通过。 |
+| M0.7 | CLI 能执行基准程序并保留输出流和退出状态。 |
+| M0.8 | 全部测试程序通过 Linux 和 Windows 结果比对。 |
+| M0.9 | 记录后端实测开销、限制和下一项实验。 |
 
 ## 1. 建立 Linux 基准
 
-从这里开始。在 `test/fixtures/` 下添加汇编源码，给出能在 x86-64 Linux 宿主或 CI 运行器上复现的构建命令。生成静态链接、非 PIE 的 ELF64 `ET_EXEC`，显式指定 `_start` 入口，无需 libc 或解释器。生成的二进制文件放在 `.tmp/` 或 CI 产物中。
+[Linux 基准工作流](../.github/workflows/linux-reference.yml)将 [hello.s](../test/fixtures/hello.s) 构建为静态链接、非 PIE 的 ELF64 `ET_EXEC`，显式指定 `_start` 入口，无需 libc 或解释器。按[产物下载说明](testing.zh-CN.md#github-actions-上的-linux-基准)取回可执行文件和实测结果。
 
 程序直接调用 `write` 分别写入两个输出流，检查两次返回值，成功后调用 `exit(42)`。失败时使用其他退出码。输出应与下表逐字节一致，换行使用 LF。
 

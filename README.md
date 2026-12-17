@@ -4,13 +4,76 @@
 
 LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI container images on Windows without WSL, a virtual machine, or a Linux kernel. Go will implement the Linux ABI and most of the runtime.
 
-**Status — design stage.** This repository contains the project plan. There is no executable, supported image, or security boundary yet.
+The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
+
+**Phase 0 is underway.** The [Linux reference](https://github.com/Sanjeever/lxnt/actions/workflows/linux-reference.yml) passes on GitHub Actions. Windows execution, container support and isolation remain unverified. See [PROGRESS.md](PROGRESS.md) for the next task.
 
 ## First milestone
 
 Run the same small, statically linked ELF on Linux and Windows. Compare the exact bytes written to stdout and stderr and the process exit status. The Windows experiment will start with a CPU emulator. A separate experiment will evaluate same-architecture dynamic binary translation.
 
-Start with the [Phase 0 implementation plan](docs/phase-0.md). It defines the first test fixture, the limits of the prototype, and what counts as a successful run.
+The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
+
+## Coding agent prompts
+
+Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.
+
+**Contribute one change**
+
+```text
+Read AGENTS.md and PROGRESS.md. Pick one unblocked behavior from the
+current milestone. Work on a contribution branch, add a focused test,
+implement the change and verify it. Summarize the diff, evidence and
+remaining gaps for a pull request. Leave publishing to me.
+```
+
+**Continue across phases · authorized maintainers**
+
+```text
+Continue LXNT autonomously. Read AGENTS.md and PROGRESS.md, reconcile
+them with the code and CI, then follow the roadmap. Use GitHub Actions
+for Linux reference runs. Review and verify each independent change,
+update progress, commit and push to Sanjeever/lxnt main. Check triggered
+CI and repair failures. Advance when phase criteria pass. If blocked,
+continue independent work and report any decision still needed.
+```
+
+For subsequent sessions in Codex clients with Goals, use this shortcut.
+
+```text
+/goal Continue LXNT under AGENTS.md, starting from PROGRESS.md. Verify each change and push to main.
+```
+
+<details>
+<summary>Check progress, review the implementation or optimize performance</summary>
+
+**Progress check**
+
+```text
+Read PROGRESS.md, recent commits and the relevant CI runs. Without
+editing files, tell me what works on Windows, what has only run on
+Linux, and which missing behavior most limits the next workload.
+```
+
+**Review and fix**
+
+```text
+Review the current milestone against its acceptance criteria and the
+Linux ABI. Look for counterexamples in error handling, memory bounds
+and resource lifetime. Reproduce confirmed defects, fix them and add
+regression tests. Report the evidence and any untested paths.
+```
+
+**Performance investigation**
+
+```text
+Choose a working workload from PROGRESS.md. Measure a baseline using
+docs/performance.md, locate the main cost and test one improvement.
+Compare under the same conditions and rerun correctness checks. Keep
+only a demonstrated improvement. Report the results and tradeoffs.
+```
+
+</details>
 
 ## Project guide
 
@@ -20,7 +83,8 @@ Start with the [Phase 0 implementation plan](docs/phase-0.md). It defines the fi
 | How does a Linux request reach Windows? | [Architecture](docs/architecture.md) |
 | How will guest instructions execute? | [Execution backends](docs/execution-backends.md) |
 | What must a syscall preserve? | [Linux ABI](docs/linux-abi.md) |
-| How will we check compatibility? | [Testing](docs/testing.md) |
+| How will we check compatibility? | [Testing](docs/testing.md) · [Compatibility](docs/compatibility.md) |
+| What will we measure? | [Performance](docs/performance.md) |
 | What can we trust? | [Security](docs/security.md) |
 | What comes after the first ELF? | [Roadmap](docs/roadmap.md) |
 

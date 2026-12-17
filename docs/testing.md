@@ -2,6 +2,25 @@
 
 [简体中文](testing.zh-CN.md) · [Home](../README.md)
 
+## Linux reference on GitHub Actions
+
+The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on Ubuntu x86-64 when a push to `main` or a pull request changes the fixtures or the workflow. It can also be dispatched manually. It builds [hello.s](../test/fixtures/hello.s), records the ELF headers and toolchain, and checks the raw streams and status. No dedicated Linux host is required.
+
+Download the reference used in [progress](../PROGRESS.md) from the repository root with GitHub CLI. Inspect the source revision in `build.txt` before using the artifact.
+
+```powershell
+gh run download 50030818796 -R Sanjeever/lxnt -n linux-reference-amd64 -D .tmp/reference-50030818796
+```
+
+Artifacts are retained for 14 days. To produce a fresh pair of executable and observations, run the following in a repository where you can dispatch workflows. Select the successful run for your intended commit and substitute its ID in the download command, including the directory name. For a fork, change the repository too.
+
+```powershell
+gh workflow run linux-reference.yml --ref main
+gh run list --workflow linux-reference.yml --limit 5
+```
+
+Compare the downloaded `hello` against its own `stdout.bin`, `stderr.bin` and `exit.txt`. Keep the files together. The Linux job verifies the reference program. Windows execution needs a separate run with LXNT.
+
 ## Differential tests
 
 1. Build an x86-64 fixture once. Record its source revision, build command, toolchain and Linux host version.

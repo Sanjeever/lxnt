@@ -4,7 +4,9 @@
 
 ## Start a task
 
-Read the [Phase 0 plan](docs/phase-0.md), inspect the current tree and Git status, and identify the first unverified behavior in scope. If the user asks to start Phase 0, begin with the Linux reference fixture. A fresh checkout currently has no build system.
+Read [PROGRESS.md](PROGRESS.md), the linked milestone, [vision](docs/vision.md) and [roadmap](docs/roadmap.md). Inspect Git status, recent commits, relevant tests and CI. Reconcile stale progress against evidence. Respect the requested scope, including read-only questions and focused contributions.
+
+For ongoing maintainer development, choose the highest-value unblocked behavior, define its acceptance check and follow the [development loop](docs/development.md). Research, implement, review and fix independently. Advance across phase boundaries as soon as the required evidence exists. If one check is blocked, record the gap and pursue independent work.
 
 ## Implementation
 
@@ -16,6 +18,8 @@ Read the [Phase 0 plan](docs/phase-0.md), inspect the current tree and Git statu
 
 ## Verification and handoff
 
-Use the [testing strategy](docs/testing.md). For ABI changes, capture the Linux result and compare the same ELF on Windows. Report which host, backend and fixtures actually ran, and which checks remain pending. Keep [security limits](docs/security.md) explicit.
+Use the [testing strategy](docs/testing.md). For ABI changes, use GitHub Actions for Linux observations and compare the same ELF on Windows. Report the actual host, backend, fixtures and pending checks. Keep [security limits](docs/security.md) explicit.
 
-Update English and Simplified Chinese docs together when behavior changes. Use English Conventional Commits when commits are requested. In the handoff, identify the next unverified behavior and any concrete blocker.
+Keep English and Simplified Chinese docs aligned. Update the progress record when the milestone, evidence, blocker or next action changes. Review the staged diff and use English Conventional Commits.
+
+In the maintainer's authorized continuous workflow, commit each independently verified change and push directly to `origin/main` in `Sanjeever/lxnt`. Check the remote and branch first. Inspect triggered CI and repair failures before proceeding. Never force-push or overwrite another person's work. For contributions, stay on the contributor's branch and follow their publishing instructions. Releases and tags require separate authorization.
