@@ -6,7 +6,7 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 1 in progress.** The Go interpreter matches the [Linux fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50078877698) and [BusyBox 1.35.0 `echo`](https://github.com/Sanjeever/lxnt/actions/runs/50079370211) on Windows x64. It supports a [small instruction subset](docs/execution-backends.md) and [selected Linux syscalls](docs/linux-abi.md). Use trusted static ELF files only. LXNT has [no sandbox](docs/security.md) or container support. See [progress](PROGRESS.md).
+**Phase 1 in progress.** The Go interpreter matches the [Linux fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50085346860) and [BusyBox 1.35.0 `echo`, `cat` and `ls`](https://github.com/Sanjeever/lxnt/actions/runs/50085676661) on Windows x64. It supports a [small instruction subset](docs/execution-backends.md) and [selected Linux syscalls](docs/linux-abi.md). Use trusted static ELF files only. LXNT has [no sandbox](docs/security.md) or container support. See [progress](PROGRESS.md).
 
 ## Run the reference
 
@@ -17,6 +17,8 @@ go build -o lxnt.exe ./cmd/lxnt
 .\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
 $LASTEXITCODE
 ```
+
+Use `--file <path>` before the ELF path to copy a regular file into the empty guest root under its basename. Snapshots are read-only. Repeat for up to 256 distinct names and 16 MiB total.
 
 Arguments following the ELF path are passed to the guest in order. Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
 

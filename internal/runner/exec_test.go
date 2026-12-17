@@ -12,7 +12,14 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file"}
+
+func guestFiles(dir, name string) []string {
+	if name == "file" {
+		return []string{filepath.Join(dir, "sample.bin")}
+	}
+	return nil
+}
 
 func input(name string) *bytes.Reader {
 	if name == "input" {
@@ -41,7 +48,7 @@ func TestLinuxFixtures(t *testing.T) {
 			}
 			defer f.Close()
 			var stdout, stderr bytes.Buffer
-			status, err := Exec(append([]string{name}, arguments(name)...), f, input(name), &stdout, &stderr)
+			status, err := Exec(append([]string{name}, arguments(name)...), f, input(name), &stdout, &stderr, guestFiles(dir, name)...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +86,12 @@ func TestCLI(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			diag := filepath.Join(t.TempDir(), "diagnostics")
-			args := append([]string{"exec", filepath.Join(dir, name)}, arguments(name)...)
+			args := []string{"exec"}
+			for _, path := range guestFiles(dir, name) {
+				args = append(args, "--file", path)
+			}
+			args = append(args, filepath.Join(dir, name))
+			args = append(args, arguments(name)...)
 			cmd := exec.CommandContext(ctx, cli, args...)
 			cmd.Stdin = input(name)
 			cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)

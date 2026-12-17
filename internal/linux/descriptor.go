@@ -4,10 +4,16 @@ import "encoding/binary"
 
 type descriptor uint8
 
+type File struct {
+	Name string
+	Data []byte
+}
+
 type fdEntry struct {
 	kind    descriptor
 	cloexec bool
-	cursor  uint8
+	node    uint16
+	cursor  uint32
 }
 
 const (
@@ -16,9 +22,11 @@ const (
 	stdoutFD
 	stderrFD
 	rootFD
+	fileFD
 )
 
 const (
+	eacces  = -13
 	eisdir  = -21
 	emfile  = -24
 	enotdir = -20
@@ -42,15 +50,25 @@ func (t *Task) open(addr uint64, flags uint32) int64 {
 	if flags&^(3|nonblock|largefile|directory|cloexec) != 0 {
 		return einval
 	}
-	if errno := t.lookup(addr); errno != 0 {
+	node, errno := t.lookup(addr)
+	if errno != 0 {
 		return errno
 	}
-	if flags&3 != 0 {
+	kind := rootFD
+	if node != 0 {
+		if flags&directory != 0 {
+			return enotdir
+		}
+		if flags&3 != 0 {
+			return eacces
+		}
+		kind = fileFD
+	} else if flags&3 != 0 {
 		return eisdir
 	}
 	for fd := range t.fds {
 		if t.fds[fd].kind == closedFD {
-			t.fds[fd] = fdEntry{kind: rootFD, cloexec: flags&cloexec != 0}
+			t.fds[fd] = fdEntry{kind: kind, node: node, cloexec: flags&cloexec != 0}
 			return int64(fd)
 		}
 	}
@@ -90,23 +108,30 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 	default:
 		return enotdir
 	}
-	// 空根目录的两个目录项指向同一 inode。d_off 表示下一项的位置。
-	names := [...]string{".", ".."}
 	entry := &t.fds[fd]
 	var done uint32
-	for int(entry.cursor) < len(names) {
-		var record [24]byte
+	for int(entry.cursor) < len(t.Files)+2 {
+		name, ino, kind := ".", uint64(1), byte(4)
+		if entry.cursor == 1 {
+			name = ".."
+		}
+		if entry.cursor >= 2 {
+			name = t.Files[entry.cursor-2].Name
+			ino, kind = uint64(entry.cursor), 8
+		}
+		record := t.buf[:(20+len(name)+7)&^7]
 		if size-done < uint32(len(record)) {
 			if done == 0 {
 				return einval
 			}
 			break
 		}
-		binary.LittleEndian.PutUint64(record[:], 1)
+		clear(record)
+		binary.LittleEndian.PutUint64(record, ino)
 		binary.LittleEndian.PutUint64(record[8:], uint64(entry.cursor)+1)
 		binary.LittleEndian.PutUint16(record[16:], uint16(len(record)))
-		record[18] = 4 // DT_DIR
-		copy(record[19:], names[entry.cursor])
+		record[18] = kind
+		copy(record[19:], name)
 		if err := t.Memory.Write(addr+uint64(done), record[:]); err != nil {
 			if done == 0 {
 				return efault

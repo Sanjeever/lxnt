@@ -10,7 +10,7 @@ import (
 
 const instructionLimit = 1_000_000
 
-func Exec(argv []string, file, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
+func Exec(argv []string, file, stdin io.Reader, stdout, stderr io.Writer, paths ...string) (uint8, error) {
 	img, err := loader.Read(file)
 	if err != nil {
 		return 0, err
@@ -21,6 +21,10 @@ func Exec(argv []string, file, stdin io.Reader, stdout, stderr io.Writer) (uint8
 	}
 	c := cpu.New(m, img.Entry, m.StackPointer, instructionLimit)
 	task := linux.NewTask(m, stdout, stderr)
+	task.Files, err = snapshot(paths)
+	if err != nil {
+		return 0, err
+	}
 	task.Stdin = stdin
 	for {
 		if err := c.Run(); err != nil {

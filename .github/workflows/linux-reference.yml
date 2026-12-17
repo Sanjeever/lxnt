@@ -39,7 +39,7 @@ jobs:
             uname -srmo
             as --version
             ld --version
-            for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory; do
+            for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file; do
               echo "$name"
               as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
               ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
@@ -69,6 +69,14 @@ jobs:
           test "$status" -eq 0
           printf 'LXNT\x00\xff\r\n' | cmp - input.stdout.bin
           test ! -s input.stderr.bin
+          printf 'LXNT\x00\xff\r\n' >sample.bin
+          chmod 444 sample.bin
+          status=0
+          timeout 5s ./file >file.stdout.bin 2>file.stderr.bin || status=$?
+          printf '%s\n' "$status" >file.exit.txt
+          test "$status" -eq 0
+          cmp sample.bin file.stdout.bin
+          test ! -s file.stderr.bin
           mkdir ../empty
           status=0
           (cd ../empty && timeout 5s ../reference/directory) >directory.stdout.bin 2>directory.stderr.bin || status=$?

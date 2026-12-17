@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"strings"
@@ -34,6 +35,38 @@ func TestGuestRoot(t *testing.T) {
 	copy(mem[4998:], "/\x00")
 	if task.stat(4998, 8) != 0 || task.stat(4998, 4999) != efault || task.stat(5000, 8) != efault {
 		t.Fatal("incorrect mapping boundary")
+	}
+}
+
+func TestRegularFile(t *testing.T) {
+	mem := make(data, 512)
+	copy(mem, "name\x00name/..\x00")
+	var out bytes.Buffer
+	task := NewTask(mem, &out, io.Discard)
+	task.Files = []File{{Name: "name", Data: []byte("test")}}
+	if task.open(0, 1) != eacces || task.open(5, 0) != enotdir || task.open(0, 0x10000) != enotdir {
+		t.Fatal("wrong file access")
+	}
+	if task.open(0, 0) != 3 || task.open(0, 0) != 4 {
+		t.Fatal("open")
+	}
+	if n, err := task.read(3, 511, 4); err != nil || n != 1 || mem[511] != 't' {
+		t.Fatalf("partial read: %d %v", n, err)
+	}
+	if n, err := task.sendfile(1, 3, 0, 100); err != nil || n != 3 || out.String() != "est" {
+		t.Fatalf("sendfile: %d %q %v", n, out.String(), err)
+	}
+	if n, err := task.read(3, 32, 4); err != nil || n != 0 {
+		t.Fatalf("EOF: %d %v", n, err)
+	}
+	if n, err := task.read(4, 32, 4); err != nil || n != 4 || string(mem[32:36]) != "test" {
+		t.Fatal("shared cursor")
+	}
+	if task.stat(0, 64) != 0 || binary.LittleEndian.Uint64(mem[112:]) != 4 || binary.LittleEndian.Uint32(mem[88:]) != 0o100444 {
+		t.Fatal("metadata")
+	}
+	if task.open(256, 0) != enoent {
+		t.Fatal("empty path")
 	}
 }
 

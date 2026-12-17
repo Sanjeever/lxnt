@@ -15,6 +15,7 @@ const (
 	sysOpen          = 2
 	sysClose         = 3
 	sysStat          = 4
+	sysFstat         = 5
 	sysLstat         = 6
 	sysMmap          = 9
 	sysMunmap        = 11
@@ -68,6 +69,7 @@ type Task struct {
 	rootCreated    time.Time
 	fds            [1024]fdEntry
 	Memory         Memory
+	Files          []File
 	Stdin          io.Reader
 	readErr        error
 	Stdout, Stderr io.Writer
@@ -90,13 +92,11 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 		complete(r, result)
 	case sysSendfile:
-		// 来宾标准输入是不可定位的流，不能用作 sendfile 的源文件。
-		out, in := t.descriptor(uint32(c.args[0])), t.descriptor(uint32(c.args[1]))
-		if in != stdinFD || t.Stdin == nil || (out != stdoutFD && out != stderrFD) {
-			complete(r, ebadf)
-		} else {
-			complete(r, einval)
+		result, err := t.sendfile(uint32(c.args[0]), uint32(c.args[1]), c.args[2], c.args[3])
+		if err != nil {
+			return 0, false, err
 		}
+		complete(r, result)
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
 	case sysGetpid, sysGettid:
@@ -118,6 +118,16 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat, sysLstat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysFstat:
+		fd := uint32(c.args[0])
+		switch t.descriptor(fd) {
+		case rootFD, fileFD:
+			complete(r, t.statNode(t.fds[fd].node, c.args[1]))
+		case closedFD:
+			complete(r, ebadf)
+		default:
+			complete(r, enosys)
+		}
 	case sysClockGettime:
 		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
 	case sysGetdents64:
@@ -214,8 +224,62 @@ func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
 	return 0
 }
 
+func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
+	var dst io.Writer
+	switch t.descriptor(out) {
+	case stdoutFD:
+		dst = t.Stdout
+	case stderrFD:
+		dst = t.Stderr
+	default:
+		return ebadf, nil
+	}
+	switch t.descriptor(in) {
+	case stdinFD:
+		if t.Stdin == nil {
+			return ebadf, nil
+		}
+		return einval, nil
+	case fileFD:
+	default:
+		return ebadf, nil
+	}
+	if offset != 0 {
+		return enosys, nil
+	}
+	entry := &t.fds[in]
+	b := t.Files[entry.node-1].Data[entry.cursor:]
+	n := min(uint64(len(b)), count)
+	if n == 0 {
+		return 0, nil
+	}
+	written, err := dst.Write(b[:n])
+	if written == 0 && err != nil {
+		return 0, fmt.Errorf("sendfile to guest fd %d: %w", out, err)
+	}
+	entry.cursor += uint32(written)
+	return int64(written), nil
+}
+
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
+	if kind == fileFD {
+		entry := &t.fds[fd]
+		data := t.Files[entry.node-1].Data[entry.cursor:]
+		length := min(count, uint64(len(data)))
+		if length == 0 {
+			return 0, nil
+		}
+		n := t.Memory.WritablePrefix(addr, int(length))
+		if n == 0 {
+			return efault, nil
+		}
+		if err := t.Memory.Write(addr, data[:n]); err != nil {
+			return 0, err
+		}
+		entry.cursor += uint32(n)
+		return int64(n), nil
+	}
 	if kind == rootFD {
 		return eisdir, nil
 	}
