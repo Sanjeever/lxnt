@@ -3,6 +3,7 @@ package cpu
 import (
 	"encoding/binary"
 	"fmt"
+	"math/bits"
 
 	"golang.org/x/arch/x86/x86asm"
 )
@@ -188,6 +189,47 @@ func (c *CPU) shiftRight(dst register, count uint64, signed bool) {
 	if !signed && count == 1 && v&sign != 0 {
 		c.flags |= overflowFlag
 	}
+}
+
+func (c *CPU) multiply(inst x86asm.Inst, next uint64) error {
+	dst, ok := c.register(inst.Args[0])
+	if !ok || dst.mask == 0xff || inst.Args[1] == nil {
+		return unsupported(c.IP, inst)
+	}
+	a := dst.read()
+	b, err := c.readOperand(inst, 1, next)
+	if err != nil {
+		return err
+	}
+	if inst.Args[2] != nil {
+		a = b
+		b, err = c.readOperand(inst, 2, next)
+		if err != nil {
+			return err
+		}
+	}
+	var overflow bool
+	if dst.mask == 0xffffffff {
+		full := int64(int32(a)) * int64(int32(b))
+		overflow = int64(int32(full)) != full
+		dst.write(uint64(full))
+	} else {
+		hi, lo := bits.Mul64(a, b)
+		// 将无符号乘积的高半部修正为有符号乘积。
+		if int64(a) < 0 {
+			hi -= b
+		}
+		if int64(b) < 0 {
+			hi -= a
+		}
+		overflow = hi != uint64(int64(lo)>>63)
+		dst.write(lo)
+	}
+	c.flags &^= 1 | overflowFlag
+	if overflow {
+		c.flags |= 1 | overflowFlag
+	}
+	return nil
 }
 
 func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, error) {

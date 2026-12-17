@@ -73,24 +73,30 @@ func (c *CPU) Run() error {
 			c.IP = next
 			continue
 		}
-		if inst.Op == x86asm.STOSD && inst.Prefix[0] == x86asm.PrefixREP && inst.Prefix[1] == 0 {
-			if err := c.repeatStore32(); err != nil {
-				return err
-			}
-			c.IP = next
-			continue
-		}
 		prefix := 0
+		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD
+		repeat := inst.Prefix[0] == x86asm.PrefixREP && stringInstruction
+		if repeat {
+			prefix++
+		}
 		if inst.Op == x86asm.CMPXCHG && inst.MemBytes != 0 && inst.Prefix[0] == x86asm.PrefixLOCK {
 			prefix++
 		}
-		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 {
+		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
 			prefix++
 		}
 		if inst.Prefix[prefix] != 0 && (!inst.Prefix[prefix].IsREX() || inst.Prefix[prefix+1] != 0) {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.MOVSQ, x86asm.MOVSB, x86asm.STOSD:
+			if err := c.stringOp(inst.Op, repeat); err != nil {
+				return err
+			}
+		case x86asm.IMUL:
+			if err := c.multiply(inst, next); err != nil {
+				return err
+			}
 		case x86asm.CDQ:
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
 		case x86asm.CDQE:
@@ -192,15 +198,32 @@ func (c *CPU) divide32(divisor int64) error {
 	return nil
 }
 
-func (c *CPU) repeatStore32() error {
-	var data [4]byte
+func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
+	var data [8]byte
+	size := 1
+	if op == x86asm.STOSD {
+		size = 4
+	} else if op == x86asm.MOVSQ {
+		size = 8
+	}
 	binary.LittleEndian.PutUint32(data[:], uint32(c.Regs[RAX]))
 	// 首次迭代已在取指时计费。当前支持的指令集保持 DF 为零。
-	for c.Regs[RCX] != 0 {
-		if err := c.mem.Write(c.Regs[RDI], data[:]); err != nil {
-			return fmt.Errorf("repeated store at IP %#x: %w", c.IP, err)
+	for !repeat || c.Regs[RCX] != 0 {
+		if op != x86asm.STOSD {
+			if err := c.mem.Read(c.Regs[RSI], data[:size]); err != nil {
+				return fmt.Errorf("string read at IP %#x: %w", c.IP, err)
+			}
 		}
-		c.Regs[RDI] += 4
+		if err := c.mem.Write(c.Regs[RDI], data[:size]); err != nil {
+			return fmt.Errorf("string write at IP %#x: %w", c.IP, err)
+		}
+		if op != x86asm.STOSD {
+			c.Regs[RSI] += uint64(size)
+		}
+		c.Regs[RDI] += uint64(size)
+		if !repeat {
+			break
+		}
 		c.Regs[RCX]--
 		if c.Regs[RCX] != 0 {
 			if c.left == 0 {

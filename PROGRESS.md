@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All thirteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50073550803) passed. Check AT_RANDOM in [auxv.s](test/fixtures/auxv.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4c0124: IMUL RAX, RBP, 0x41c64e6d`. Test signed multiplication and copying the allocator seed. See the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
+1. [All thirteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50073930250) passed. Check allocator seed copying and signed products in [auxv.s](test/fixtures/auxv.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4c035e: SHL RBX, CL`. Implement brk before following this fallback path. See the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
 
 ## Pending verification
 

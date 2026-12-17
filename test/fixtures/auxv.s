@@ -34,6 +34,20 @@ next:
 random_bytes:
     mov (%rdx), %r8
     mov 8(%rdx), %r9
+    push %rsi
+    push %rdi
+    sub $16, %rsp
+    mov %rdx, %rsi
+    mov %rsp, %rdi
+    mov $2, %ecx
+    rep movsq
+    cmp (%rsp), %r8
+    jne failed
+    cmp 8(%rsp), %r9
+    jne failed
+    add $16, %rsp
+    pop %rdi
+    pop %rsi
     jmp checked
 phdr:
     lea __ehdr_start+64(%rip), %r8
@@ -43,6 +57,9 @@ phdr:
     jmp checked
 phent:
     cmp $56, %rdx
+    jne failed
+    imul $2, %rdx, %r10
+    cmp $112, %r10
     jne failed
     jmp checked
 phnum:

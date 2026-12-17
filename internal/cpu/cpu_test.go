@@ -458,3 +458,36 @@ func TestSubtractWithBorrow(t *testing.T) {
 		t.Fatalf("sbb: %+v, %v", c, err)
 	}
 }
+
+func TestMultiply(t *testing.T) {
+	for _, tc := range []struct {
+		insn       code
+		a, b, want uint64
+		overflow   bool
+	}{
+		{code{0x48, 0x6b, 0xc2, 0xfd}, 0, 7, ^uint64(20), false},
+		{code{0x48, 0x0f, 0xaf, 0xc2}, 1 << 63, ^uint64(0), 1 << 63, true},
+		{code{0x48, 0x0f, 0xaf, 0xc2}, ^uint64(0), ^uint64(0), 1, false},
+		{code{0x0f, 0xaf, 0xc2}, 0x7fffffff, 2, 0xfffffffe, true},
+	} {
+		c := New(append(tc.insn, 0x0f, 5), 0, 0, 2)
+		c.Regs[RAX], c.Regs[RDX] = tc.a, tc.b
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want || (c.flags&1 != 0) != tc.overflow || (c.flags&overflowFlag != 0) != tc.overflow {
+			t.Errorf("%x: %+v, %v", tc.insn, c, err)
+		}
+	}
+}
+
+func TestStringCopyFault(t *testing.T) {
+	if err := New(code{0x64, 0xa4}, 0, 0, 1).Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") {
+		t.Fatalf("FS MOVSB: %v", err)
+	}
+	b := make(code, 28)
+	copy(b, code{0xf3, 0x48, 0xa5})
+	binary.LittleEndian.PutUint64(b[4:], 42)
+	c := New(b, 0, 0, 3)
+	c.Regs[RSI], c.Regs[RDI], c.Regs[RCX] = 4, 16, 2
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSI] != 12 || c.Regs[RDI] != 24 || c.Regs[RCX] != 1 || binary.LittleEndian.Uint64(b[16:]) != 42 {
+		t.Fatalf("copy: %+v, %v", c, err)
+	}
+}
