@@ -11,7 +11,7 @@
 
 ## Next actions
 
-1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4038b1: XOR RBP, RBP` in the interpreter on macOS arm64. Test register operations against Linux and Windows.
+1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4038c2: CALL .+0` on macOS arm64. Check the [register operations](test/fixtures/binary.s) on Windows.
 2. Support argument passing and checked stack calls. Compare `busybox echo LXNT` with Linux on the same binary.
 
 ## Pending verification

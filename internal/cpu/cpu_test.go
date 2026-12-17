@@ -55,3 +55,28 @@ func TestLimitAndFaults(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisterOperations(t *testing.T) {
+	c := New(code{
+		0x48, 0x31, 0xed, // xor rbp,rbp
+		0x48, 0x89, 0xe7, // mov rdi,rsp
+		0x0f, 0x05,
+		0x48, 0x83, 0xe4, 0xf0, // and rsp,-16
+		0x45, 0x31, 0xc1, // xor r9d,r8d
+		0x0f, 0x05,
+		0x45, 0x21, 0xc1, // and r9d,r8d
+		0x44, 0x89, 0xc8, // mov eax,r9d
+		0x0f, 0x05,
+	}, 0, 0x10000000f, 10)
+	c.Regs[RBP], c.Regs[R8], c.Regs[R9] = 123, 0x80000003, 0xffffffff00000002
+	c.Regs[RAX] = ^uint64(0)
+	if err := c.Run(); err != nil || c.Regs[RBP] != 0 || c.Regs[RDI] != 0x10000000f || c.Regs[R11] != 0x246 {
+		t.Fatalf("xor and mov: %+v, %v", c, err)
+	}
+	if err := c.Run(); err != nil || c.Regs[RSP] != 0x100000000 || c.Regs[R9] != 0x80000001 || c.Regs[R11] != 0x282 {
+		t.Fatalf("and and xor: %+v, %v", c, err)
+	}
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0x80000001 || c.Regs[R11] != 0x282 {
+		t.Fatalf("32-bit mov: %+v, %v", c, err)
+	}
+}

@@ -80,7 +80,7 @@ func (c *CPU) Run() error {
 			if inst.Op == x86asm.JMP || (inst.Op == x86asm.JE) == (c.flags&zeroFlag != 0) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.LEA, x86asm.CMP:
+		case x86asm.MOV, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND:
 			dst, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || dst < x86asm.EAX || dst > x86asm.R15 {
 				return unsupported(c.IP, inst)
@@ -97,14 +97,29 @@ func (c *CPU) Run() error {
 				}
 				*reg = (next + uint64(mem.Disp)) & mask
 			} else {
-				imm, ok := inst.Args[1].(x86asm.Imm)
-				if !ok {
+				var value uint64
+				switch src := inst.Args[1].(type) {
+				case x86asm.Imm:
+					value = uint64(src) & mask
+				case x86asm.Reg:
+					if src < x86asm.EAX || src > x86asm.R15 {
+						return unsupported(c.IP, inst)
+					}
+					value = c.Regs[(src-x86asm.EAX)%16] & mask
+				default:
 					return unsupported(c.IP, inst)
 				}
-				if inst.Op == x86asm.MOV {
-					*reg = uint64(imm) & mask
-				} else {
-					c.flags = compare(*reg&mask, uint64(imm)&mask, mask)
+				switch inst.Op {
+				case x86asm.MOV:
+					*reg = value
+				case x86asm.CMP:
+					c.flags = compare(*reg&mask, value, mask)
+				case x86asm.XOR:
+					*reg = (*reg ^ value) & mask
+					c.flags = resultFlags(*reg, mask)
+				case x86asm.AND:
+					*reg &= value
+					c.flags = resultFlags(*reg, mask)
 				}
 			}
 		default:
@@ -124,24 +139,29 @@ const zeroFlag = 1 << 6
 func compare(a, b, mask uint64) uint64 {
 	d := (a - b) & mask
 	sign := mask ^ (mask >> 1)
-	flags := uint64(0x202)
+	flags := resultFlags(d, mask)
 	if a < b {
 		flags |= 1
-	}
-	if bits.OnesCount8(byte(d))%2 == 0 {
-		flags |= 1 << 2
 	}
 	if (a^b^d)&16 != 0 {
 		flags |= 1 << 4
 	}
+	if (a^b)&(a^d)&sign != 0 {
+		flags |= 1 << 11
+	}
+	return flags
+}
+
+func resultFlags(d, mask uint64) uint64 {
+	flags := uint64(0x202)
+	if bits.OnesCount8(byte(d))%2 == 0 {
+		flags |= 1 << 2
+	}
 	if d == 0 {
 		flags |= zeroFlag
 	}
-	if d&sign != 0 {
+	if d&(mask^(mask>>1)) != 0 {
 		flags |= 1 << 7
-	}
-	if (a^b)&(a^d)&sign != 0 {
-		flags |= 1 << 11
 	}
 	return flags
 }

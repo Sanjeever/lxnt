@@ -5,15 +5,23 @@ payload:
 .text
 .global _start
 _start:
+    mov %rsp, %r8
+    and $-16, %r8
+    cmp %rsp, %r8
+    jne failed
+    mov $7, %r9d
+    xor $3, %r9d
     mov $1, %eax
     mov $1, %edi
     lea payload(%rip), %rsi
-    mov $4, %edx
+    mov %r9d, %edx
     syscall
-    mov $1, %edi
     cmp $4, %rax
-    jne finish
+    jne failed
     mov $97, %edi
+    jmp finish
+failed:
+    mov $1, %edi
 finish:
     mov $60, %eax
     syscall
