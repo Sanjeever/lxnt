@@ -276,3 +276,21 @@ func TestUnsignedBranches(t *testing.T) {
 		t.Fatalf("dec: %+v, %v", c, err)
 	}
 }
+
+func TestSignBranches(t *testing.T) {
+	c := New(code{
+		0x83, 0xc8, 0xff, // or eax,-1
+		0x79, 0x02, // jns +2
+		0x78, 0x01, // js +1
+		0xf4,
+		0x48, 0x85, 0xc0, // test rax,rax
+		0x78, 0x02, // js +2
+		0x79, 0x01, // jns +1
+		0xf4,
+		0x0f, 0x05,
+	}, 0, 0, 7)
+	c.Regs[RAX] = 1 << 63
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0xffffffff || c.Regs[R11]&signFlag != 0 {
+		t.Fatalf("OR and sign branches: %+v, %v", c, err)
+	}
+}

@@ -118,6 +118,10 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		result := dst.read() ^ value
 		dst.write(result)
 		c.flags = resultFlags(result, dst.mask)
+	case x86asm.OR:
+		result := dst.read() | value
+		dst.write(result)
+		c.flags = resultFlags(result, dst.mask)
 	case x86asm.AND, x86asm.TEST:
 		result := dst.read() & value
 		c.flags = resultFlags(result, dst.mask)

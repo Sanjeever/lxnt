@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All eight Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50066885405) passed. Check [FS-relative loads and arch_prctl](test/fixtures/fs.s) against Linux.
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d61e5: OR EAX, -0x1`. Test signed error branches after setting the FS base.
+1. [All nine Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50067337586) passed. Check the JS/JNS paths in [fs.s](test/fixtures/fs.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4becfd: CMP [RSP+0x78], RAX`. ARCH_SET_FS succeeded. Implement set_tid_address (218), which returned -ENOSYS, before extending comparisons.
 
 ## Pending verification
 

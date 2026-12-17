@@ -7,7 +7,11 @@ _start:
     mov $0x1002, %edi
     mov %r12, %rsi
     syscall
-    test %rax, %rax
+    mov %eax, %r8d
+    or $-1, %eax
+    jns failed
+    test %r8d, %r8d
+    js failed
     jne failed
     mov %r12, %fs:8
     mov 16(%rsp), %rax
@@ -17,6 +21,8 @@ _start:
     mov $0x1002, %edi
     mov $-1, %rsi
     syscall
+    test %rax, %rax
+    jns failed
     cmp $-1, %rax
     jne failed
     mov $158, %eax

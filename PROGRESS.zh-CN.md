@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [八个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50066885405)已通过。对照 Linux 检查 [FS 相对寻址和 arch_prctl](test/fixtures/fs.s)。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d61e5: OR EAX, -0x1`。测试设置 FS 基址后的符号位分支。
+1. [九个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50067337586)已通过。检查 [fs.s](test/fixtures/fs.s) 的 JS/JNS 分支。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4becfd: CMP [RSP+0x78], RAX`。ARCH_SET_FS 已成功。先实现返回 -ENOSYS 的 set_tid_address（218），再补充内存比较。
 
 ## 待验证
 
