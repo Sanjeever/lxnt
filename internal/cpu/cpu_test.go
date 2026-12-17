@@ -87,6 +87,15 @@ func TestStackFaults(t *testing.T) {
 	}
 }
 
+func TestPushImmediate(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0x6a, 0xff, 0x68, 0, 0, 0, 0x80, 0x5a, 0x58, 0x0f, 5})
+	c := New(b, 0, 32, 5)
+	if err := c.Run(); err != nil || c.Regs[RSP] != 32 || c.Regs[RAX] != ^uint64(0) || c.Regs[RDX] != 0xffffffff80000000 {
+		t.Fatalf("push immediate: %+v, %v", c, err)
+	}
+}
+
 func TestRepeatedStore(t *testing.T) {
 	for _, tc := range []struct {
 		count, budget, completed, ip uint64

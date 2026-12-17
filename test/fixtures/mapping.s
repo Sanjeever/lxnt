@@ -16,7 +16,10 @@ _start:
     shl $12, %esi
     mov $3, %edx
     mov $0x22, %r10d
-    mov $-1, %r8
+    push $-1
+    pop %r8
+    cmp $-1, %r8
+    jne failed
     xor %r9d, %r9d
     syscall
     test %rax, %rax

@@ -171,6 +171,12 @@ func (c *CPU) Run() error {
 				return err
 			}
 		case x86asm.PUSH, x86asm.POP:
+			if imm, ok := inst.Args[0].(x86asm.Imm); ok && inst.Op == x86asm.PUSH {
+				if err := c.push(uint64(imm)); err != nil {
+					return err
+				}
+				break
+			}
 			reg, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
 				return unsupported(c.IP, inst)
