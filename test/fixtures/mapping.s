@@ -14,7 +14,8 @@ _start:
     mov %rax, %r12
     cmpq $0, (%rax)
     jne failed
-    movq $42, 4096(%rax)
+    movq $43, 4096(%rax)
+    decq 4096(%rax)
     mov $9, %eax
     mov %r12, %rdi
     mov $4096, %esi

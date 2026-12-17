@@ -79,20 +79,23 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 			return c.store(inst, dest, next)
 		case x86asm.CMPXCHG:
 			return c.compareExchange(inst, dest, next)
-		case x86asm.CMP, x86asm.TEST:
+		default:
 			left, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
-			right, err := c.readOperand(inst, 1, next)
-			if err != nil {
+			mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
+			flags := c.flags
+			if err := c.operate(inst, next, register{word: &left, mask: mask}); err != nil {
 				return err
 			}
-			mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
-			if inst.Op == x86asm.TEST {
-				c.flags = resultFlags(left&right, mask)
-			} else {
-				_, c.flags = arithmetic(left, right&mask, mask, false)
+			if inst.Op == x86asm.TEST || inst.Op == x86asm.CMP {
+				return nil
+			}
+			// 写回失败时撤销运算生成的标志位。
+			if err := c.writeValue(inst, dest, next, left); err != nil {
+				c.flags = flags
+				return err
 			}
 			return nil
 		}
@@ -101,6 +104,10 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 	if !ok {
 		return unsupported(c.IP, inst)
 	}
+	return c.operate(inst, next, dst)
+}
+
+func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.LEA:
 		mem, ok := inst.Args[1].(x86asm.Mem)

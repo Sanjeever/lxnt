@@ -459,6 +459,20 @@ func TestSubtractWithBorrow(t *testing.T) {
 	}
 }
 
+func TestMemoryUpdate(t *testing.T) {
+	b := code{0x48, 0xff, 0x0f, 0x0f, 5, 1, 0, 0, 0, 0, 0, 0, 0}
+	c := New(readOnly{b}, 0, 0, 2)
+	c.Regs[RDI] = 5
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.IP != 0 || c.flags != 0x202 || b[5] != 1 {
+		t.Fatalf("read-only decrement: %+v, %v", c, err)
+	}
+	c = New(b, 0, 0, 2)
+	c.Regs[RDI] = 5
+	if err := c.Run(); err != nil || c.flags != 0x246 || binary.LittleEndian.Uint64(b[5:]) != 0 {
+		t.Fatalf("decrement: %+v, %v", c, err)
+	}
+}
+
 func TestMultiply(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code
