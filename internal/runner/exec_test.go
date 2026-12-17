@@ -2,10 +2,14 @@ package runner
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLinuxFixtures(t *testing.T) {
@@ -25,21 +29,67 @@ func TestLinuxFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			prefix := name + "."
-			if name == "hello" {
-				prefix = ""
+			checkOutput(t, dir, name, stdout.Bytes(), stderr.Bytes(), int(status))
+		})
+	}
+}
+
+func checkOutput(t *testing.T, dir, name string, stdout, stderr []byte, status int) {
+	t.Helper()
+	prefix := name + "."
+	if name == "hello" {
+		prefix = ""
+	}
+	for file, got := range map[string][]byte{
+		"stdout.bin": stdout, "stderr.bin": stderr, "exit.txt": []byte(fmt.Sprintf("%d\n", status)),
+	} {
+		want, err := os.ReadFile(filepath.Join(dir, prefix+file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: got %q, Linux %q", file, got, want)
+		}
+	}
+}
+
+func TestCLI(t *testing.T) {
+	dir, cli := os.Getenv("LXNT_REFERENCE"), os.Getenv("LXNT_CLI")
+	if dir == "" || cli == "" {
+		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
+	}
+	for _, name := range []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "build.txt"} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			diag := filepath.Join(t.TempDir(), "diagnostics")
+			cmd := exec.CommandContext(ctx, cli, "exec", filepath.Join(dir, name))
+			cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)
+			var out, errout bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &errout
+			err := cmd.Run()
+			if ctx.Err() != nil {
+				t.Fatal(ctx.Err())
 			}
-			for file, got := range map[string][]byte{
-				"stdout.bin": stdout.Bytes(), "stderr.bin": stderr.Bytes(), "exit.txt": []byte(fmt.Sprintf("%d\n", status)),
-			} {
-				want, err := os.ReadFile(filepath.Join(dir, prefix+file))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !bytes.Equal(got, want) {
-					t.Errorf("%s: got %q, Linux %q", file, got, want)
-				}
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				t.Fatal(err)
 			}
+			status := cmd.ProcessState.ExitCode()
+			log, err := os.ReadFile(diag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "build.txt" {
+				if status != 125 || out.Len() != 0 || errout.Len() != 0 || !bytes.Contains(log, []byte("parse ELF")) {
+					t.Fatalf("invalid ELF: status %d, stdout %q, stderr %q, diagnostics %q", status, out.Bytes(), errout.Bytes(), log)
+				}
+				return
+			}
+			if len(log) != 0 {
+				t.Fatalf("diagnostics: %s", log)
+			}
+			checkOutput(t, dir, name, out.Bytes(), errout.Bytes(), status)
 		})
 	}
 }

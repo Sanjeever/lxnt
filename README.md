@@ -6,11 +6,19 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 0 is underway.** The [Linux reference](https://github.com/Sanjeever/lxnt/actions/workflows/linux-reference.yml) passes on GitHub Actions. Windows execution, container support and isolation remain unverified. See [PROGRESS.md](PROGRESS.md) for the next task.
+**Phase 0 prototype.** The Go interpreter matches six [Linux fixtures](test/fixtures) on [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50060124146). It supports a [small instruction subset](docs/execution-backends.md) and three Linux syscalls. Use trusted static ELF files only. LXNT has [no sandbox](docs/security.md) or container support. See [progress](PROGRESS.md).
 
-## First milestone
+## Run the reference
 
-Run the same small, statically linked ELF on Linux and Windows. Compare the exact bytes written to stdout and stderr and the process exit status. The Windows experiment will start with a CPU emulator. A separate experiment will evaluate same-architecture dynamic binary translation.
+With Go 1.23.12 or later, [download the Linux artifact](docs/testing.md#linux-reference-on-github-actions) and set `LXNT_REFERENCE` as shown there. In PowerShell, run
+
+```powershell
+go build -o lxnt.exe ./cmd/lxnt
+.\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
+$LASTEXITCODE
+```
+
+Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
 
 The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 
@@ -97,7 +105,7 @@ Thank you to the teams who explored different ways to run Linux programs and sha
 - [Foreign Linux](https://github.com/wishstudio/flinux) demonstrated how dynamic binary translation and syscall emulation can run Linux binaries in Windows user space.
 - [gVisor](https://github.com/google/gvisor) inspired the separation between a Go implementation of Linux semantics and the platform that executes guest code.
 - The [WSL 1 team](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/cmdline/wsl-architectural-overview) documented how Windows NT handles Linux system calls, including the challenges of implementing `fork`.
-- [Unicorn Engine](https://github.com/unicorn-engine/unicorn) provides a CPU emulator with Go bindings that we plan to evaluate for the first ELF experiment.
+- [Go x86asm](https://pkg.go.dev/golang.org/x/arch/x86/x86asm) decodes instructions for the first interpreter.
 
 ## License
 

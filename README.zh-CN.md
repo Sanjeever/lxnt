@@ -6,11 +6,19 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
 
-**Phase 0 进行中。** [Linux 基准程序](https://github.com/Sanjeever/lxnt/actions/workflows/linux-reference.yml)已在 GitHub Actions 上通过验证。Windows 执行、容器支持和隔离能力仍待验证。下一项任务见[开发进度](PROGRESS.zh-CN.md)。
+**Phase 0 原型。** Go 解释器在 [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50060124146) 运行六个[测试程序](test/fixtures)，结果与 Linux 一致。当前支持[部分指令](docs/execution-backends.zh-CN.md)和三个 Linux 系统调用。请使用可信的静态 ELF。LXNT 尚无[沙箱](docs/security.zh-CN.md)和容器支持。详见[开发进度](PROGRESS.zh-CN.md)。
 
-## 首个里程碑
+## 运行基准程序
 
-在 Linux 和 Windows 上运行同一个静态链接 ELF，逐字节比较标准输出、标准错误，并核对退出状态。Windows 端先用 CPU 模拟器验证兼容层，再通过独立实验评估同架构动态二进制翻译。
+准备 Go 1.23.12 或更高版本，按[测试说明](docs/testing.zh-CN.md#github-actions-上的-linux-基准)下载 Linux 产物并设置 `LXNT_REFERENCE`，在 PowerShell 中运行
+
+```powershell
+go build -o lxnt.exe ./cmd/lxnt
+.\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
+$LASTEXITCODE
+```
+
+预期标准输出为 `LXNT`，标准错误为 `ok`，退出状态为 42。宿主出错时返回 125，诊断默认写入标准错误。将 `LXNT_DIAGNOSTICS` 设为新文件路径可单独保存诊断，也能区分来宾主动返回 125 的情况。
 
 [Phase 0 实施计划](docs/phase-0.zh-CN.md)定义了测试程序和验收标准。
 
@@ -92,7 +100,7 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 - [Foreign Linux](https://github.com/wishstudio/flinux) 展示了如何通过动态二进制翻译和系统调用模拟，在 Windows 用户态运行 Linux 二进制程序。
 - [gVisor](https://github.com/google/gvisor) 启发我们将用 Go 实现的 Linux 语义与执行来宾代码的平台分开设计。
 - [WSL 1 团队](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/cmdline/wsl-architectural-overview) 公开介绍了 Windows NT 如何处理 Linux 系统调用，以及实现 `fork` 时遇到的难题。
-- [Unicorn Engine](https://github.com/unicorn-engine/unicorn) 提供带 Go 绑定的 CPU 模拟器，我们计划在首个 ELF 实验中评估它。
+- [Go x86asm](https://pkg.go.dev/golang.org/x/arch/x86/x86asm) 为首版解释器提供指令解码。
 
 ## 许可证
 

@@ -2,7 +2,7 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 0 · M0.6 · Verify [write, exit and exit_group](docs/linux-abi.md) on Windows.**
+**Phase 0 · M0.7–8 · Verify the CLI on Windows.**
 
 ## Verified
 
@@ -11,13 +11,14 @@
 - **M0.3, macOS arm64 and [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058116331).** [Mapping tests](internal/loader/memory_test.go) cover exact segment bounds, permissions, zero filling and a 1 MiB stack with one argument, empty environment and terminated auxiliary vector.
 - **M0.4, macOS arm64 and [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058894477).** [CPU tests](internal/cpu/cpu_test.go) cover syscall stops, resumption, faults and a bounded loop. The Windows amd64 test binary cross-compiled without cgo.
 - **M0.5, macOS arm64 and [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50059277603).** [ABI tests](internal/linux/registers_test.go) check all six arguments and signed result delivery, including resumption of the reference program.
-- **M0.6, macOS arm64.** [Runner tests](internal/runner/exec_test.go) matched both streams and status for all six [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50059674363). The interpreter limits each run to one million instructions.
+- **M0.6, macOS arm64 and [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50060124146).** [Runner tests](internal/runner/exec_test.go) matched both streams and status for all six [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50059674363). The interpreter limits each run to one million instructions.
+- **M0.7–8, macOS arm64.** [CLI tests](internal/runner/exec_test.go) matched all six Linux programs and reported malformed input separately with status 125.
 
 ## Next actions
 
-1. Check the Windows differential run.
-2. Build the CLI and compare its process output and exit status against Linux.
+1. Check the Windows CLI comparison.
+2. Measure interpreter costs and document gaps before the static BusyBox experiment.
 
 ## Pending verification
 
-Windows stream and status comparisons, CLI behavior and isolation remain unverified.
+Windows CLI behavior, performance and isolation remain unverified.

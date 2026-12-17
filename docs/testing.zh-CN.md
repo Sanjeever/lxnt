@@ -23,6 +23,8 @@ gh run list --workflow linux-reference.yml --limit 5
 
 ```powershell
 $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference-50059674363).Path
+go build -o .tmp/lxnt.exe ./cmd/lxnt
+$env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
 go test -v -count=1 ./...
 ```
 

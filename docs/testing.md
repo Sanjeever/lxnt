@@ -23,6 +23,8 @@ Keep `hello`, `stdout.bin`, `stderr.bin` and `exit.txt` together. Run `go test .
 
 ```powershell
 $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference-50059674363).Path
+go build -o .tmp/lxnt.exe ./cmd/lxnt
+$env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
 go test -v -count=1 ./...
 ```
 

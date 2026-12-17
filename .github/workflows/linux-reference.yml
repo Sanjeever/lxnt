@@ -102,4 +102,8 @@ jobs:
           [Environment]::OSVersion.VersionString
           go version
           $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference).Path
+          $env:CGO_ENABLED = "0"
+          go build -o .tmp/lxnt.exe ./cmd/lxnt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
           go test -v -count=1 ./...
