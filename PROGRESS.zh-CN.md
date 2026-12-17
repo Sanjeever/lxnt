@@ -12,8 +12,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50080163559)。在 [BusyBox 工作流](.github/workflows/busybox.yml) 中核对 Linux 管道的 sendfile 和 read 行为，以及缺失文件的 open 错误。
-2. 实现带边界检查的标准输入和 open 错误。macOS arm64 上的 ls 停在 0x4b3cbd 的 REP STOSB。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50080163559)。在 Windows 上核对[标准输入测试](test/fixtures/input.s)。BusyBox cat 在 macOS arm64 上通过了二进制管道、空输入和 200,000 字节检查。
+2. 对照 [Linux 缺失文件错误](https://github.com/Sanjeever/lxnt/actions/runs/50080509732)，再在 Windows 上比较全部 cat 用例。ls 停在 REP STOSB。
 
 ## 待验证
 

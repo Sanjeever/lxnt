@@ -41,7 +41,7 @@ func BenchmarkHello(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			status, err := Exec([]string{path}, f, &out, &stderr)
+			status, err := Exec([]string{path}, f, nil, &out, &stderr)
 			closeErr := f.Close()
 			if err != nil || closeErr != nil || status != 42 || out.output.String() != "LXNT\n" || stderr.String() != "ok\n" {
 				b.Fatalf("status %d, stdout %q, stderr %q, exec %v, close %v", status, out.output.Bytes(), stderr.Bytes(), err, closeErr)

@@ -98,25 +98,36 @@ func (m *Memory) Fetch(addr uint64, dst []byte) (int, error) {
 	return m.transfer(addr, dst, elf.PF_X)
 }
 
-func (m *Memory) transfer(addr uint64, buf []byte, access elf.ProgFlag) (int, error) {
+func (m *Memory) WritablePrefix(addr uint64, size int) int {
+	_, n := m.span(addr, size, elf.PF_W)
+	return n
+}
+
+func (m *Memory) span(addr uint64, size int, access elf.ProgFlag) (int, int) {
 	first := sort.Search(len(m.regions), func(i int) bool {
 		r := &m.regions[i]
 		return r.base+uint64(len(r.data)) > addr
 	})
-	// 先验证完整范围，避免跨段写入在中途失败。
 	n := 0
-	var fault error
-	for i := first; n < len(buf); i++ {
+	for i := first; n < size; i++ {
 		at := addr + uint64(n)
 		if i == len(m.regions) || m.regions[i].base > at || m.regions[i].flags&access == 0 {
-			fault = fmt.Errorf("guest %s fault at %#x", access, at)
-			if access != elf.PF_X {
-				return 0, fault
-			}
 			break
 		}
 		r := &m.regions[i]
-		n += min(len(buf)-n, len(r.data)-int(at-r.base))
+		n += min(size-n, len(r.data)-int(at-r.base))
+	}
+	return first, n
+}
+
+func (m *Memory) transfer(addr uint64, buf []byte, access elf.ProgFlag) (int, error) {
+	first, n := m.span(addr, len(buf), access)
+	var fault error
+	if n < len(buf) {
+		fault = fmt.Errorf("guest %s fault at %#x", access, addr+uint64(n))
+		if access != elf.PF_X {
+			return 0, fault
+		}
 	}
 	for i, done := first, 0; done < n; i++ {
 		r := &m.regions[i]

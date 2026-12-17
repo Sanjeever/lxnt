@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	sysRead          = 0
 	sysWrite         = 1
 	sysStat          = 4
 	sysMmap          = 9
@@ -17,6 +18,7 @@ const (
 	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysGetpid        = 39
+	sysSendfile      = 40
 	sysExit          = 60
 	sysGetuid        = 102
 	sysGetgid        = 104
@@ -42,6 +44,7 @@ const (
 )
 
 type Memory interface {
+	WritablePrefix(addr uint64, size int) int
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	Unmap(addr, length uint64) bool
@@ -56,6 +59,8 @@ type Task struct {
 	blocked        uint64
 	rootCreated    time.Time
 	Memory         Memory
+	Stdin          io.Reader
+	readErr        error
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
 }
@@ -68,6 +73,20 @@ func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	c := decode(r)
 	switch c.number {
+	case sysRead:
+		result, err := t.read(uint32(c.args[0]), c.args[1], c.args[2])
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, result)
+	case sysSendfile:
+		// 来宾标准输入是不可定位的流，不能用作 sendfile 的源文件。
+		out, in := uint32(c.args[0]), uint32(c.args[1])
+		if in != 0 || t.Stdin == nil || (out != 1 && out != 2) {
+			complete(r, ebadf)
+		} else {
+			complete(r, einval)
+		}
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
 	case sysGetpid, sysGettid:
@@ -163,6 +182,31 @@ func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
 		return einval
 	}
 	return 0
+}
+
+func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
+	if fd != 0 || t.Stdin == nil {
+		return ebadf, nil
+	}
+	if count == 0 || t.readErr == io.EOF {
+		return 0, nil
+	}
+	if t.readErr != nil {
+		return 0, fmt.Errorf("read guest stdin: %w", t.readErr)
+	}
+	size := t.Memory.WritablePrefix(addr, int(min(count, uint64(len(t.buf)))))
+	if size == 0 {
+		return efault, nil
+	}
+	n, err := t.Stdin.Read(t.buf[:size])
+	t.readErr = err
+	if n == 0 && err != nil && err != io.EOF {
+		return 0, fmt.Errorf("read guest stdin: %w", err)
+	}
+	if err := t.Memory.Write(addr, t.buf[:n]); err != nil {
+		return 0, err
+	}
+	return int64(n), nil
 }
 
 func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {

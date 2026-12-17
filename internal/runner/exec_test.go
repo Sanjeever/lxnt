@@ -12,7 +12,14 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input"}
+
+func input(name string) *bytes.Reader {
+	if name == "input" {
+		return bytes.NewReader([]byte("LXNT\x00\xff\r\n"))
+	}
+	return bytes.NewReader(nil)
+}
 
 func arguments(name string) []string {
 	if name == "argv" {
@@ -34,7 +41,7 @@ func TestLinuxFixtures(t *testing.T) {
 			}
 			defer f.Close()
 			var stdout, stderr bytes.Buffer
-			status, err := Exec(append([]string{name}, arguments(name)...), f, &stdout, &stderr)
+			status, err := Exec(append([]string{name}, arguments(name)...), f, input(name), &stdout, &stderr)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,6 +81,7 @@ func TestCLI(t *testing.T) {
 			diag := filepath.Join(t.TempDir(), "diagnostics")
 			args := append([]string{"exec", filepath.Join(dir, name)}, arguments(name)...)
 			cmd := exec.CommandContext(ctx, cli, args...)
+			cmd.Stdin = input(name)
 			cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)
 			var out, errout bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &errout

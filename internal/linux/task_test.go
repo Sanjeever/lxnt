@@ -12,6 +12,37 @@ import (
 
 type data []byte
 
+func (d data) WritablePrefix(addr uint64, size int) int {
+	if addr >= uint64(len(d)) {
+		return 0
+	}
+	return min(size, len(d)-int(addr))
+}
+
+func TestInputBounds(t *testing.T) {
+	mem := make(data, 4)
+	input := bytes.NewReader([]byte{1, 0, 255, 2})
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Stdin = input
+	for _, tc := range []struct {
+		fd        uint32
+		addr, n   uint64
+		want      int64
+		remaining int
+	}{
+		{2, 0, 4, -9, 4}, {0, ^uint64(0), 1, -14, 4}, {0, 4, 0, 0, 4},
+		{0, 2, 4, 2, 2}, {0, 0, 2, 2, 0}, {0, 0, 1, 0, 0},
+	} {
+		n, err := task.read(tc.fd, tc.addr, tc.n)
+		if err != nil || n != tc.want || input.Len() != tc.remaining {
+			t.Fatalf("%+v: %d, %d left, %v", tc, n, input.Len(), err)
+		}
+	}
+	if !bytes.Equal(mem, []byte{255, 2, 1, 0}) {
+		t.Fatalf("buffer %x", mem)
+	}
+}
+
 func (data) Brk(uint64) uint64 { panic("unexpected brk on a fixed test buffer") }
 func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")

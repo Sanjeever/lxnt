@@ -37,7 +37,7 @@ func run(args []string) int {
 		return 125
 	}
 	defer f.Close()
-	status, err := runner.Exec(args[1:], f, os.Stdout, os.Stderr)
+	status, err := runner.Exec(args[1:], f, os.Stdin, os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 		return 125
