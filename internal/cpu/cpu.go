@@ -85,6 +85,14 @@ func (c *CPU) Run() error {
 		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
 			prefix++
 		}
+		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
+			switch inst.Op {
+			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
+				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
+				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR:
+				prefix++
+			}
+		}
 		if inst.Prefix[prefix] != 0 && (!inst.Prefix[prefix].IsREX() || inst.Prefix[prefix+1] != 0) {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
@@ -101,6 +109,24 @@ func (c *CPU) Run() error {
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
+		case x86asm.DIV:
+			if inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes != 8 {
+				return unsupported(c.IP, inst)
+			}
+			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != ^uint64(0) {
+				return unsupported(c.IP, inst)
+			}
+			divisor, err := c.readOperand(inst, 0, next)
+			if err != nil {
+				return err
+			}
+			if divisor == 0 {
+				return fmt.Errorf("%w at %#x: zero divisor", ErrDivide, c.IP)
+			}
+			if c.Regs[RDX] >= divisor {
+				return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
+			}
+			c.Regs[RAX], c.Regs[RDX] = bits.Div64(c.Regs[RDX], c.Regs[RAX], divisor)
 		case x86asm.IDIV:
 			if inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes != 4 {
 				return unsupported(c.IP, inst)

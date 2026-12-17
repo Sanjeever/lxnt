@@ -54,6 +54,8 @@ func (c *CPU) register(arg x86asm.Arg) (register, bool) {
 		return register{&c.Regs[r-x86asm.AH], 0xff, 8}, true
 	case r >= x86asm.SPB && r <= x86asm.R15B:
 		return register{&c.Regs[RSP+r-x86asm.SPB], 0xff, 0}, true
+	case r >= x86asm.AX && r <= x86asm.R15W:
+		return register{&c.Regs[r-x86asm.AX], 0xffff, 0}, true
 	case r >= x86asm.EAX && r <= x86asm.R15L:
 		return register{&c.Regs[r-x86asm.EAX], 0xffffffff, 0}, true
 	case r >= x86asm.RAX && r <= x86asm.R15:
@@ -65,7 +67,7 @@ func (c *CPU) register(arg x86asm.Arg) (register, bool) {
 func (r register) read() uint64 { return (*r.word >> r.shift) & r.mask }
 
 func (r register) write(value uint64) {
-	if r.mask == 0xff {
+	if r.mask <= 0xffff {
 		*r.word = (*r.word &^ (r.mask << r.shift)) | ((value & r.mask) << r.shift)
 		return
 	}
@@ -265,9 +267,6 @@ func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, err
 	case x86asm.Imm:
 		return uint64(src), nil
 	case x86asm.Reg:
-		if (inst.Op == x86asm.MOVZX || inst.Op == x86asm.MOVSX) && src >= x86asm.AX && src <= x86asm.R15W {
-			return c.Regs[src-x86asm.AX] & 0xffff, nil
-		}
 		if reg, ok := c.register(src); ok {
 			return reg.read(), nil
 		}
@@ -285,7 +284,7 @@ func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, err
 }
 
 func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
-	if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
+	if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 		return unsupported(c.IP, inst)
 	}
 	value, err := c.readOperand(inst, 1, next)

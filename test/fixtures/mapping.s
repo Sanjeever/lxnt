@@ -24,8 +24,18 @@ _start:
     mov %rax, %r12
     cmpq $0, (%rax)
     jne failed
-    movq $43, 4096(%rax)
-    decq 4096(%rax)
+    movq $43, 4096(%r12)
+    decq 4096(%r12)
+    mov %rsi, %rax
+    xor %edx, %edx
+    mov $4096, %r15d
+    div %r15
+    cmp $2, %rax
+    jne failed
+    test %rdx, %rdx
+    jne failed
+    movw %ax, 4098(%r12)
+    andw $0, 4098(%r12)
     mov $9, %eax
     mov %r12, %rdi
     mov $4096, %esi

@@ -126,10 +126,24 @@ func TestLimitAndFaults(t *testing.T) {
 			t.Errorf("fetch %x: %v", b, err)
 		}
 	}
-	for _, b := range []code{{0xf4}, {0x66, 0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
+	for _, b := range []code{{0xf4}, {0x67, 0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
 		if err := New(b, 0, 0, 5).Run(); err == nil || !strings.Contains(err.Error(), "unsupported") {
 			t.Errorf("instruction %x: %v", b, err)
 		}
+	}
+}
+
+func TestWordOperands(t *testing.T) {
+	b := code{
+		0x66, 0x81, 0xe7, 0, 0xf0, // and di,0xf000
+		0x66, 0x89, 0x3e, // mov [rsi],di
+		0x66, 0x8b, 0x06, // mov ax,[rsi]
+		0x0f, 5, 0, 0, 0xff,
+	}
+	c := New(b, 0, 0, 4)
+	c.Regs[RDI], c.Regs[RSI], c.Regs[RAX] = 0x123456789abc, 13, ^uint64(0)
+	if err := c.Run(); err != nil || c.Regs[RDI] != 0x123456789000 || c.Regs[RAX] != 0xffffffffffff9000 || b[15] != 0xff {
+		t.Fatalf("word operands: %+v, %v", c, err)
 	}
 }
 
@@ -461,6 +475,23 @@ func TestSignedDivision(t *testing.T) {
 		c.Regs = r
 		if err := c.Run(); !errors.Is(err, ErrDivide) || c.IP != 0 || c.Regs != r {
 			t.Fatalf("fault %+v: %+v, %v", r, c, err)
+		}
+	}
+}
+
+func TestUnsignedDivision(t *testing.T) {
+	b := code{0x49, 0xf7, 0xf7, 0x0f, 5}
+	c := New(b, 0, 0, 2)
+	c.Regs[RDX], c.Regs[RAX], c.Regs[R15] = 1, 1, 2
+	if err := c.Run(); err != nil || c.Regs[RAX] != 1<<63 || c.Regs[RDX] != 1 {
+		t.Fatalf("division: %+v, %v", c, err)
+	}
+	for _, divisor := range []uint64{0, 1, 2} {
+		c := New(b, 0, 0, 1)
+		c.Regs[RDX], c.Regs[R15] = 2, divisor
+		before := c.Regs
+		if err := c.Run(); !errors.Is(err, ErrDivide) || c.Regs != before || c.IP != 0 {
+			t.Fatalf("divisor %d: %+v, %v", divisor, c, err)
 		}
 	}
 }
