@@ -2,7 +2,7 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 0 · M0.6 · 实现 [write、exit 和 exit_group](docs/linux-abi.zh-CN.md)。**
+**Phase 0 · M0.6 · 在 Windows 验证 [write、exit 和 exit_group](docs/linux-abi.zh-CN.md)。**
 
 ## 已验证
 
@@ -11,12 +11,13 @@
 - **M0.3，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058116331)。** [映射测试](internal/loader/memory_test.go)覆盖段的精确边界、权限、清零和 1 MiB 栈。栈中包含一个参数、空环境及带终止项的辅助向量。
 - **M0.4，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058894477)。** [CPU 测试](internal/cpu/cpu_test.go)覆盖系统调用暂停、恢复执行、故障和循环指令上限。已禁用 cgo 交叉编译 Windows amd64 测试程序。
 - **M0.5，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50059277603)。** [ABI 测试](internal/linux/registers_test.go)覆盖六个参数和有符号返回值，并验证基准程序能恢复执行。
+- **M0.6，macOS arm64。** [运行器测试](internal/runner/exec_test.go)核对了六个 [Linux 基准产物](https://github.com/Sanjeever/lxnt/actions/runs/50059674363)，两个输出流和退出状态全部一致。解释器每次运行最多执行一百万条指令。
 
 ## 下一步
 
-1. 在 Actions 核对五个新增[测试程序](test/fixtures)并下载完整产物。五个程序均已在本机用 Clang 21 汇编通过。
-2. 使用解释器和 Linux 系统调用层对比同一批 ELF 的结果。
+1. 检查 Windows 差分测试。
+2. 构建 CLI，对照 Linux 验证进程输出和退出状态。
 
 ## 待验证
 
-来宾实际输出、退出状态、差分测试和隔离能力均未验证。
+Windows 输出流及退出状态对比、CLI 行为和隔离能力均未验证。

@@ -1,0 +1,65 @@
+package linux
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
+)
+
+type data []byte
+
+func (d data) Read(addr uint64, dst []byte) error {
+	if addr > uint64(len(d)) || uint64(len(dst)) > uint64(len(d))-addr {
+		return io.EOF
+	}
+	copy(dst, d[addr:])
+	return nil
+}
+
+type shortWriter int
+
+func (w shortWriter) Write(p []byte) (int, error) {
+	return min(len(p), int(w)), io.ErrShortWrite
+}
+
+func TestWrite(t *testing.T) {
+	var out bytes.Buffer
+	payload := bytes.Repeat([]byte{0, 1, 2, 3}, 9000)
+	task := Task{Memory: data(payload), Stdout: &out, Stderr: shortWriter(2)}
+	for _, tc := range []struct {
+		fd, addr, n uint64
+		want        int64
+	}{
+		{99, 0, 1, -9}, {99, ^uint64(0), 0, -9}, {1, ^uint64(0), 0, 0},
+		{1, ^uint64(0), 1, -14}, {1, 36000, 1, -14}, {2, 0, 4, 2}, {1<<32 | 1, 0, 36000, 36000},
+	} {
+		r := cpu.Registers{cpu.RAX: 1, cpu.RDI: tc.fd, cpu.RSI: tc.addr, cpu.RDX: tc.n}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Errorf("write %+v: rax %d, exit %v, error %v", tc, int64(r[cpu.RAX]), exit, err)
+		}
+	}
+	if !bytes.Equal(out.Bytes(), payload) {
+		t.Fatal("stdout mismatch")
+	}
+	task.Stdout = shortWriter(0)
+	if _, err := task.write(1, 0, 1); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("lost host error: %v", err)
+	}
+}
+
+func TestExitAndUnknown(t *testing.T) {
+	var task Task
+	for _, nr := range []uint64{60, 231} {
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: 0x123}
+		if status, exit, err := task.Handle(&r); err != nil || !exit || status != 0x23 {
+			t.Fatalf("exit %d: %d %v %v", nr, status, exit, err)
+		}
+	}
+	r := cpu.Registers{cpu.RAX: 0x7fffffff}
+	if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != -38 {
+		t.Fatalf("unknown: %d %v %v", int64(r[cpu.RAX]), exit, err)
+	}
+}

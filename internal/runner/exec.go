@@ -1,0 +1,33 @@
+package runner
+
+import (
+	"io"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/loader"
+)
+
+const instructionLimit = 1_000_000
+
+func Exec(name string, file io.Reader, stdout, stderr io.Writer) (uint8, error) {
+	img, err := loader.Read(file)
+	if err != nil {
+		return 0, err
+	}
+	m, err := img.Map(name)
+	if err != nil {
+		return 0, err
+	}
+	c := cpu.New(m, img.Entry, m.StackPointer, instructionLimit)
+	task := linux.Task{Memory: m, Stdout: stdout, Stderr: stderr}
+	for {
+		if err := c.Run(); err != nil {
+			return 0, err
+		}
+		status, exit, err := task.Handle(&c.Regs)
+		if err != nil || exit {
+			return status, err
+		}
+	}
+}
