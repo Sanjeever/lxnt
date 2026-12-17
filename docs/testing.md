@@ -29,6 +29,10 @@ $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
 go test -v -count=1 ./...
 ```
 
+## Static BusyBox
+
+The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on changes to that workflow or via `gh workflow run busybox.yml --ref main`. It downloads the upstream x86-64 musl build directly, verifies SHA-256 and logs the ELF headers and Linux syscall trace. It uses an empty environment and a non-root user with no `/etc/busybox.conf`. Match the digest and conditions for comparison. The workflow does not redistribute BusyBox.
+
 ## Differential tests
 
 1. Build an x86-64 fixture once. Record its source revision, build command, toolchain and Linux host version.

@@ -1,0 +1,42 @@
+name: BusyBox reference
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/busybox.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the pinned static x86-64 guest
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          curl --fail --show-error --silent --location --proto '=https' --max-time 60 \
+            https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox -o .tmp/busybox
+          echo '6e123e7f3202a8c1e9b1f94d8941580a25135382b99e8d3e34fb858bba311348  .tmp/busybox' | sha256sum --check
+          chmod u+x .tmp/busybox
+          uname -srmo
+          id
+          readelf -hW -lW .tmp/busybox
+      - name: Trace echo with an empty environment
+        shell: bash
+        run: |
+          test "$(id -u)" -ne 0
+          test ! -e /etc/busybox.conf
+          tracer=$(command -v strace)
+          "$tracer" --version
+          status=0
+          timeout 5s env -i "$tracer" -o .tmp/trace.txt .tmp/busybox echo LXNT \
+            >.tmp/stdout.bin 2>.tmp/stderr.bin || status=$?
+          cat .tmp/trace.txt
+          echo "Exit $status"
+          test "$status" -eq 0
+          printf 'LXNT\n' | cmp - .tmp/stdout.bin
+          test ! -s .tmp/stderr.bin

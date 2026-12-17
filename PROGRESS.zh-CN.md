@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50070052758)已通过。检查 [binary.s](test/fixtures/binary.s) 的有符号除法。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。对照 Linux 系统调用轨迹。getuid、stat("/etc/busybox.conf")、getgid 和 rt_sigprocmask 返回 -ENOSYS。
+1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50070625519)已通过。核对 [BusyBox Linux 跟踪](.github/workflows/busybox.yml)和本机可执行文件摘要。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。根据 Linux 实测结果处理 getuid、stat、getgid 和 rt_sigprocmask。
 
 ## 待验证
 
