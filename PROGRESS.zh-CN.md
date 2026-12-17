@@ -2,17 +2,18 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 0 · M0.3 · 映射 ELF 并建立初始栈。** 参见[加载器要求](docs/phase-0.zh-CN.md#2-加载测试程序)。
+**Phase 0 · M0.4 · 评估可限制执行步数的[执行后端](docs/execution-backends.zh-CN.md)。**
 
 ## 已验证
 
 - **M0.1，Linux。** [运行 50030818796](https://github.com/Sanjeever/lxnt/actions/runs/50030818796) 使用 GNU binutils 2.42 构建了 `88ca20c` 中的 [hello.s](test/fixtures/hello.s)。Linux 标准输出为 `LXNT\n`，标准错误为 `ok\n`，退出状态为 42。
-- **M0.2，macOS arm64。** Go 1.23.12 [加载器测试](internal/loader/elf_test.go)确认下载的基准程序入口为 `0x401000`，包含三个可加载段。加载器可拒绝异常范围、动态映像、错误架构和不可执行的入口。Phase 0 将文件上限设为 16 MiB，可加载段内存上限设为 64 MiB。
+- **M0.2，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50057641918)。** Go 1.23.12 和 1.27.5 [加载器测试](internal/loader/elf_test.go)确认下载的基准程序入口为 `0x401000`，包含三个可加载段。加载器可拒绝异常范围、动态映像、错误架构和不可执行的入口。Phase 0 将文件上限设为 16 MiB，可加载段内存上限设为 64 MiB。
+- **M0.3，macOS arm64。** [映射测试](internal/loader/memory_test.go)覆盖段的精确边界、权限、清零和 1 MiB 栈。栈中包含一个参数、空环境及带终止项的辅助向量。
 
 ## 下一步
 
-1. 检查 Windows 加载器任务。映射各段，验证访问边界、权限和清零行为，测试初始栈对齐及终止项。
-2. 评估 Windows 执行后端，再实现系统调用。
+1. 检查 Windows 映射测试，核实后端许可及 Windows 构建要求。
+2. 测试系统调用暂停、寄存器访问、恢复执行、故障和指令上限。
 
 ## 待验证
 
