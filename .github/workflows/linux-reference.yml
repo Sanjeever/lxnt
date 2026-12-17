@@ -107,3 +107,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
           go test -v -count=1 ./...
+      - name: Measure the interpreter and CLI
+        shell: pwsh
+        run: |
+          $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference).Path
+          $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
+          go test -v -run '^$' -bench '^BenchmarkHello$' -benchmem -benchtime 100x -count 1 -timeout 60s ./internal/runner
