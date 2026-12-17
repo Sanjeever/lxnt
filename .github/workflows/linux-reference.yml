@@ -1,0 +1,58 @@
+name: Linux reference
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'test/fixtures/**'
+      - '.github/workflows/linux-reference.yml'
+  pull_request:
+    paths:
+      - 'test/fixtures/**'
+      - '.github/workflows/linux-reference.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the static x86-64 fixture
+        shell: bash
+        run: |
+          mkdir -p .tmp/reference
+          as --64 test/fixtures/hello.s -o .tmp/hello.o
+          ld -m elf_x86_64 -static -no-pie -e _start .tmp/hello.o -o .tmp/reference/hello
+          {
+            git rev-parse HEAD
+            uname -srmo
+            as --version
+            ld --version
+            readelf -hW -lW .tmp/reference/hello
+          } | tee .tmp/reference/build.txt
+
+      - name: Check raw output and exit status on Linux
+        shell: bash
+        working-directory: .tmp/reference
+        run: |
+          status=0
+          timeout 5s ./hello >stdout.bin 2>stderr.bin || status=$?
+          printf '%s\n' "$status" | tee exit.txt
+          test "$status" -eq 42
+          printf 'LXNT\n' | cmp - stdout.bin
+          printf 'ok\n' | cmp - stderr.bin
+
+      - name: Save the Linux executable and observations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-reference-amd64
+          path: .tmp/reference/
+          if-no-files-found: error
+          retention-days: 14
