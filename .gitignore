@@ -1,0 +1,5 @@
+/.tmp/
+/bin/
+*.test.exe
+/lxnt.exe
+/coverage.out

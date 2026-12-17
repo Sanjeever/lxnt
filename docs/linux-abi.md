@@ -1,0 +1,27 @@
+# Linux ABI
+
+[简体中文](linux-abi.zh-CN.md) · [Home](../README.md)
+
+The first target is the Linux x86-64 LP64 syscall ABI. Keep this contract separate from both the Windows calling convention and the System V function calling convention.
+
+| Value | Register |
+| --- | --- |
+| Syscall number | `rax` |
+| Arguments 1–6 | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` |
+| Result or negative Linux errno | `rax` |
+
+## First behaviors
+
+| Syscall | Number | Prototype scope |
+| --- | --- | --- |
+| `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
+| `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
+| `exit_group` | 231 | End the thread group. The first fixture has one thread. |
+
+Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.
+
+Next, drive file operations and mappings from actual fixture traces. Define structure layouts, ownership, partial results and observable side effects for each added syscall. Never pass a guest pointer directly to a host API.
+
+## References
+
+[x86-64 psABI](https://gitlab.com/x86-psABIs/x86-64-ABI) · [Linux syscall table](https://github.com/torvalds/linux/blob/master/arch/x86/entry/syscalls/syscall_64.tbl) · [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html) · [write(2)](https://man7.org/linux/man-pages/man2/write.2.html) · [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html)

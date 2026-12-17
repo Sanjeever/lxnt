@@ -1,0 +1,27 @@
+# Linux ABI
+
+[English](linux-abi.md) · [首页](../README.zh-CN.md)
+
+首个目标是 Linux x86-64 LP64 系统调用 ABI。它与 Windows 调用约定、System V 函数调用约定分别处理。
+
+| 值 | 寄存器 |
+| --- | --- |
+| 系统调用号 | `rax` |
+| 第 1 至 6 个参数 | `rdi`、`rsi`、`rdx`、`r10`、`r8`、`r9` |
+| 结果或负的 Linux errno | `rax` |
+
+## 首批行为
+
+| 系统调用 | 编号 | 原型范围 |
+| --- | --- | --- |
+| `write` | 1 | 向来宾标准输出或标准错误写入原始字节。返回实际写入量，包括部分写入。 |
+| `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
+| `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
+
+分开验证无效描述符和不可读缓冲区。无效描述符应返回 `-EBADF`。使用有效输出流，从完全未映射的地址范围写入非空数据时应返回 `-EFAULT`。未知系统调用返回 `-ENOSYS`。后端故障与来宾错误应能明确区分。
+
+后续根据真实测试程序的调用记录扩展文件操作和内存映射。为每个新增调用明确结构体布局、资源归属、部分完成时的结果和可观测副作用。禁止将来宾指针直接交给宿主 API。
+
+## 参考资料
+
+[x86-64 psABI](https://gitlab.com/x86-psABIs/x86-64-ABI) · [Linux 系统调用表](https://github.com/torvalds/linux/blob/master/arch/x86/entry/syscalls/syscall_64.tbl) · [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html) · [write(2)](https://man7.org/linux/man-pages/man2/write.2.html) · [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html)
