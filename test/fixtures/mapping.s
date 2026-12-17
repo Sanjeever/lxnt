@@ -1,0 +1,54 @@
+.text
+.global _start
+_start:
+    mov $9, %eax
+    xor %edi, %edi
+    mov $8192, %esi
+    mov $3, %edx
+    mov $0x22, %r10d
+    mov $-1, %r8
+    xor %r9d, %r9d
+    syscall
+    test %rax, %rax
+    js failed
+    mov %rax, %r12
+    cmpq $0, (%rax)
+    jne failed
+    movq $42, 4096(%rax)
+    mov $9, %eax
+    mov %r12, %rdi
+    mov $4096, %esi
+    xor %edx, %edx
+    mov $0x32, %r10d
+    syscall
+    cmp %r12, %rax
+    jne failed
+    call check_fault
+    cmpq $42, 4096(%r12)
+    jne failed
+    mov $11, %eax
+    mov %r12, %rdi
+    mov $8192, %esi
+    syscall
+    test %rax, %rax
+    jne failed
+    add $4096, %r12
+    call check_fault
+    mov $22, %edi
+    jmp finish
+check_fault:
+    mov $1, %eax
+    mov $1, %edi
+    mov %r12, %rsi
+    mov $1, %edx
+    syscall
+    cmp $-14, %rax
+    jne failed
+    ret
+failed:
+    mov $1, %edi
+finish:
+    mov $60, %eax
+    syscall
+
+.section .note.GNU-stack,"",@progbits

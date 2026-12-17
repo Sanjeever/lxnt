@@ -23,7 +23,7 @@ func (m *Memory) Brk(addr uint64) uint64 {
 	switch {
 	case to > from:
 		i := m.pageIndex(from)
-		if m.regions[i].base < to || !m.addPages(i, from, to, elf.PF_R|elf.PF_W) {
+		if m.regions[i].base < to || !m.replacePages(i, i, from, to, elf.PF_R|elf.PF_W) {
 			return m.brk
 		}
 	case to < from:
@@ -33,17 +33,67 @@ func (m *Memory) Brk(addr uint64) uint64 {
 	return addr
 }
 
-func (m *Memory) addPages(index int, from, to uint64, flags elf.ProgFlag) bool {
+func (m *Memory) replacePages(first, end int, from, to uint64, flags elf.ProgFlag) bool {
 	count := int((to - from) / pageSize)
-	if count > maxDynamicPages-m.dynamicPages {
+	delta := count - (end - first)
+	if delta > maxDynamicPages-m.dynamicPages {
 		return false
 	}
 	pages := make([]region, count)
 	for i := range pages {
 		pages[i] = region{from + uint64(i)*pageSize, flags, make([]byte, pageSize)}
 	}
-	m.regions = slices.Insert(m.regions, index, pages...)
-	m.dynamicPages += count
+	m.regions = slices.Replace(m.regions, first, end, pages...)
+	m.dynamicPages += delta
+	return true
+}
+
+// MapAnonymous 在静态映像和栈之间分配。固定映射只能替换动态页。
+func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
+	const top = stackTop - stackSize
+	if length == 0 || length > maxDynamicPages*pageSize {
+		return 0, false
+	}
+	size := pageEnd(length)
+	if fixed {
+		if addr%pageSize != 0 || addr < m.heapBase || addr > top-size {
+			return 0, false
+		}
+	} else {
+		// 自高地址向下找空闲区间，为堆向上增长保留空间。
+		ceiling := uint64(top)
+		for i := len(m.regions) - 2; i >= 0 && m.regions[i].base >= m.heapBase; i-- {
+			base := m.regions[i].base
+			if ceiling-(base+pageSize) >= size {
+				break
+			}
+			ceiling = base
+		}
+		if ceiling-m.heapBase < size {
+			return 0, false
+		}
+		addr = ceiling - size
+	}
+	var flags elf.ProgFlag
+	if read {
+		flags |= elf.PF_R
+	}
+	if write {
+		flags |= elf.PF_W
+	}
+	end := addr + size
+	if !m.replacePages(m.pageIndex(addr), m.pageIndex(end), addr, end, flags) {
+		return 0, false
+	}
+	return addr, true
+}
+
+func (m *Memory) Unmap(addr, length uint64) bool {
+	const top = stackTop - stackSize
+	if length == 0 || addr%pageSize != 0 || addr < m.heapBase || addr >= top || length > top-addr {
+		return false
+	}
+	m.removePages(m.pageIndex(addr), m.pageIndex(pageEnd(addr+length)))
 	return true
 }
 

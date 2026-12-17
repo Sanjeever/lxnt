@@ -47,3 +47,58 @@ func TestProgramBreak(t *testing.T) {
 		t.Fatal("heap release")
 	}
 }
+
+func TestAnonymousMappings(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.Map("map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := m.heapBase
+	if m.Brk(base+2*pageSize) != base+2*pageSize {
+		t.Fatal("grow")
+	}
+	if _, ok := m.MapAnonymous(base, 1, false, false, true); !ok {
+		t.Fatal("guard")
+	}
+	b := []byte{42}
+	if m.Read(base, b) == nil || m.Write(base, b) == nil || m.Write(base+pageSize, b) != nil {
+		t.Fatal("guard permissions")
+	}
+	addr, ok := m.MapAnonymous(0, 3*pageSize, true, true, false)
+	if !ok || addr%pageSize != 0 || m.dynamicPages != 5 {
+		t.Fatal("map")
+	}
+	if m.Write(addr, b) != nil || m.Write(addr+2*pageSize, b) != nil {
+		t.Fatal("initialize")
+	}
+	if !m.Unmap(addr+pageSize, 1) || m.Read(addr+pageSize, b) == nil || m.dynamicPages != 4 {
+		t.Fatal("hole")
+	}
+	for _, at := range []uint64{addr, addr + 2*pageSize} {
+		b[0] = 0
+		if m.Read(at, b) != nil || b[0] != 42 {
+			t.Fatalf("lost byte at %#x", at)
+		}
+	}
+	if _, ok := m.MapAnonymous(addr, 1, true, false, true); !ok || m.Read(addr, b) != nil || b[0] != 0 || m.Write(addr, b) == nil {
+		t.Fatal("read-only replacement")
+	}
+	for _, at := range []uint64{img.Entry, stackTop - stackSize, addr + 1, ^uint64(0)} {
+		if _, ok := m.MapAnonymous(at, pageSize, true, true, true); ok || m.Unmap(at, pageSize) {
+			t.Errorf("invalid range %#x", at)
+		}
+	}
+	if _, ok := m.MapAnonymous(base, maxDynamicPages*pageSize, true, true, true); ok || m.Read(base, b) == nil {
+		t.Fatal("over-budget replacement changed guard")
+	}
+	if !m.Unmap(addr, 3*pageSize) || !m.Unmap(addr, 3*pageSize) || m.dynamicPages != 2 {
+		t.Fatal("unmap across gap")
+	}
+	if _, ok := m.MapAnonymous(base+2*pageSize, 1, true, true, true); !ok || m.Brk(base+3*pageSize) != base+2*pageSize {
+		t.Fatal("heap collision")
+	}
+}

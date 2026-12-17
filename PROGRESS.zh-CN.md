@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十三个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50074582980)已通过。检查 [heap.s](test/fixtures/heap.s) 的 brk 返回值和页回收。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c020b: DEC [RIP+0x2521d6]`。实现匿名 mmap 和 munmap，覆盖将堆首页替换为 PROT_NONE 保护页的行为。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
+1. [十四个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50075097325)已通过。检查[匿名映射](test/fixtures/mapping.s)。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c020b: DEC [RIP+0x2521d6]`。堆首页已设为 PROT_NONE。验证内存读改写指令。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
 
 ## 待验证
 

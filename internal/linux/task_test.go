@@ -13,6 +13,10 @@ import (
 type data []byte
 
 func (data) Brk(uint64) uint64 { panic("unexpected brk on a fixed test buffer") }
+func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
+	panic("unexpected mmap on a fixed test buffer")
+}
+func (data) Unmap(uint64, uint64) bool { panic("unexpected munmap on a fixed test buffer") }
 
 func (d data) Write(addr uint64, src []byte) error {
 	if addr > uint64(len(d)) || uint64(len(src)) > uint64(len(d))-addr {

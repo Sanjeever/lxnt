@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All thirteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50074582980) passed. Check raw brk and page reclamation in [heap.s](test/fixtures/heap.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4c020b: DEC [RIP+0x2521d6]`. Implement anonymous mmap and munmap, including the PROT_NONE guard page replacing the first heap page. See the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
+1. [All fourteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50075097325) passed. Check [anonymous mappings](test/fixtures/mapping.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4c020b: DEC [RIP+0x2521d6]`. The first heap page now has PROT_NONE. Test memory read-modify-write instructions. See the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
 
 ## Pending verification
 

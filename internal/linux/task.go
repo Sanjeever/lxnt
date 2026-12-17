@@ -12,6 +12,8 @@ import (
 const (
 	sysWrite         = 1
 	sysStat          = 4
+	sysMmap          = 9
+	sysMunmap        = 11
 	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysGetpid        = 39
@@ -33,6 +35,7 @@ const (
 	enoent       = -2
 	enametoolong = -36
 	ebadf        = -9
+	enomem       = -12
 	efault       = -14
 	einval       = -22
 	enosys       = -38
@@ -40,6 +43,8 @@ const (
 
 type Memory interface {
 	Brk(addr uint64) uint64
+	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	Unmap(addr, length uint64) bool
 	Read(addr uint64, dst []byte) error
 	Write(addr uint64, src []byte) error
 }
@@ -86,6 +91,14 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.stat(c.args[0], c.args[1]))
 	case sysBrk:
 		complete(r, int64(t.Memory.Brk(c.args[0])))
+	case sysMmap:
+		complete(r, t.mmap(c.args))
+	case sysMunmap:
+		if t.Memory.Unmap(c.args[0], c.args[1]) {
+			complete(r, 0)
+		} else {
+			complete(r, einval)
+		}
 	case sysWrite:
 		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
@@ -107,6 +120,30 @@ func checkID(current, requested uint32) int64 {
 		return eperm
 	}
 	return 0
+}
+
+func (t *Task) mmap(args [6]uint64) int64 {
+	const (
+		private   = 0x02
+		fixed     = 0x10
+		anonymous = 0x20
+	)
+	addr, size, prot, flags := args[0], args[1], args[2], args[3]
+	if size == 0 || args[5]%4096 != 0 || flags&fixed != 0 && addr%4096 != 0 {
+		return einval
+	}
+	if flags&anonymous == 0 {
+		return ebadf
+	}
+	if flags&^fixed != private|anonymous || prot&^3 != 0 {
+		return einval
+	}
+	// x86-64 用户态可读写权限包含读取能力。
+	base, ok := t.Memory.MapAnonymous(addr, size, prot != 0, prot&2 != 0, flags&fixed != 0)
+	if !ok {
+		return enomem
+	}
+	return int64(base)
 }
 
 func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
