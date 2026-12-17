@@ -10,12 +10,12 @@ import (
 
 const instructionLimit = 1_000_000
 
-func Exec(name string, file io.Reader, stdout, stderr io.Writer) (uint8, error) {
+func Exec(argv []string, file io.Reader, stdout, stderr io.Writer) (uint8, error) {
 	img, err := loader.Read(file)
 	if err != nil {
 		return 0, err
 	}
-	m, err := img.Map(name)
+	m, err := img.Map(argv...)
 	if err != nil {
 		return 0, err
 	}

@@ -39,7 +39,7 @@ jobs:
             uname -srmo
             as --version
             ld --version
-            for name in hello bad-fd bad-address unknown exit-group binary; do
+            for name in hello bad-fd bad-address unknown exit-group binary argv; do
               echo "$name"
               as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
               ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
@@ -57,6 +57,12 @@ jobs:
           test "$status" -eq 42
           printf 'LXNT\n' | cmp - stdout.bin
           printf 'ok\n' | cmp - stderr.bin
+          status=0
+          timeout 5s ./argv 'LX NT' '' '客' >argv.stdout.bin 2>argv.stderr.bin || status=$?
+          printf '%s\n' "$status" >argv.exit.txt
+          test "$status" -eq 0
+          printf 'LX NT\x00\x00客\x00' | cmp - argv.stdout.bin
+          test ! -s argv.stderr.bin
           for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97; do
             name=${spec%=*}
             status=0

@@ -4,12 +4,13 @@
 
 ## GitHub Actions 上的 Linux 基准
 
-向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建六个[测试程序](../test/fixtures)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
+向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建七个[测试程序](../test/fixtures)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
 
-在仓库根目录用 GitHub CLI 下载[进度记录](../PROGRESS.zh-CN.md)引用的基准。使用前查看 `build.txt` 中的源码版本。
+在仓库根目录用 GitHub CLI 下载 main 最近一次成功运行的基准。使用前查看 `build.txt` 中的源码版本。
 
 ```powershell
-gh run download 50059674363 -R Sanjeever/lxnt -n linux-reference-amd64 -D .tmp/reference-50059674363
+$runId = gh run list -R Sanjeever/lxnt --workflow linux-reference.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run download $runId -R Sanjeever/lxnt -n linux-reference-amd64 -D ".tmp/reference-$runId"
 ```
 
 产物保留 14 天。需要新的可执行文件和配套结果时，可在有工作流执行权限的仓库中运行以下命令。找到目标提交对应的成功运行，将下载命令和目录名中的编号换成新编号。使用 fork 时也要更换仓库名。
@@ -22,7 +23,7 @@ gh run list --workflow linux-reference.yml --limit 5
 将下载的 `hello` 与同批次的 `stdout.bin`、`stderr.bin` 和 `exit.txt` 放在一起。运行 `go test ./...` 执行单元测试。将 `LXNT_REFERENCE` 设为产物目录的绝对路径可一并运行 Linux 基准测试。
 
 ```powershell
-$env:LXNT_REFERENCE = (Resolve-Path .tmp/reference-50059674363).Path
+$env:LXNT_REFERENCE = (Resolve-Path ".tmp/reference-$runId").Path
 go build -o .tmp/lxnt.exe ./cmd/lxnt
 $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
 go test -v -count=1 ./...

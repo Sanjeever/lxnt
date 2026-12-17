@@ -12,12 +12,21 @@ import (
 	"time"
 )
 
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv"}
+
+func arguments(name string) []string {
+	if name == "argv" {
+		return []string{"LX NT", "", "客"}
+	}
+	return nil
+}
+
 func TestLinuxFixtures(t *testing.T) {
 	dir := os.Getenv("LXNT_REFERENCE")
 	if dir == "" {
 		t.Skip("set LXNT_REFERENCE to the complete Linux artifact directory")
 	}
-	for _, name := range []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary"} {
+	for _, name := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			f, err := os.Open(filepath.Join(dir, name))
 			if err != nil {
@@ -25,7 +34,7 @@ func TestLinuxFixtures(t *testing.T) {
 			}
 			defer f.Close()
 			var stdout, stderr bytes.Buffer
-			status, err := Exec(name, f, &stdout, &stderr)
+			status, err := Exec(append([]string{name}, arguments(name)...), f, &stdout, &stderr)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,12 +67,13 @@ func TestCLI(t *testing.T) {
 	if dir == "" || cli == "" {
 		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
 	}
-	for _, name := range []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "build.txt"} {
+	for _, name := range append(fixtures, "build.txt") {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			diag := filepath.Join(t.TempDir(), "diagnostics")
-			cmd := exec.CommandContext(ctx, cli, "exec", filepath.Join(dir, name))
+			args := append([]string{"exec", filepath.Join(dir, name)}, arguments(name)...)
+			cmd := exec.CommandContext(ctx, cli, args...)
 			cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)
 			var out, errout bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &errout

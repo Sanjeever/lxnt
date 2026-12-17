@@ -18,7 +18,7 @@ go build -o lxnt.exe ./cmd/lxnt
 $LASTEXITCODE
 ```
 
-Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
+Arguments following the ELF path are passed to the guest in order. Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
 
 The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 

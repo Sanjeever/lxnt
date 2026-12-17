@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"debug/elf"
 	"encoding/binary"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +89,37 @@ func TestStack(t *testing.T) {
 	img.segments[1].Vaddr = stackTop - stackSize
 	if _, err := img.Map("hello"); err == nil {
 		t.Fatal("accepted stack overlap")
+	}
+}
+
+func TestArgumentVector(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"prog", "LX NT", "", "客"}
+	m, err := img.Map(args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := make([]byte, 72)
+	if err := m.Read(m.StackPointer, header); err != nil {
+		t.Fatal(err)
+	}
+	if m.StackPointer%16 != 0 || binary.LittleEndian.Uint64(header) != 4 || !bytes.Equal(header[40:], make([]byte, 32)) {
+		t.Fatalf("stack %#x: %x", m.StackPointer, header)
+	}
+	for i, arg := range args {
+		addr := binary.LittleEndian.Uint64(header[8*(i+1):])
+		got := make([]byte, len(arg)+1)
+		if err := m.Read(addr, got); err != nil || string(got) != arg+"\x00" {
+			t.Errorf("argv[%d] = %q, %v", i, got, err)
+		}
+	}
+	if _, err := img.Map(); err == nil {
+		t.Fatal("missing argv[0]")
+	}
+	if _, err := img.Map("prog", strings.Repeat("a", stackSize)); err == nil {
+		t.Fatal("accepted oversized arguments")
 	}
 }

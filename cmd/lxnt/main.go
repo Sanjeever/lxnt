@@ -23,11 +23,11 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec <elf>", "execution failed"
+	usage, failure := "Usage: lxnt exec <elf> [args...]", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec <elf>", "执行失败"
+		usage, failure = "用法 lxnt exec <elf> [参数...]", "执行失败"
 	}
-	if len(args) != 2 || args[0] != "exec" {
+	if len(args) < 2 || args[0] != "exec" {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
@@ -37,7 +37,7 @@ func run(args []string) int {
 		return 125
 	}
 	defer f.Close()
-	status, err := runner.Exec(args[1], f, os.Stdout, os.Stderr)
+	status, err := runner.Exec(args[1:], f, os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 		return 125

@@ -24,11 +24,22 @@ type region struct {
 	data  []byte
 }
 
-// Map 按段的实际字节范围授权。栈上放置 argv[0]、空环境和 AT_NULL。
-func (img *Image) Map(name string) (*Memory, error) {
-	const headerSize = 6 * 8
-	if len(name) >= stackSize-headerSize || strings.IndexByte(name, 0) >= 0 {
-		return nil, fmt.Errorf("invalid initial argv[0]")
+// Map 按段的实际字节范围授权。栈上放置参数、空环境和 AT_NULL。
+func (img *Image) Map(argv ...string) (*Memory, error) {
+	// 除参数指针外还需 argc、两个空指针和两个辅助向量终止字。
+	if len(argv) == 0 || len(argv) > stackSize/8-5 {
+		return nil, fmt.Errorf("invalid argument count %d", len(argv))
+	}
+	headerSize := (len(argv) + 5) * 8
+	stringsAt := stackSize
+	for i, arg := range argv {
+		if len(arg) >= stringsAt-headerSize {
+			return nil, fmt.Errorf("arguments exceed initial stack")
+		}
+		if strings.IndexByte(arg, 0) >= 0 {
+			return nil, fmt.Errorf("embedded NUL in argv[%d]", i)
+		}
+		stringsAt -= len(arg) + 1
 	}
 	last := img.segments[len(img.segments)-1]
 	if last.Vaddr+last.Memsz > stackTop-stackSize {
@@ -41,12 +52,12 @@ func (img *Image) Map(name string) (*Memory, error) {
 		m.regions = append(m.regions, region{s.Vaddr, s.Flags, data})
 	}
 	stack := make([]byte, stackSize)
-	arg := stackSize - len(name) - 1
-	copy(stack[arg:], name)
-	sp := (arg - headerSize) &^ 15
-	// 其余四个零值依次终止 argv、envp 和辅助向量（类型、值）。
-	binary.LittleEndian.PutUint64(stack[sp:], 1)
-	binary.LittleEndian.PutUint64(stack[sp+8:], stackTop-stackSize+uint64(arg))
+	sp := (stringsAt - headerSize) &^ 15
+	binary.LittleEndian.PutUint64(stack[sp:], uint64(len(argv)))
+	for i, arg := range argv {
+		binary.LittleEndian.PutUint64(stack[sp+8*(i+1):], stackTop-stackSize+uint64(stringsAt))
+		stringsAt += copy(stack[stringsAt:], arg) + 1
+	}
 	m.StackPointer = stackTop - stackSize + uint64(sp)
 	m.regions = append(m.regions, region{stackTop - stackSize, elf.PF_R | elf.PF_W, stack})
 	return m, nil

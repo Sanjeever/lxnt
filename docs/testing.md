@@ -4,12 +4,13 @@
 
 ## Linux reference on GitHub Actions
 
-The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on changes to Go code, Go dependencies, fixtures or the workflow in pushes to `main` and pull requests. It also supports manual dispatch. Ubuntu x86-64 builds the six [fixtures](../test/fixtures), records the ELF headers and toolchain, and checks the raw streams and status. A Windows job runs the Go tests with that artifact.
+The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on changes to Go code, Go dependencies, fixtures or the workflow in pushes to `main` and pull requests. It also supports manual dispatch. Ubuntu x86-64 builds the seven [fixtures](../test/fixtures), records the ELF headers and toolchain, and checks the raw streams and status. A Windows job runs the Go tests with that artifact.
 
-Download the reference used in [progress](../PROGRESS.md) from the repository root with GitHub CLI. Inspect the source revision in `build.txt` before using the artifact.
+Download the latest successful reference on `main` from the repository root with GitHub CLI. Inspect the source revision in `build.txt` before using the artifact.
 
 ```powershell
-gh run download 50059674363 -R Sanjeever/lxnt -n linux-reference-amd64 -D .tmp/reference-50059674363
+$runId = gh run list -R Sanjeever/lxnt --workflow linux-reference.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run download $runId -R Sanjeever/lxnt -n linux-reference-amd64 -D ".tmp/reference-$runId"
 ```
 
 Artifacts are retained for 14 days. To produce a fresh pair of executable and observations, run the following in a repository where you can dispatch workflows. Select the successful run for your intended commit and substitute its ID in the download command, including the directory name. For a fork, change the repository too.
@@ -22,7 +23,7 @@ gh run list --workflow linux-reference.yml --limit 5
 Keep `hello`, `stdout.bin`, `stderr.bin` and `exit.txt` together. Run `go test ./...` for unit tests. Set `LXNT_REFERENCE` to the absolute artifact directory to include the Linux reference tests.
 
 ```powershell
-$env:LXNT_REFERENCE = (Resolve-Path .tmp/reference-50059674363).Path
+$env:LXNT_REFERENCE = (Resolve-Path ".tmp/reference-$runId").Path
 go build -o .tmp/lxnt.exe ./cmd/lxnt
 $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
 go test -v -count=1 ./...

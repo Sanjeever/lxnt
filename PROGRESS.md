@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4bede2: MOVSXD RAX, ESI` on macOS arm64. [Stack operations](https://github.com/Sanjeever/lxnt/actions/runs/50062575200) passed on Windows. Check the memory operands in [binary.s](test/fixtures/binary.s).
-2. Support signed extension and argument passing. Compare `busybox echo LXNT` with Linux on the same binary.
+1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4bede2: MOVSXD RAX, ESI` on macOS arm64. [Memory operations](https://github.com/Sanjeever/lxnt/actions/runs/50063025396) passed on Windows. Check [argv.s](test/fixtures/argv.s) with spaces, an empty argument and UTF-8.
+2. Support signed extension. Compare `busybox echo LXNT` with Linux on the same binary.
 
 ## Pending verification
 

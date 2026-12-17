@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时已到达 `0x4bede2: MOVSXD RAX, ESI`。[栈操作](https://github.com/Sanjeever/lxnt/actions/runs/50062575200)已在 Windows 通过。检查 [binary.s](test/fixtures/binary.s) 的内存操作数。
-2. 支持符号扩展和参数传递。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
+1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时已到达 `0x4bede2: MOVSXD RAX, ESI`。[内存操作](https://github.com/Sanjeever/lxnt/actions/runs/50063025396)已在 Windows 通过。检查 [argv.s](test/fixtures/argv.s) 对空格、空参数和 UTF-8 的处理。
+2. 支持符号扩展。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
 
 ## 待验证
 
