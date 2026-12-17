@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [九个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50067829595)已通过。检查 [tid.s](test/fixtures/tid.s) 的任务编号和指针注册。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4becfd: CMP [RSP+0x78], RAX`。ARCH_SET_FS 返回 0，set_tid_address 返回来宾线程号 1。补充内存作为左操作数的比较。
+1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50068282347)已通过。检查 [binary.s](test/fixtures/binary.s) 的只读内存操作数。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4bee18: JMP RAX`。ARCH_SET_FS 和 set_tid_address 已成功。验证进入应用代码的间接控制转移。
 
 ## 待验证
 

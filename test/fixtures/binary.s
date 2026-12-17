@@ -5,6 +5,10 @@ payload:
 .text
 .global _start
 _start:
+    cmpb $0, payload(%rip)
+    jne failed
+    testb $0x80, payload+1(%rip)
+    je failed
     lea _start(%rip), %rax
     mov $_start, %r8d
     cmp %r8, %rax

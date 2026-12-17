@@ -72,8 +72,27 @@ func (r register) write(value uint64) {
 }
 
 func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
-	if dest, ok := inst.Args[0].(x86asm.Mem); ok && inst.Op == x86asm.MOV {
-		return c.store(inst, dest, next)
+	if dest, ok := inst.Args[0].(x86asm.Mem); ok {
+		switch inst.Op {
+		case x86asm.MOV:
+			return c.store(inst, dest, next)
+		case x86asm.CMP, x86asm.TEST:
+			left, err := c.readOperand(inst, 0, next)
+			if err != nil {
+				return err
+			}
+			right, err := c.readOperand(inst, 1, next)
+			if err != nil {
+				return err
+			}
+			mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
+			if inst.Op == x86asm.TEST {
+				c.flags = resultFlags(left&right, mask)
+			} else {
+				_, c.flags = arithmetic(left, right&mask, mask, false)
+			}
+			return nil
+		}
 	}
 	dst, ok := c.register(inst.Args[0])
 	if !ok {
@@ -98,7 +117,7 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		dst.write(result)
 		return nil
 	}
-	value, err := c.source(inst, next)
+	value, err := c.readOperand(inst, 1, next)
 	if err != nil {
 		return err
 	}
@@ -134,8 +153,8 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 	return nil
 }
 
-func (c *CPU) source(inst x86asm.Inst, next uint64) (uint64, error) {
-	switch src := inst.Args[1].(type) {
+func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, error) {
+	switch src := inst.Args[index].(type) {
 	case x86asm.Imm:
 		return uint64(src), nil
 	case x86asm.Reg:
@@ -159,7 +178,7 @@ func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 		return unsupported(c.IP, inst)
 	}
-	value, err := c.source(inst, next)
+	value, err := c.readOperand(inst, 1, next)
 	if err != nil {
 		return err
 	}

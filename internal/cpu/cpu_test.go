@@ -177,12 +177,30 @@ func TestMemoryOperands(t *testing.T) {
 }
 
 func TestMemoryFaults(t *testing.T) {
-	for _, b := range []code{{0x48, 0x8b, 0x37}, {0x48, 0x89, 0x37}} {
+	for _, b := range []code{{0x48, 0x8b, 0x37}, {0x48, 0x89, 0x37}, {0x48, 0x39, 0x37}, {0x48, 0x85, 0x37}} {
 		c := New(b, 0, 0, 1)
 		c.Regs[RSI] = 99
-		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSI] != 99 {
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSI] != 99 || c.flags != 0x202 {
 			t.Fatalf("memory fault: %+v, %v", c, err)
 		}
+	}
+}
+
+func TestMemoryComparison(t *testing.T) {
+	b := code{
+		0x83, 0x3f, 0xff, // cmp dword [rdi],-1
+		0x0f, 0x05,
+		0xf6, 0x07, 0x80, // test byte [rdi],0x80
+		0x0f, 0x05,
+		0xff, 0xff, 0xff, 0xff,
+	}
+	c := New(b, 0, 0, 4)
+	c.Regs[RDI] = 10
+	if err := c.Run(); err != nil || c.Regs[R11] != 0x246 {
+		t.Fatalf("cmp: %+v, %v", c, err)
+	}
+	if err := c.Run(); err != nil || c.Regs[R11] != 0x282 || binary.LittleEndian.Uint32(b[10:]) != 0xffffffff {
+		t.Fatalf("test: %+v, %v", c, err)
 	}
 }
 
