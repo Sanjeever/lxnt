@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50078363355) passed. Check register bit tests during unmapping in [mapping.s](test/fixtures/mapping.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` now matches the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677) for stdout, stderr and exit 0. The same pinned executable also passed local checks for no arguments and `-n` with UTF-8. Compare all three cases on Windows.
+1. [All fifteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50078877698) passed. Check the [BusyBox workflow](.github/workflows/busybox.yml) for plain, empty and UTF-8 echo on Windows.
+2. If the outputs and exit status match, exercise `cat` with explicit guest stdin and compare missing-file diagnostics.
 
 ## Pending verification
 

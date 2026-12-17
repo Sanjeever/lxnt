@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50078363355)已通过。核对 [mapping.s](test/fixtures/mapping.s) 中解除映射前的寄存器位测试。
-2. 在 macOS arm64 上，`lxnt exec .tmp/busybox echo LXNT` 的两个输出流和退出码 0 均与 [Linux 基准](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)一致。同一份程序在本机还通过了无参数以及 `-n` 配合 UTF-8 的测试。在 Windows 上对比三种情况。
+1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50078877698)已通过。核对 [BusyBox 工作流](.github/workflows/busybox.yml) 在 Windows 上执行普通、无参数和 UTF-8 三种 echo 调用的结果。
+2. 输出和退出状态一致后，使用显式来宾标准输入验证 `cat`，对比缺失文件的诊断。
 
 ## 待验证
 

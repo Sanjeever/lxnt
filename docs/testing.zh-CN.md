@@ -31,7 +31,7 @@ go test -v -count=1 ./...
 
 ## 静态 BusyBox
 
-[BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。对比前核对文件摘要和运行条件。工作流不分发 BusyBox。
+[BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。Linux 上传普通、无参数和带 UTF-8 参数的 `echo` 输出及退出状态。Windows 单独下载相同摘要的 BusyBox，使用 `lxnt exec` 运行相同参数，逐字节对比两个输出流，并核对退出状态和独立诊断文件。工作流不分发 BusyBox。
 
 ## 差分测试
 
