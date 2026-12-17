@@ -6,7 +6,7 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 0 prototype.** The Go interpreter matches six [Linux fixtures](test/fixtures) on [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50060124146). It supports a [small instruction subset](docs/execution-backends.md) and three Linux syscalls. Use trusted static ELF files only. LXNT has [no sandbox](docs/security.md) or container support. See [progress](PROGRESS.md).
+**Phase 0 prototype.** The Go interpreter matches seven [Linux fixtures](test/fixtures) on [Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50063542730). It supports a [small instruction subset](docs/execution-backends.md) and three Linux syscalls. Use trusted static ELF files only. LXNT has [no sandbox](docs/security.md) or container support. See [progress](PROGRESS.md).
 
 ## Run the reference
 

@@ -117,7 +117,7 @@ func (c *CPU) Run() error {
 			if inst.Op == x86asm.JMP || (inst.Op == x86asm.JE) == (c.flags&zeroFlag != 0) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND:
+		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD:
 			if dest, ok := inst.Args[0].(x86asm.Mem); ok && inst.Op == x86asm.MOV {
 				if err := c.store(inst, dest, next); err != nil {
 					return err
@@ -148,8 +148,14 @@ func (c *CPU) Run() error {
 				switch inst.Op {
 				case x86asm.MOV:
 					*reg = value
-				case x86asm.CMP:
-					c.flags = compare(*reg&mask, value, mask)
+				case x86asm.MOVSXD:
+					*reg = uint64(int64(int32(value))) & mask
+				case x86asm.CMP, x86asm.SUB, x86asm.ADD:
+					result, flags := arithmetic(*reg&mask, value, mask, inst.Op == x86asm.ADD)
+					c.flags = flags
+					if inst.Op != x86asm.CMP {
+						*reg = result
+					}
 				case x86asm.XOR:
 					*reg = (*reg ^ value) & mask
 					c.flags = resultFlags(*reg, mask)
@@ -192,20 +198,27 @@ func unsupported(ip uint64, inst x86asm.Inst) error {
 
 const zeroFlag = 1 << 6
 
-func compare(a, b, mask uint64) uint64 {
+func arithmetic(a, b, mask uint64, add bool) (uint64, uint64) {
 	d := (a - b) & mask
 	sign := mask ^ (mask >> 1)
+	carry := a < b
+	overflow := (a^b)&(a^d)&sign != 0
+	if add {
+		d = (a + b) & mask
+		carry = d < a
+		overflow = ^(a^b)&(a^d)&sign != 0
+	}
 	flags := resultFlags(d, mask)
-	if a < b {
+	if carry {
 		flags |= 1
 	}
 	if (a^b^d)&16 != 0 {
 		flags |= 1 << 4
 	}
-	if (a^b)&(a^d)&sign != 0 {
+	if overflow {
 		flags |= 1 << 11
 	}
-	return flags
+	return d, flags
 }
 
 func resultFlags(d, mask uint64) uint64 {

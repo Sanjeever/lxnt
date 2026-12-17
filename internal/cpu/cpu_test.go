@@ -134,6 +134,26 @@ func TestMemoryFaults(t *testing.T) {
 	}
 }
 
+func TestSignedStackArithmetic(t *testing.T) {
+	for _, tc := range []struct {
+		insn               code
+		input, want, flags uint64
+	}{
+		{code{0x48, 0x63, 0xc0}, 0x80000000, 0xffffffff80000000, 0x202},
+		{code{0x48, 0x63, 0xc0}, 0xffffffff00000002, 2, 0x202},
+		{code{0x48, 0x83, 0xe8, 1}, 0, ^uint64(0), 0x297},
+		{code{0x48, 0x83, 0xc0, 1}, ^uint64(0), 0, 0x257},
+		{code{0x83, 0xe8, 1}, 0x80000000, 0x7fffffff, 0xa16},
+		{code{0x83, 0xc0, 1}, 0x7fffffff, 0x80000000, 0xa96},
+	} {
+		c := New(append(tc.insn, 0x0f, 0x05), 0, 0, 2)
+		c.Regs[RAX] = tc.input
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want || c.Regs[R11] != tc.flags {
+			t.Errorf("%x input %#x: rax %#x flags %#x, %v", tc.insn, tc.input, c.Regs[RAX], c.Regs[R11], err)
+		}
+	}
+}
+
 func TestRegisterOperations(t *testing.T) {
 	c := New(code{
 		0x48, 0x31, 0xed, // xor rbp,rbp

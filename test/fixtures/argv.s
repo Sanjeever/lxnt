@@ -1,7 +1,7 @@
 .text
 .global _start
 _start:
-    mov (%rsp), %rax
+    movslq (%rsp), %rax
     cmp $4, %rax
     jne failed
     mov 8(%rsp,%rax,8), %r8
@@ -20,11 +20,14 @@ _start:
     mov $0, %edi
     jmp finish
 emit:
+    sub $8, %rsp
+    mov %rdx, (%rsp)
     mov $1, %eax
     mov $1, %edi
     syscall
-    cmp %rdx, %rax
+    cmp (%rsp), %rax
     jne failed
+    add $8, %rsp
     ret
 failed:
     mov $1, %edi
