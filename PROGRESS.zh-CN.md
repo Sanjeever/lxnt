@@ -2,23 +2,18 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 0 · M0.9 · 测量[解释器启动开销](internal/runner/benchmark_test.go)。**
+**Phase 1 · 静态 BusyBox。** 先对照 Linux 验证 `echo`，再为 `cat` 和 `ls` 提供文件访问能力。
 
 ## 已验证
 
-- **M0.1，Linux。** [运行 50030818796](https://github.com/Sanjeever/lxnt/actions/runs/50030818796) 使用 GNU binutils 2.42 构建了 `88ca20c` 中的 [hello.s](test/fixtures/hello.s)。Linux 标准输出为 `LXNT\n`，标准错误为 `ok\n`，退出状态为 42。
-- **M0.2，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50057641918)。** Go 1.23.12 和 1.27.5 [加载器测试](internal/loader/elf_test.go)确认下载的基准程序入口为 `0x401000`，包含三个可加载段。加载器可拒绝异常范围、动态映像、错误架构和不可执行的入口。Phase 0 将文件上限设为 16 MiB，可加载段内存上限设为 64 MiB。
-- **M0.3，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058116331)。** [映射测试](internal/loader/memory_test.go)覆盖段的精确边界、权限、清零和 1 MiB 栈。栈中包含一个参数、空环境及带终止项的辅助向量。
-- **M0.4，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50058894477)。** [CPU 测试](internal/cpu/cpu_test.go)覆盖系统调用暂停、恢复执行、故障和循环指令上限。已禁用 cgo 交叉编译 Windows amd64 测试程序。
-- **M0.5，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50059277603)。** [ABI 测试](internal/linux/registers_test.go)覆盖六个参数和有符号返回值，并验证基准程序能恢复执行。
-- **M0.6，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50060124146)。** [运行器测试](internal/runner/exec_test.go)核对了六个 [Linux 基准产物](https://github.com/Sanjeever/lxnt/actions/runs/50059674363)，两个输出流和退出状态全部一致。解释器每次运行最多执行一百万条指令。
-- **M0.7–8，macOS arm64 和 [Windows amd64](https://github.com/Sanjeever/lxnt/actions/runs/50060715464)。** [CLI 测试](internal/runner/exec_test.go)核对六个程序，结果与 Linux 一致。异常输入返回 125，诊断单独保存。
+- **Phase 0。** [Windows x64 CLI 测试](https://github.com/Sanjeever/lxnt/actions/runs/50060715464)使用同一批六个 [Linux 测试程序](test/fixtures)，两个输出流和退出状态均与 Linux 一致。Go 解释器支持[部分指令](docs/execution-backends.zh-CN.md)和[三个系统调用](docs/linux-abi.zh-CN.md)。异常输入返回 125，诊断可单独保存。详见[启动性能基准](docs/performance.zh-CN.md#phase-0-实测)。
+- **限制。** 支持静态 x86-64 ET_EXEC，输入上限 16 MiB，可加载段内存上限 64 MiB，栈大小 1 MiB，指令上限一百万条。请使用[可信程序](docs/security.zh-CN.md)。
 
 ## 下一步
 
-1. 用 QueryPerformanceCounter 在 Windows 复测。[运行 50061103258](https://github.com/Sanjeever/lxnt/actions/runs/50061103258) 中原计时器测得的首次写入中位数为零。
-2. 测量解释器开销，记录运行静态 BusyBox 前的差距。
+1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时停在 `0x4038b1: XOR RBP, RBP`。对照 Linux 和 Windows 测试寄存器操作。
+2. 支持参数传递和带栈边界检查的函数调用。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
 
 ## 待验证
 
-峰值工作集、DBT 性能和隔离能力均未验证。
+BusyBox 小程序、来宾文件访问、峰值工作集、DBT 性能和隔离能力均未验证。

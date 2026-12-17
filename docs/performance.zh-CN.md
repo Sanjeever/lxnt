@@ -13,3 +13,18 @@
 | CLI 空闲模式 | 0 个常驻进程 | 停止最后一个工作负载后检查残留进程。单独记录用户按需启用的 API 和桌面服务。 |
 
 记录硬件、Windows 版本、后端、提交、工作负载、并发度和样本数。冷启动和热启动分开测量。报告中位数、p95 耗时、峰值内存和同一机器上改动前后的原始结果。服务测试补充同等负载下的吞吐量和 p99 延迟。调整执行后端前分开测量系统调用密集型和计算密集型工作负载。
+
+## Phase 0 实测
+
+[运行 50061515373](https://github.com/Sanjeever/lxnt/actions/runs/50061515373) 在 Windows 10.0.26100 amd64 上使用 AMD EPYC 7763、Go 1.27.5 和提交 `7887d6a` 的 Go 解释器。基准串行运行 `hello`，每次检查两个输出流和退出状态 42。首个观测值单列，随后统计 100 次运行。文件缓存未清空。
+
+| 测量范围 | 首次 | 中位数 | p95 |
+| --- | ---: | ---: | ---: |
+| 打开 ELF 到首次写入 | 0.563 ms | 0.193 ms | 0.551 ms |
+| 启动 CLI 到进程退出 | 10.835 ms | 8.144 ms | 9.011 ms |
+
+进程内每次完整执行平均分配 1,118,730 字节，尚未测量峰值工作集。[首次测量](https://github.com/Sanjeever/lxnt/actions/runs/50061103258)的首次写入中位数为零，已改用 QueryPerformanceCounter。两次宿主不同。按[测试说明](testing.zh-CN.md)设置环境变量后运行
+
+```powershell
+go test -v -run '^$' -bench '^BenchmarkHello$' -benchmem -benchtime 100x -count 1 -timeout 60s ./internal/runner
+```
