@@ -1,6 +1,7 @@
 package cpu
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math/bits"
@@ -29,8 +30,10 @@ const (
 
 type Registers [16]uint64
 
-type Code interface {
+type Memory interface {
 	Fetch(addr uint64, dst []byte) (int, error)
+	Read(addr uint64, dst []byte) error
+	Write(addr uint64, src []byte) error
 }
 
 type CPU struct {
@@ -38,13 +41,13 @@ type CPU struct {
 	IP    uint64
 	flags uint64
 	left  uint64
-	code  Code
+	mem   Memory
 }
 
 var ErrLimit = errors.New("instruction limit reached")
 
-func New(code Code, entry, stack, limit uint64) *CPU {
-	return &CPU{code: code, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: limit}
+func New(mem Memory, entry, stack, limit uint64) *CPU {
+	return &CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: limit}
 }
 
 // Run 在 syscall 后暂停。调用方写入结果后再次调用，沿用剩余指令预算。
@@ -52,7 +55,7 @@ func (c *CPU) Run() error {
 	var buf [15]byte
 	for c.left > 0 {
 		c.left--
-		n, fault := c.code.Fetch(c.IP, buf[:])
+		n, fault := c.mem.Fetch(c.IP, buf[:])
 		inst, err := x86asm.Decode(buf[:n], 64)
 		if err != nil || inst.Op == 0 {
 			if fault != nil && (err == nil || errors.Is(err, x86asm.ErrTruncated)) {
@@ -72,6 +75,40 @@ func (c *CPU) Run() error {
 			c.Regs[RCX], c.Regs[R11] = next, c.flags
 			c.IP = next
 			return nil
+		case x86asm.CALL:
+			rel, ok := inst.Args[0].(x86asm.Rel)
+			if !ok {
+				return unsupported(c.IP, inst)
+			}
+			if err := c.push(next); err != nil {
+				return err
+			}
+			next += uint64(rel)
+		case x86asm.RET:
+			if inst.Args[0] != nil {
+				return unsupported(c.IP, inst)
+			}
+			next, err = c.pop()
+			if err != nil {
+				return err
+			}
+		case x86asm.PUSH, x86asm.POP:
+			reg, ok := inst.Args[0].(x86asm.Reg)
+			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
+				return unsupported(c.IP, inst)
+			}
+			index := reg - x86asm.RAX
+			if inst.Op == x86asm.PUSH {
+				if err := c.push(c.Regs[index]); err != nil {
+					return err
+				}
+			} else {
+				value, err := c.pop()
+				if err != nil {
+					return err
+				}
+				c.Regs[index] = value
+			}
 		case x86asm.JMP, x86asm.JE, x86asm.JNE:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
@@ -128,6 +165,26 @@ func (c *CPU) Run() error {
 		c.IP = next
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+}
+
+func (c *CPU) push(value uint64) error {
+	var data [8]byte
+	binary.LittleEndian.PutUint64(data[:], value)
+	sp := c.Regs[RSP] - 8
+	if err := c.mem.Write(sp, data[:]); err != nil {
+		return fmt.Errorf("stack write at IP %#x: %w", c.IP, err)
+	}
+	c.Regs[RSP] = sp
+	return nil
+}
+
+func (c *CPU) pop() (uint64, error) {
+	var data [8]byte
+	if err := c.mem.Read(c.Regs[RSP], data[:]); err != nil {
+		return 0, fmt.Errorf("stack read at IP %#x: %w", c.IP, err)
+	}
+	c.Regs[RSP] += 8
+	return binary.LittleEndian.Uint64(data[:]), nil
 }
 
 func unsupported(ip uint64, inst x86asm.Inst) error {

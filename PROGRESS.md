@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4038c2: CALL .+0` on macOS arm64. Check the [register operations](test/fixtures/binary.s) on Windows.
-2. Support argument passing and checked stack calls. Compare `busybox echo LXNT` with Linux on the same binary.
+1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4038c7: MOV RSI, [RDI]` on macOS arm64. [Register operations](https://github.com/Sanjeever/lxnt/actions/runs/50062131902) passed on Windows. Check the stack operations in [binary.s](test/fixtures/binary.s).
+2. Support checked memory operands and argument passing. Compare `busybox echo LXNT` with Linux on the same binary.
 
 ## Pending verification
 

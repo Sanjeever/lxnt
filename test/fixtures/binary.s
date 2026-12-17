@@ -9,12 +9,12 @@ _start:
     and $-16, %r8
     cmp %rsp, %r8
     jne failed
-    mov $7, %r9d
-    xor $3, %r9d
+    call payload_size
+    cmp %rsp, %r8
+    jne failed
     mov $1, %eax
     mov $1, %edi
     lea payload(%rip), %rsi
-    mov %r9d, %edx
     syscall
     cmp $4, %rax
     jne failed
@@ -25,5 +25,12 @@ failed:
 finish:
     mov $60, %eax
     syscall
+
+payload_size:
+    mov $7, %r9d
+    xor $3, %r9d
+    push %r9
+    pop %rdx
+    ret
 
 .section .note.GNU-stack,"",@progbits

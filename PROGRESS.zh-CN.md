@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时已到达 `0x4038c2: CALL .+0`。检查 Windows 的[寄存器操作测试](test/fixtures/binary.s)。
-2. 支持参数传递和带栈边界检查的函数调用。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
+1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时已到达 `0x4038c7: MOV RSI, [RDI]`。[寄存器操作](https://github.com/Sanjeever/lxnt/actions/runs/50062131902)已在 Windows 通过。检查 [binary.s](test/fixtures/binary.s) 的栈操作。
+2. 支持带边界检查的内存操作数和参数传递。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
 
 ## 待验证
 

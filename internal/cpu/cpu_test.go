@@ -1,6 +1,7 @@
 package cpu
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 	"strings"
@@ -8,6 +9,22 @@ import (
 )
 
 type code []byte
+
+func (b code) Read(addr uint64, dst []byte) error {
+	if addr > uint64(len(b)) || uint64(len(dst)) > uint64(len(b))-addr {
+		return io.EOF
+	}
+	copy(dst, b[addr:])
+	return nil
+}
+
+func (b code) Write(addr uint64, src []byte) error {
+	if addr > uint64(len(b)) || uint64(len(src)) > uint64(len(b))-addr {
+		return io.EOF
+	}
+	copy(b[addr:], src)
+	return nil
+}
 
 func (b code) Fetch(ip uint64, dst []byte) (int, error) {
 	if ip >= uint64(len(b)) {
@@ -37,6 +54,36 @@ func TestResume(t *testing.T) {
 	}
 	if err := c.Run(); !errors.Is(err, ErrLimit) {
 		t.Fatalf("budget reset: %v", err)
+	}
+}
+
+func TestCallStack(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{
+		0xe8, 2, 0, 0, 0, // call 7
+		0x0f, 0x05,
+		0x41, 0x55, // push r13
+		0x5f, // pop rdi
+		0xc3, // ret
+	})
+	c := New(b, 0, 64, 5)
+	c.Regs[R13] = 0x1234567887654321
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if c.IP != 7 || c.Regs[RSP] != 64 || c.Regs[RDI] != c.Regs[R13] || binary.LittleEndian.Uint64(b[56:]) != 5 {
+		t.Fatalf("after return: %+v", c)
+	}
+}
+
+func TestStackFaults(t *testing.T) {
+	for _, b := range []code{{0xe8, 0, 0, 0, 0}, {0xc3}, {0x50}, {0x5f}} {
+		c := New(b, 0, 4, 1)
+		c.Regs[RDI] = 123
+		before := c.Regs
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs != before {
+			t.Fatalf("stack fault for %x: %+v, %v", b, c, err)
+		}
 	}
 }
 
