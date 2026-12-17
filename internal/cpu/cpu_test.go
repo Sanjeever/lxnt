@@ -126,10 +126,35 @@ func TestLimitAndFaults(t *testing.T) {
 			t.Errorf("fetch %x: %v", b, err)
 		}
 	}
-	for _, b := range []code{{0xf4}, {0xff, 0xe0}, {0x66, 0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
+	for _, b := range []code{{0xf4}, {0x66, 0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
 		if err := New(b, 0, 0, 5).Run(); err == nil || !strings.Contains(err.Error(), "unsupported") {
 			t.Errorf("instruction %x: %v", b, err)
 		}
+	}
+}
+
+func TestIndirectTransfers(t *testing.T) {
+	b := make(code, 48)
+	copy(b, code{
+		0xff, 0x14, 0x24, // call [rsp]
+		0x0f, 0x05,
+		0xff, 0xe0, // jmp rax
+		0xc3,
+	})
+	binary.LittleEndian.PutUint64(b[40:], 5)
+	c := New(b, 0, 40, 4)
+	c.Regs[RAX] = 7
+	if err := c.Run(); err != nil || c.IP != 5 || c.Regs[RSP] != 40 || binary.LittleEndian.Uint64(b[32:]) != 3 {
+		t.Fatalf("indirect return: %+v, %v", c, err)
+	}
+	c = New(b, 0, 48, 2)
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSP] != 48 || binary.LittleEndian.Uint64(b[40:]) != 5 {
+		t.Fatalf("target read fault: %+v, %v", c, err)
+	}
+	c = New(b, 5, 40, 2)
+	c.Regs[RAX] = 1234
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 1234 {
+		t.Fatalf("target fetch fault: %+v, %v", c, err)
 	}
 }
 

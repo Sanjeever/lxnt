@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50068282347)已通过。检查 [binary.s](test/fixtures/binary.s) 的只读内存操作数。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4bee18: JMP RAX`。ARCH_SET_FS 和 set_tid_address 已成功。验证进入应用代码的间接控制转移。
+1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50068689967)已通过。检查 [binary.s](test/fixtures/binary.s) 的间接调用和跳转。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x40019f: SHR RSI, 0x3f`。测试静态初始化所需的逻辑右移和算术右移。
 
 ## 待验证
 

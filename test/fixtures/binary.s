@@ -17,7 +17,8 @@ _start:
     and $-16, %r8
     cmp %rsp, %r8
     jne failed
-    call payload_size
+    lea payload_size(%rip), %rax
+    call *%rax
     cmp %rsp, %r8
     jne failed
     mov $1, %eax
@@ -27,7 +28,8 @@ _start:
     cmp $4, %rax
     jne failed
     mov $97, %edi
-    jmp finish
+    lea finish(%rip), %r10
+    jmp *%r10
 failed:
     mov $1, %edi
 finish:

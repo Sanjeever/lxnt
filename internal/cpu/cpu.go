@@ -87,15 +87,23 @@ func (c *CPU) Run() error {
 			c.Regs[RCX], c.Regs[R11] = next, c.flags
 			c.IP = next
 			return nil
-		case x86asm.CALL:
-			rel, ok := inst.Args[0].(x86asm.Rel)
-			if !ok {
-				return unsupported(c.IP, inst)
+		case x86asm.CALL, x86asm.JMP:
+			// 先读取目标，CALL [rsp] 使用压入返回地址前的栈指针。
+			target := next
+			if rel, ok := inst.Args[0].(x86asm.Rel); ok {
+				target += uint64(rel)
+			} else {
+				target, err = c.readOperand(inst, 0, next)
+				if err != nil {
+					return err
+				}
 			}
-			if err := c.push(next); err != nil {
-				return err
+			if inst.Op == x86asm.CALL {
+				if err := c.push(next); err != nil {
+					return err
+				}
 			}
-			next += uint64(rel)
+			next = target
 		case x86asm.RET:
 			if inst.Args[0] != nil {
 				return unsupported(c.IP, inst)
@@ -121,7 +129,7 @@ func (c *CPU) Run() error {
 				}
 				c.Regs[index] = value
 			}
-		case x86asm.JMP, x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS:
+		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
 				return unsupported(c.IP, inst)
@@ -211,7 +219,7 @@ func (c *CPU) takeBranch(op x86asm.Op) bool {
 	case x86asm.JNS:
 		return c.flags&signFlag == 0
 	}
-	return op == x86asm.JMP
+	panic("unexpected conditional branch")
 }
 
 func arithmetic(a, b, mask uint64, add bool) (uint64, uint64) {

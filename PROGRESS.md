@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50068282347) passed. Check the read-only operands in [binary.s](test/fixtures/binary.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4bee18: JMP RAX`. ARCH_SET_FS and set_tid_address succeeded. Test indirect transfers into application code.
+1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50068689967) passed. Check indirect control flow in [binary.s](test/fixtures/binary.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x40019f: SHR RSI, 0x3f`. Test logical and arithmetic right shifts in static initialization.
 
 ## Pending verification
 
