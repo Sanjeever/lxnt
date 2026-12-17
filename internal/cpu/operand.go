@@ -116,6 +116,9 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		c.flags = flags
 		dst.write(result)
 		return nil
+	case x86asm.NOT:
+		dst.write(^dst.read())
+		return nil
 	}
 	value, err := c.readOperand(inst, 1, next)
 	if err != nil {
@@ -123,7 +126,7 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 	}
 	value &= dst.mask
 	switch inst.Op {
-	case x86asm.MOV:
+	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
 	case x86asm.MOVSXD:
 		dst.write(uint64(int64(int32(value))))
@@ -186,11 +189,14 @@ func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, err
 	case x86asm.Imm:
 		return uint64(src), nil
 	case x86asm.Reg:
+		if inst.Op == x86asm.MOVZX && src >= x86asm.AX && src <= x86asm.R15W {
+			return c.Regs[src-x86asm.AX] & 0xffff, nil
+		}
 		if reg, ok := c.register(src); ok {
 			return reg.read(), nil
 		}
 	case x86asm.Mem:
-		if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
+		if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 			break
 		}
 		var data [8]byte

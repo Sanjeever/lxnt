@@ -180,6 +180,36 @@ func TestPartialRegisters(t *testing.T) {
 	}
 }
 
+func TestComplementAndPadding(t *testing.T) {
+	c := New(code{
+		0x48, 0xf7, 0xd2, // not rdx
+		0x66, 0x90, // nop
+		0x0f, 0x1f, 0x00, // nop [rax]
+		0x0f, 0x05,
+	}, 0, 0, 4)
+	c.Regs[RDX] = 0x8080808080808080
+	c.Regs[RAX] = ^uint64(0)
+	c.flags = 0x247
+	if err := c.Run(); err != nil || c.Regs[RDX] != 0x7f7f7f7f7f7f7f7f || c.Regs[R11] != 0x247 {
+		t.Fatalf("complement: %+v, %v", c, err)
+	}
+}
+
+func TestZeroExtension(t *testing.T) {
+	c := New(code{
+		0x40, 0x0f, 0xb6, 0xf6, // movzx esi,sil
+		0x0f, 0xb6, 0xc4, // movzx eax,ah
+		0x4d, 0x0f, 0xb7, 0xc1, // movzx r8,r9w
+		0x0f, 0xb6, 0x17, // movzx edx,[rdi]
+		0x0f, 0x05,
+		0xfe,
+	}, 0, 0, 5)
+	c.Regs[RSI], c.Regs[RAX], c.Regs[R9], c.Regs[RDI] = 0x1234ff, 0xabcdee, 0xfffff012, 16
+	if err := c.Run(); err != nil || c.Regs[RSI] != 255 || c.Regs[RAX] != 0xcd || c.Regs[R8] != 0xf012 || c.Regs[RDX] != 254 {
+		t.Fatalf("zero extension: %+v, %v", c, err)
+	}
+}
+
 func TestMemoryOperands(t *testing.T) {
 	b := make(code, 80)
 	copy(b, code{

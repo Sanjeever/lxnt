@@ -9,6 +9,14 @@ _start:
     jne failed
     testb $0x80, payload+1(%rip)
     je failed
+    mov payload(%rip), %eax
+    not %eax
+    .byte 0x66, 0x90
+    cmp $0xf5f200ff, %eax
+    jne failed
+    movzbl payload+1(%rip), %edx
+    cmp $255, %rdx
+    jne failed
     lea _start(%rip), %rax
     mov $_start, %r8d
     cmp %r8, %rax

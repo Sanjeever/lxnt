@@ -68,6 +68,10 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("decode at %#x: %w", c.IP, err)
 		}
 		next := c.IP + uint64(inst.Len)
+		if inst.Op == x86asm.NOP && (inst.Prefix[0] == 0 || inst.Prefix[0]&0xff == x86asm.PrefixDataSize && inst.Prefix[1] == 0) {
+			c.IP = next
+			continue
+		}
 		if inst.Op == x86asm.STOSD && inst.Prefix[0] == x86asm.PrefixREP && inst.Prefix[1] == 0 {
 			if err := c.repeatStore32(); err != nil {
 				return err
@@ -137,8 +141,8 @@ func (c *CPU) Run() error {
 			if c.takeBranch(inst.Op) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
-			x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.TEST, x86asm.SAR, x86asm.SHR:
+		case x86asm.MOV, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
+			x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT, x86asm.TEST, x86asm.SAR, x86asm.SHR:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
