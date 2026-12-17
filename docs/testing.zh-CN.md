@@ -33,6 +33,10 @@ go test -v -count=1 ./...
 
 [BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。Linux 记录 `echo`、`cat` 和空目录下 `ls -a` 的输出及退出状态。对照用例包括普通、无参数和 UTF-8 的 `echo`，二进制管道、空输入和缺失文件的 `cat`，以及空目录的 `ls -a .`。双文件测试会把 Linux 使用的两个文件一起传到 Windows，通过 `--file` 逆序载入，对比 `cat` 的拼接结果和 `ls -a .` 的排序。Windows 单独下载相同摘要的 BusyBox，使用 `lxnt exec` 运行相同参数，逐字节对比两个输出流，并核对退出状态和独立诊断文件。工作流不分发 BusyBox。
 
+## Alpine 用户空间
+
+[Alpine 工作流](../.github/workflows/alpine.yml)按 SHA-256 固定 3.22.8 x86-64 minirootfs，在 Ubuntu 上显式调用其中的 musl 解释器。它记录两个 ELF 的摘要和程序头、动态依赖、子进程跟踪、输出及退出状态。动态 echo 应退出 0。shell 管道应向 `result.bin` 写入 `LXNT\n`，退出 37。用 `gh workflow run alpine.yml --ref main` 可复测。Windows 动态加载需单独验证。
+
 ## 差分测试
 
 1. 构建一次 x86-64 测试程序，记录源码版本、构建命令、工具链和 Linux 宿主版本。

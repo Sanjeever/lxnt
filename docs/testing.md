@@ -33,6 +33,10 @@ go test -v -count=1 ./...
 
 The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on changes to that workflow or via `gh workflow run busybox.yml --ref main`. It downloads the upstream x86-64 musl build directly, verifies SHA-256 and logs the ELF headers and Linux syscall trace. It uses an empty environment and a non-root user with no `/etc/busybox.conf`. Linux records both streams and status for `echo`, `cat` and `ls -a` in an empty directory. Comparisons cover plain, empty and UTF-8 `echo` invocations, `cat` with a binary pipe, EOF and a missing file, and `ls -a .` in an empty directory. Two further cases transfer the original input files to Windows and import them in reverse order with `--file` to check concatenation and directory sorting. Windows downloads BusyBox separately, checks the same digest, runs the same arguments with `lxnt exec`, compares both streams byte for byte and checks the status and separate diagnostics file. The workflow does not redistribute BusyBox.
 
+## Alpine user space
+
+The [Alpine workflow](../.github/workflows/alpine.yml) pins the 3.22.8 x86-64 minirootfs by SHA-256 and invokes its musl interpreter explicitly on Ubuntu. It logs both ELF digests, program headers, dynamic dependencies and child processes, and checks the output and status. Dynamic echo should exit 0. The shell pipeline should redirect `LXNT\n` to `result.bin` and exit 37. Reproduce with `gh workflow run alpine.yml --ref main`. Windows dynamic loading needs a separate comparison.
+
 ## Differential tests
 
 1. Build an x86-64 fixture once. Record its source revision, build command, toolchain and Linux host version.
