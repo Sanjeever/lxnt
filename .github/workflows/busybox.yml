@@ -145,3 +145,4 @@ jobs:
           printf 'LXNT\x00\xff\r\n' | compare_applet pipe cat
           printf '' | compare_applet eof cat
           compare_applet missing cat missing
+          compare_applet listing ls -a .

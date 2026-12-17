@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50084930181)。核对 [stat.s](test/fixtures/stat.s) 的 CLOCK_REALTIME。
-2. macOS arm64 上 `ls -a .` 已输出 `.\n..\n` 并退出 0，跟踪中未出现 -ENOSYS。在 Windows 上对比同一份程序。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50085346860)。在 Windows 上对照 [Linux 空目录结果](https://github.com/Sanjeever/lxnt/actions/runs/50082125872)检查 `ls -a .`。macOS arm64 的两个输出流和退出状态已一致。
+2. 在受控根目录中支持普通文件，验证文件内容、类型、大小和错误。
 
 ## 待验证
 

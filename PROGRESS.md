@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50084930181). Check CLOCK_REALTIME in [stat.s](test/fixtures/stat.s).
-2. `ls -a .` on macOS arm64 now prints `.\n..\n`, exits 0 and encounters no -ENOSYS. Compare the same pinned build on Windows.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50085346860). Check `ls -a .` on Windows against the empty-directory [Linux listing](https://github.com/Sanjeever/lxnt/actions/runs/50082125872). Both streams and status matched on macOS arm64.
+2. Extend the controlled guest root to regular files and check file content, type, size and errors.
 
 ## Pending verification
 

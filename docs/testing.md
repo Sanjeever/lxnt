@@ -31,7 +31,7 @@ go test -v -count=1 ./...
 
 ## Static BusyBox
 
-The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on changes to that workflow or via `gh workflow run busybox.yml --ref main`. It downloads the upstream x86-64 musl build directly, verifies SHA-256 and logs the ELF headers and Linux syscall trace. It uses an empty environment and a non-root user with no `/etc/busybox.conf`. Linux records both streams and status for `echo`, `cat` and `ls -a` in an empty directory. Comparisons cover plain, empty and UTF-8 `echo` invocations and `cat` with a binary pipe, EOF and a missing file. Windows downloads BusyBox separately, checks the same digest, runs the same arguments with `lxnt exec`, compares both streams byte for byte and checks the status and separate diagnostics file. The workflow does not redistribute BusyBox.
+The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on changes to that workflow or via `gh workflow run busybox.yml --ref main`. It downloads the upstream x86-64 musl build directly, verifies SHA-256 and logs the ELF headers and Linux syscall trace. It uses an empty environment and a non-root user with no `/etc/busybox.conf`. Linux records both streams and status for `echo`, `cat` and `ls -a` in an empty directory. Comparisons cover plain, empty and UTF-8 `echo` invocations, `cat` with a binary pipe, EOF and a missing file, and `ls -a .` in an empty directory. Windows downloads BusyBox separately, checks the same digest, runs the same arguments with `lxnt exec`, compares both streams byte for byte and checks the status and separate diagnostics file. The workflow does not redistribute BusyBox.
 
 ## Differential tests
 
