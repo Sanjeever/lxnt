@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50070625519) passed. Check the [BusyBox Linux trace](.github/workflows/busybox.yml) against the local executable digest.
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d86cb: SBB EAX, EAX`. Resolve getuid, stat, getgid and rt_sigprocmask using the Linux evidence.
+1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50070625519) passed. Check [unprivileged IDs](test/fixtures/credentials.s) on Windows.
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d86cb: SBB EAX, EAX`. Compare stat, signal masks and allocation with the [successful Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
 
 ## Pending verification
 

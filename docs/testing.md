@@ -4,7 +4,7 @@
 
 ## Linux reference on GitHub Actions
 
-The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on changes to Go code, Go dependencies, fixtures or the workflow in pushes to `main` and pull requests. It also supports manual dispatch. Ubuntu x86-64 builds the ten [fixtures](../test/fixtures), records the ELF headers and toolchain, and checks the raw streams and status. A Windows job runs the Go tests with that artifact.
+The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on changes to Go code, Go dependencies, fixtures or the workflow in pushes to `main` and pull requests. It also supports manual dispatch. Ubuntu x86-64 builds the [fixtures](../test/fixtures), records the ELF headers and toolchain, and checks the raw streams and status. A Windows job runs the Go tests with that artifact.
 
 Download the latest successful reference on `main` from the repository root with GitHub CLI. Inspect the source revision in `build.txt` before using the artifact.
 

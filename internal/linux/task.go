@@ -12,6 +12,12 @@ const (
 	sysWrite         = 1
 	sysGetpid        = 39
 	sysExit          = 60
+	sysGetuid        = 102
+	sysGetgid        = 104
+	sysSetuid        = 105
+	sysSetgid        = 106
+	sysGeteuid       = 107
+	sysGetegid       = 108
 	sysArchPrctl     = 158
 	sysGettid        = 186
 	sysSetTidAddress = 218
@@ -33,6 +39,7 @@ type Memory interface {
 
 type Task struct {
 	tid            int32
+	uid, gid       uint32
 	clearChildTID  uint64
 	Memory         Memory
 	Stdout, Stderr io.Writer
@@ -41,7 +48,7 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{tid: 1, Memory: mem, Stdout: stdout, Stderr: stderr}
+	return &Task{tid: 1, uid: 1000, gid: 1000, Memory: mem, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
@@ -51,6 +58,14 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		return uint8(c.args[0]), true, nil
 	case sysGetpid, sysGettid:
 		complete(r, int64(t.tid))
+	case sysGetuid, sysGeteuid:
+		complete(r, int64(t.uid))
+	case sysGetgid, sysGetegid:
+		complete(r, int64(t.gid))
+	case sysSetuid:
+		complete(r, checkID(t.uid, uint32(c.args[0])))
+	case sysSetgid:
+		complete(r, checkID(t.gid, uint32(c.args[0])))
 	case sysSetTidAddress:
 		t.clearChildTID = c.args[0]
 		complete(r, int64(t.tid))
@@ -66,6 +81,17 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, enosys)
 	}
 	return 0, false, nil
+}
+
+// 单任务来宾没有提权能力，真实、有效和保存的身份相同。
+func checkID(current, requested uint32) int64 {
+	if requested == ^uint32(0) {
+		return einval
+	}
+	if requested != current {
+		return eperm
+	}
+	return 0
 }
 
 func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {

@@ -108,3 +108,21 @@ func TestTaskIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestUnprivilegedCredentials(t *testing.T) {
+	task := NewTask(nil, io.Discard, io.Discard)
+	task.gid = 1234
+	for _, tc := range []struct {
+		nr, arg uint64
+		want    int64
+	}{
+		{102, 0, 1000}, {104, 0, 1234}, {105, 1000, 0}, {106, 1234, 0},
+		{105, 1234, -1}, {106, 1000, -1}, {105, 0, -1}, {106, 0, -1},
+		{105, ^uint64(0), -22}, {106, ^uint64(0), -22}, {107, 0, 1000}, {108, 0, 1234},
+	} {
+		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.arg}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Errorf("%+v: rax %d, exit %v, %v", tc, int64(r[cpu.RAX]), exit, err)
+		}
+	}
+}

@@ -21,6 +21,8 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
+| `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
+| `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `gettid` | 186 | The sole guest thread has the same ID as its process. |
 | `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
