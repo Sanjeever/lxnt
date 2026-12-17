@@ -12,8 +12,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50080163559). Check the [stdin fixture](test/fixtures/input.s) on Windows. On macOS arm64, BusyBox cat passed binary pipe, EOF and 200,000-byte checks.
-2. Match the [Linux missing-file error](https://github.com/Sanjeever/lxnt/actions/runs/50080509732), then compare all cat cases on Windows. ls stops on REP STOSB.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50081205207). Check directory open, read and close in [stat.s](test/fixtures/stat.s).
+2. The Linux pipe and missing-file outputs match on macOS arm64. Compare all cat cases on Windows. ls stops on REP STOSB.
 
 ## Pending verification
 

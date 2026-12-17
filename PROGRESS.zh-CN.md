@@ -12,8 +12,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50080163559)。在 Windows 上核对[标准输入测试](test/fixtures/input.s)。BusyBox cat 在 macOS arm64 上通过了二进制管道、空输入和 200,000 字节检查。
-2. 对照 [Linux 缺失文件错误](https://github.com/Sanjeever/lxnt/actions/runs/50080509732)，再在 Windows 上比较全部 cat 用例。ls 停在 REP STOSB。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50081205207)。核对 [stat.s](test/fixtures/stat.s) 中的目录打开、读取和关闭行为。
+2. 在 macOS arm64 上，管道和缺失文件输出与 Linux 一致。在 Windows 上对比 cat 用例。ls 停在 REP STOSB。
 
 ## 待验证
 

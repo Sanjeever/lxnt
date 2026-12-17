@@ -22,7 +22,7 @@ func (t *Task) pathname(addr uint64) ([]byte, int64) {
 	return nil, enametoolong
 }
 
-func (t *Task) stat(addr, out uint64) int64 {
+func (t *Task) lookup(addr uint64) int64 {
 	path, errno := t.pathname(addr)
 	if errno != 0 {
 		return errno
@@ -39,6 +39,13 @@ func (t *Task) stat(addr, out uint64) int64 {
 		default:
 			return enoent
 		}
+	}
+	return 0
+}
+
+func (t *Task) stat(addr, out uint64) int64 {
+	if errno := t.lookup(addr); errno != 0 {
+		return errno
 	}
 	// Linux x86-64 struct stat。设备和 inode 编号属于当前来宾。
 	var buf [144]byte

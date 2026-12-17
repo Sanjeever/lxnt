@@ -20,6 +20,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | --- | --- | --- |
 | `read` | 0 | Read up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
+| `open`, `close` | 2, 3 | Open the guest root read-only. Each task has up to 1024 descriptors and reuses the lowest free number. |
 | `stat` | 4 | Each run starts with an empty read-only directory as its root and working directory. Host files are outside this view. |
 | `mmap`, `munmap` | 9, 11 | Private anonymous data pages between the image and stack, including PROT_NONE guards. Fixed mappings can replace dynamic pages. The 64 MiB budget is shared with the heap. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |

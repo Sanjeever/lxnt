@@ -12,6 +12,8 @@ import (
 const (
 	sysRead          = 0
 	sysWrite         = 1
+	sysOpen          = 2
+	sysClose         = 3
 	sysStat          = 4
 	sysMmap          = 9
 	sysMunmap        = 11
@@ -58,6 +60,7 @@ type Task struct {
 	clearChildTID  uint64
 	blocked        uint64
 	rootCreated    time.Time
+	fds            [1024]descriptor
 	Memory         Memory
 	Stdin          io.Reader
 	readErr        error
@@ -67,7 +70,8 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem, Stdout: stdout, Stderr: stderr}
+	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem,
+		fds: [1024]descriptor{stdinFD, stdoutFD, stderrFD}, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
@@ -81,8 +85,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, result)
 	case sysSendfile:
 		// 来宾标准输入是不可定位的流，不能用作 sendfile 的源文件。
-		out, in := uint32(c.args[0]), uint32(c.args[1])
-		if in != 0 || t.Stdin == nil || (out != 1 && out != 2) {
+		out, in := t.descriptor(uint32(c.args[0])), t.descriptor(uint32(c.args[1]))
+		if in != stdinFD || t.Stdin == nil || (out != stdoutFD && out != stderrFD) {
 			complete(r, ebadf)
 		} else {
 			complete(r, einval)
@@ -108,6 +112,10 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysOpen:
+		complete(r, t.open(c.args[0], uint32(c.args[1])))
+	case sysClose:
+		complete(r, t.close(uint32(c.args[0])))
 	case sysBrk:
 		complete(r, int64(t.Memory.Brk(c.args[0])))
 	case sysMmap:
@@ -185,7 +193,11 @@ func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
 }
 
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
-	if fd != 0 || t.Stdin == nil {
+	kind := t.descriptor(fd)
+	if kind == rootFD {
+		return eisdir, nil
+	}
+	if kind != stdinFD || t.Stdin == nil {
 		return ebadf, nil
 	}
 	if count == 0 || t.readErr == io.EOF {
@@ -211,10 +223,10 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 
 func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 	var dst io.Writer
-	switch fd {
-	case 1:
+	switch t.descriptor(fd) {
+	case stdoutFD:
 		dst = t.Stdout
-	case 2:
+	case stderrFD:
 		dst = t.Stderr
 	default:
 		return ebadf, nil

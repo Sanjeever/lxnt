@@ -28,6 +28,31 @@ _start:
     syscall
     cmp $-14, %rax
     jne failed
+    mov $2, %eax
+    lea absent(%rip), %rdi
+    syscall
+    cmp $-2, %rax
+    jne failed
+    mov $2, %eax
+    lea root(%rip), %rdi
+    syscall
+    test %rax, %rax
+    js failed
+    mov %eax, %edi
+    mov %rsp, %rsi
+    mov $1, %edx
+    xor %eax, %eax
+    syscall
+    cmp $-21, %rax
+    jne failed
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $3, %eax
+    syscall
+    cmp $-9, %rax
+    jne failed
     mov $20, %edi
     jmp finish
 failed:
