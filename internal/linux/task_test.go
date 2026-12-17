@@ -22,7 +22,7 @@ func (d data) Write(addr uint64, src []byte) error {
 
 func TestArchPrctl(t *testing.T) {
 	mem := make(data, 8)
-	task := Task{Memory: mem}
+	task := NewTask(mem, io.Discard, io.Discard)
 	var r cpu.Registers
 	for _, tc := range []struct {
 		op, addr uint64
@@ -57,7 +57,7 @@ func (w shortWriter) Write(p []byte) (int, error) {
 func TestWrite(t *testing.T) {
 	var out bytes.Buffer
 	payload := bytes.Repeat([]byte{0, 1, 2, 3}, 9000)
-	task := Task{Memory: data(payload), Stdout: &out, Stderr: shortWriter(2)}
+	task := NewTask(data(payload), &out, shortWriter(2))
 	for _, tc := range []struct {
 		fd, addr, n uint64
 		want        int64
@@ -80,7 +80,7 @@ func TestWrite(t *testing.T) {
 }
 
 func TestExitAndUnknown(t *testing.T) {
-	var task Task
+	task := NewTask(nil, io.Discard, io.Discard)
 	for _, nr := range []uint64{60, 231} {
 		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: 0x123}
 		if status, exit, err := task.Handle(&r); err != nil || !exit || status != 0x23 {
@@ -90,5 +90,21 @@ func TestExitAndUnknown(t *testing.T) {
 	r := cpu.Registers{cpu.RAX: 0x7fffffff}
 	if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != -38 {
 		t.Fatalf("unknown: %d %v %v", int64(r[cpu.RAX]), exit, err)
+	}
+}
+
+func TestTaskIdentity(t *testing.T) {
+	task := NewTask(nil, io.Discard, io.Discard)
+	other := NewTask(nil, io.Discard, io.Discard)
+	for _, addr := range []uint64{0x401000, ^uint64(0), 0} {
+		for _, nr := range []uint64{218, 186, 39} {
+			r := cpu.Registers{cpu.RAX: nr, cpu.RDI: addr}
+			if _, exit, err := task.Handle(&r); err != nil || exit || r[cpu.RAX] != 1 {
+				t.Fatalf("syscall %d: rax=%d, exit %v, %v", nr, r[cpu.RAX], exit, err)
+			}
+			if task.clearChildTID != addr || other.clearChildTID != 0 {
+				t.Fatalf("clear_child_tid = %#x, other %#x", task.clearChildTID, other.clearChildTID)
+			}
+		}
 	}
 }

@@ -1,0 +1,39 @@
+.text
+.global _start
+_start:
+    mov $39, %eax
+    syscall
+    test %rax, %rax
+    js failed
+    je failed
+    mov %rax, %r12
+    mov $186, %eax
+    syscall
+    cmp %r12, %rax
+    jne failed
+    sub $8, %rsp
+    movl $123, (%rsp)
+    mov %rsp, %rdi
+    call register_tid
+    mov (%rsp), %eax
+    cmp $123, %eax
+    jne failed
+    mov $-1, %rdi
+    call register_tid
+    xor %edi, %edi
+    call register_tid
+    mov $17, %edi
+    jmp finish
+register_tid:
+    mov $218, %eax
+    syscall
+    cmp %r12, %rax
+    jne failed
+    ret
+failed:
+    mov $1, %edi
+finish:
+    mov $60, %eax
+    syscall
+
+.section .note.GNU-stack,"",@progbits

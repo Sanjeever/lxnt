@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All nine Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50067337586) passed. Check the JS/JNS paths in [fs.s](test/fixtures/fs.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4becfd: CMP [RSP+0x78], RAX`. ARCH_SET_FS succeeded. Implement set_tid_address (218), which returned -ENOSYS, before extending comparisons.
+1. [All nine Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50067829595) passed. Check task identity and deferred pointer registration in [tid.s](test/fixtures/tid.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4becfd: CMP [RSP+0x78], RAX`. ARCH_SET_FS returned 0 and set_tid_address returned guest TID 1. Add read-only comparisons with a memory destination.
 
 ## Pending verification
 

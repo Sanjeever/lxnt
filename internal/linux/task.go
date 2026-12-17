@@ -9,10 +9,13 @@ import (
 )
 
 const (
-	sysWrite     = 1
-	sysExit      = 60
-	sysArchPrctl = 158
-	sysExitGroup = 231
+	sysWrite         = 1
+	sysGetpid        = 39
+	sysExit          = 60
+	sysArchPrctl     = 158
+	sysGettid        = 186
+	sysSetTidAddress = 218
+	sysExitGroup     = 231
 
 	archSetFS = 0x1002
 	archGetFS = 0x1003
@@ -29,9 +32,16 @@ type Memory interface {
 }
 
 type Task struct {
+	tid            int32
+	clearChildTID  uint64
 	Memory         Memory
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
+}
+
+// 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
+func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
+	return &Task{tid: 1, Memory: mem, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
@@ -39,6 +49,11 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	switch c.number {
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
+	case sysGetpid, sysGettid:
+		complete(r, int64(t.tid))
+	case sysSetTidAddress:
+		t.clearChildTID = c.args[0]
+		complete(r, int64(t.tid))
 	case sysArchPrctl:
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
 	case sysWrite:

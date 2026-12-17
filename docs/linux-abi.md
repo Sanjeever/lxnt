@@ -19,8 +19,11 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
+| `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
+| `gettid` | 186 | The sole guest thread has the same ID as its process. |
+| `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.

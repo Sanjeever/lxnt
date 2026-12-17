@@ -20,7 +20,7 @@ func Exec(argv []string, file io.Reader, stdout, stderr io.Writer) (uint8, error
 		return 0, err
 	}
 	c := cpu.New(m, img.Entry, m.StackPointer, instructionLimit)
-	task := linux.Task{Memory: m, Stdout: stdout, Stderr: stderr}
+	task := linux.NewTask(m, stdout, stderr)
 	for {
 		if err := c.Run(); err != nil {
 			return 0, err
