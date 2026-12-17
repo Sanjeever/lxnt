@@ -7,5 +7,6 @@
 ### 新增
 
 - 使用 `lxnt exec <elf> [args...]` 运行可信的静态 Linux x86-64 ELF 测试程序。Go 解释器支持部分指令、写入标准输出和标准错误、调整堆大小、私有匿名映射、查询空根目录元数据、信号掩码、非特权用户和组身份、`getpid`、`gettid`、`set_tid_address`、`exit`、`exit_group` 和通过 `arch_prctl` 设置及读取来宾 FS 基址。
+- Windows x64 已验证静态 BusyBox 1.35.0 的 `echo`，包含无参数、UTF-8 参数和 `-n`。
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

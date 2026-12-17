@@ -2,18 +2,19 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 1 · 静态 BusyBox。** 先对照 Linux 验证 `echo`，再为 `cat` 和 `ls` 提供文件访问能力。
+**Phase 1 · 静态 BusyBox。** 对照 Linux 验证 `cat`，再在受控根目录下验证 `ls`。
 
 ## 已验证
 
-- **Phase 0。** [Windows x64 CLI 测试](https://github.com/Sanjeever/lxnt/actions/runs/50060715464)使用同一批六个 [Linux 测试程序](test/fixtures)，两个输出流和退出状态均与 Linux 一致。Go 解释器支持[部分指令](docs/execution-backends.zh-CN.md)和[三个系统调用](docs/linux-abi.zh-CN.md)。异常输入返回 125，诊断可单独保存。详见[启动性能基准](docs/performance.zh-CN.md#phase-0-实测)。
+- **BusyBox echo。** [运行 50079370211](https://github.com/Sanjeever/lxnt/actions/runs/50079370211) 在 Linux 和 Windows 10.0.26100 amd64 上使用 SHA-256 一致的 BusyBox 1.35.0 x86-64 musl 版本。Go 解释器运行 `echo LXNT`、无参数和 `-n` 配合 UTF-8 参数三种调用，两个输出流和退出码 0 均与 Linux 一致。详见[工作流](.github/workflows/busybox.yml)。
+- **Phase 0 和 ABI 扩展。** [十五个 Linux 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50078877698)已通过运行器和 Windows CLI 测试。异常输入返回 125，诊断单独保存。详见[指令范围](docs/execution-backends.zh-CN.md)、[Linux ABI](docs/linux-abi.zh-CN.md) 和 [Phase 0 性能基准](docs/performance.zh-CN.md#phase-0-实测)。
 - **限制。** 支持静态 x86-64 ET_EXEC，输入上限 16 MiB，可加载段内存上限 64 MiB，动态页上限 64 MiB，栈大小 1 MiB，指令上限一百万条。请使用[可信程序](docs/security.zh-CN.md)。
 
 ## 下一步
 
-1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50078877698)已通过。核对 [BusyBox 工作流](.github/workflows/busybox.yml) 在 Windows 上执行普通、无参数和 UTF-8 三种 echo 调用的结果。
-2. 输出和退出状态一致后，使用显式来宾标准输入验证 `cat`，对比缺失文件的诊断。
+1. 在 macOS arm64 上，`cat` 停在 `0x40489d: MOVUPS`，`ls` 停在 `0x49628e: XORPS`。测试 128 位数据传送及故障行为。
+2. 对照 Linux 验证 `cat` 的二进制标准输入、文件结束和缺失文件诊断。使用来宾资源处理文件访问。
 
 ## 待验证
 
-BusyBox 小程序、来宾文件访问、峰值工作集、DBT 性能和隔离能力均未验证。
+来宾普通文件、目录列举、信号投递、峰值工作集、DBT 性能和隔离能力均未验证。
