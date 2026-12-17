@@ -1,0 +1,98 @@
+package loader
+
+import (
+	"bytes"
+	"debug/elf"
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLinuxReference(t *testing.T) {
+	dir := os.Getenv("LXNT_REFERENCE")
+	if dir == "" {
+		t.Skip("set LXNT_REFERENCE to the Linux artifact directory")
+	}
+	f, err := os.Open(filepath.Join(dir, "hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	img, err := Read(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Entry != 0x401000 || len(img.segments) != 3 {
+		t.Fatalf("entry %#x, %d segments", img.Entry, len(img.segments))
+	}
+	for i, flags := range []elf.ProgFlag{elf.PF_R, elf.PF_R | elf.PF_X, elf.PF_R} {
+		s := img.segments[i]
+		if s.Flags != flags || s.Vaddr != 0x400000+uint64(i)*4096 || s.Filesz != s.Memsz {
+			t.Fatalf("segment %d: %+v", i, s.ProgHeader)
+		}
+	}
+	if got := string(img.segments[2].data); got != "LXNT\nok\n" {
+		t.Fatalf("rodata = %q", got)
+	}
+}
+
+func fixture(t *testing.T, change func(*elf.Header64, []elf.Prog64)) []byte {
+	t.Helper()
+	h := elf.Header64{
+		Ident: [16]byte{0x7f, 'E', 'L', 'F', 2, 1, 1},
+		Type:  uint16(elf.ET_EXEC), Machine: uint16(elf.EM_X86_64), Version: 1,
+		Entry: 0x400000, Phoff: 64, Ehsize: 64, Phentsize: 56, Phnum: 2,
+	}
+	p := []elf.Prog64{
+		{Type: uint32(elf.PT_LOAD), Flags: uint32(elf.PF_R | elf.PF_X), Vaddr: h.Entry, Filesz: 176, Memsz: 176, Align: 4096},
+		{Type: uint32(elf.PT_LOAD), Flags: uint32(elf.PF_R | elf.PF_W), Vaddr: 0x402000, Memsz: 32, Align: 4096},
+	}
+	if change != nil {
+		change(&h, p)
+	}
+	var b bytes.Buffer
+	for _, v := range []any{h, p} {
+		if err := binary.Write(&b, binary.LittleEndian, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return b.Bytes()
+}
+
+func TestRead(t *testing.T) {
+	data := fixture(t, nil)
+	if _, err := Read(bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 16, 63, 175} {
+		if _, err := Read(bytes.NewReader(data[:n])); err == nil {
+			t.Errorf("accepted %d-byte file", n)
+		}
+	}
+	for _, tc := range []struct {
+		want   string
+		change func(*elf.Header64, []elf.Prog64)
+	}{
+		{"EM_AARCH64", func(h *elf.Header64, _ []elf.Prog64) { h.Machine = uint16(elf.EM_AARCH64) }},
+		{"ET_DYN", func(h *elf.Header64, _ []elf.Prog64) { h.Type = uint16(elf.ET_DYN) }},
+		{"PT_INTERP", func(_ *elf.Header64, p []elf.Prog64) { p[1].Type = uint32(elf.PT_INTERP) }},
+		{"PT_DYNAMIC", func(_ *elf.Header64, p []elf.Prog64) { p[1].Type = uint32(elf.PT_DYNAMIC) }},
+		{"executable stack", func(_ *elf.Header64, p []elf.Prog64) { p[0].Type = uint32(elf.PT_GNU_STACK) }},
+		{"outside executable", func(h *elf.Header64, p []elf.Prog64) { h.Entry = p[1].Vaddr }},
+		{"outside executable", func(h *elf.Header64, p []elf.Prog64) { h.Entry += p[0].Memsz }},
+		{"outside file", func(_ *elf.Header64, p []elf.Prog64) { p[1].Off = 4096; p[1].Filesz = 1 }},
+		{"exceeds memory", func(_ *elf.Header64, p []elf.Prog64) { p[0].Memsz-- }},
+		{"outside guest", func(_ *elf.Header64, p []elf.Prog64) { p[1].Memsz = ^uint64(0) }},
+		{"alignment", func(_ *elf.Header64, p []elf.Prog64) { p[1].Align = 3 }},
+		{"page offsets", func(_ *elf.Header64, p []elf.Prog64) { p[1].Align = 1; p[1].Vaddr++ }},
+		{"overlapping", func(_ *elf.Header64, p []elf.Prog64) { p[1].Vaddr = p[0].Vaddr }},
+		{"segments exceed", func(_ *elf.Header64, p []elf.Prog64) { p[1].Memsz = maxLoadSize }},
+	} {
+		_, err := Read(bytes.NewReader(fixture(t, tc.change)))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("want %q, got %v", tc.want, err)
+		}
+	}
+}

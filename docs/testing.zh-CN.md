@@ -4,7 +4,7 @@
 
 ## GitHub Actions 上的 Linux 基准
 
-向 `main` 推送或提交拉取请求时，若测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会在 Ubuntu x86-64 上执行，也可手动触发。它构建 [hello.s](../test/fixtures/hello.s)，记录 ELF 头与工具链，核对原始输出和退出状态。开发者无需准备专用 Linux 主机。
+向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建 [hello.s](../test/fixtures/hello.s)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
 
 在仓库根目录用 GitHub CLI 下载[进度记录](../PROGRESS.zh-CN.md)引用的基准。使用前查看 `build.txt` 中的源码版本。
 
@@ -19,7 +19,12 @@ gh workflow run linux-reference.yml --ref main
 gh run list --workflow linux-reference.yml --limit 5
 ```
 
-将下载的 `hello` 与同批次的 `stdout.bin`、`stderr.bin` 和 `exit.txt` 放在一起用于对比。Linux 任务验证基准程序。Windows 执行能力需另行用 LXNT 实测。
+将下载的 `hello` 与同批次的 `stdout.bin`、`stderr.bin` 和 `exit.txt` 放在一起。运行 `go test ./...` 执行单元测试。将 `LXNT_REFERENCE` 设为产物目录的绝对路径可一并运行 Linux 基准测试。
+
+```powershell
+$env:LXNT_REFERENCE = (Resolve-Path .tmp/reference-50030818796).Path
+go test -v -count=1 ./...
+```
 
 ## 差分测试
 
