@@ -83,6 +83,8 @@ func TestRead(t *testing.T) {
 		{"outside executable", func(h *elf.Header64, p []elf.Prog64) { h.Entry = p[1].Vaddr }},
 		{"outside executable", func(h *elf.Header64, p []elf.Prog64) { h.Entry += p[0].Memsz }},
 		{"outside file", func(_ *elf.Header64, p []elf.Prog64) { p[1].Off = 4096; p[1].Filesz = 1 }},
+		{"program headers outside", func(_ *elf.Header64, p []elf.Prog64) { p[0].Filesz-- }},
+		{"program headers outside", func(_ *elf.Header64, p []elf.Prog64) { p[0].Flags = uint32(elf.PF_X) }},
 		{"exceeds memory", func(_ *elf.Header64, p []elf.Prog64) { p[0].Memsz-- }},
 		{"outside guest", func(_ *elf.Header64, p []elf.Prog64) { p[1].Memsz = ^uint64(0) }},
 		{"alignment", func(_ *elf.Header64, p []elf.Prog64) { p[1].Align = 3 }},

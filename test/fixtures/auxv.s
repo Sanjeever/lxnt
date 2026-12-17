@@ -1,0 +1,64 @@
+.text
+.global _start
+_start:
+    mov (%rsp), %rcx
+    lea 16(%rsp,%rcx,8), %rsi
+env:
+    mov (%rsi), %rax
+    add $8, %rsi
+    test %rax, %rax
+    jne env
+    xor %edi, %edi
+next:
+    mov (%rsi), %rax
+    mov 8(%rsi), %rdx
+    add $16, %rsi
+    test %rax, %rax
+    je done
+    cmp $3, %rax
+    je phdr
+    cmp $4, %rax
+    je phent
+    cmp $5, %rax
+    je phnum
+    cmp $6, %rax
+    je pagesz
+    cmp $9, %rax
+    jne next
+    lea _start(%rip), %r8
+    cmp %r8, %rdx
+    jne failed
+    jmp checked
+phdr:
+    lea __ehdr_start+64(%rip), %r8
+    cmp %r8, %rdx
+    jne failed
+    jmp checked
+phent:
+    cmp $56, %rdx
+    jne failed
+    jmp checked
+phnum:
+    mov 56+__ehdr_start(%rip), %eax
+    and $65535, %eax
+    cmp %rax, %rdx
+    jne failed
+    jmp checked
+pagesz:
+    cmp $4096, %rdx
+    jne failed
+checked:
+    inc %edi
+    jmp next
+done:
+    cmp $5, %edi
+    jne failed
+    mov $15, %edi
+    jmp finish
+failed:
+    mov $1, %edi
+finish:
+    mov $60, %eax
+    syscall
+
+.section .note.GNU-stack,"",@progbits

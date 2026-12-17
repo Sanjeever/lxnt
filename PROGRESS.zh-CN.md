@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [七个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50064933783)已通过，覆盖 UTF-8 参数和字节扫描。检查 [binary.s](test/fixtures/binary.s) 的有符号位移回归测试。
-2. 在辅助向量中提供程序头、入口和页大小。修正启动布局后，使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 重新验证 `lxnt exec .tmp/busybox echo LXNT`。
+1. 检查 [auxv.s](test/fixtures/auxv.s) 在 Windows 上的结果。[位移修复](https://github.com/Sanjeever/lxnt/actions/runs/50065590756)后，本机用 Clang 和 LLD 构建的样例已通过。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，遍历辅助向量时停在 `0x4bec68: JA .+9`。测试无符号条件跳转和程序头遍历。
 
 ## 待验证
 

@@ -10,6 +10,10 @@ The first target is the Linux x86-64 LP64 syscall ABI. Keep this contract separa
 | Arguments 1–6 | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` |
 | Result or negative Linux errno | `rax` |
 
+## Initial stack
+
+The 16-byte-aligned stack contains argc, argv, an empty environment and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_ENTRY and AT_NULL. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address.
+
 ## First behaviors
 
 | Syscall | Number | Prototype scope |

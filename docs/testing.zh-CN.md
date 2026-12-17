@@ -4,7 +4,7 @@
 
 ## GitHub Actions 上的 Linux 基准
 
-向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建七个[测试程序](../test/fixtures)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
+向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建八个[测试程序](../test/fixtures)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
 
 在仓库根目录用 GitHub CLI 下载 main 最近一次成功运行的基准。使用前查看 `build.txt` 中的源码版本。
 

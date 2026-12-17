@@ -69,12 +69,21 @@ func TestStack(t *testing.T) {
 	if m.StackPointer%16 != 0 {
 		t.Fatalf("unaligned rsp %#x", m.StackPointer)
 	}
-	var header [48]byte
+	var header [128]byte
 	if err := m.Read(m.StackPointer, header[:]); err != nil {
 		t.Fatal(err)
 	}
-	if binary.LittleEndian.Uint64(header[:]) != 1 || !bytes.Equal(header[16:], make([]byte, 32)) {
+	if binary.LittleEndian.Uint64(header[:]) != 1 || !bytes.Equal(header[16:32], make([]byte, 16)) {
 		t.Fatalf("stack = %x", header)
+	}
+	for i, want := range []uint64{6, 4096, 3, 0x400040, 4, 56, 5, 2, 9, img.Entry, 0, 0} {
+		if got := binary.LittleEndian.Uint64(header[32+i*8:]); got != want {
+			t.Errorf("auxv[%d] = %#x, want %#x", i, got, want)
+		}
+	}
+	var table [112]byte
+	if err := m.Read(img.phdr, table[:]); err != nil || !bytes.Equal(table[:], fixture(t, nil)[64:]) {
+		t.Fatalf("program headers: %x, %v", table, err)
 	}
 	var arg [6]byte
 	if err := m.Read(binary.LittleEndian.Uint64(header[8:]), arg[:]); err != nil || string(arg[:]) != "hello\x00" {
@@ -102,11 +111,11 @@ func TestArgumentVector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header := make([]byte, 72)
+	header := make([]byte, 56)
 	if err := m.Read(m.StackPointer, header); err != nil {
 		t.Fatal(err)
 	}
-	if m.StackPointer%16 != 0 || binary.LittleEndian.Uint64(header) != 4 || !bytes.Equal(header[40:], make([]byte, 32)) {
+	if m.StackPointer%16 != 0 || binary.LittleEndian.Uint64(header) != 4 || !bytes.Equal(header[40:], make([]byte, 16)) {
 		t.Fatalf("stack %#x: %x", m.StackPointer, header)
 	}
 	for i, arg := range args {

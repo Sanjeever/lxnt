@@ -3,6 +3,7 @@ package loader
 import (
 	"bytes"
 	"debug/elf"
+	"encoding/binary"
 	"fmt"
 	"io"
 )
@@ -15,8 +16,9 @@ const (
 )
 
 type Image struct {
-	Entry    uint64
-	segments []segment
+	Entry       uint64
+	phdr, phnum uint64
+	segments    []segment
 }
 
 type segment struct {
@@ -44,7 +46,17 @@ func Read(r io.Reader) (*Image, error) {
 		return nil, fmt.Errorf("unsupported ELF type %s: expected static ET_EXEC", f.Type)
 	}
 
-	img := &Image{Entry: f.Entry}
+	// debug/elf.FileHeader 未公开 e_phoff 和 e_phentsize。
+	var h elf.Header64
+	if _, err := binary.Decode(data, f.ByteOrder, &h); err != nil {
+		return nil, fmt.Errorf("decode ELF header: %w", err)
+	}
+	if int(h.Phentsize) != binary.Size(elf.Prog64{}) {
+		return nil, fmt.Errorf("unsupported program header size %d", h.Phentsize)
+	}
+	img := &Image{Entry: f.Entry, phnum: uint64(h.Phnum)}
+	tableSize := img.phnum * uint64(h.Phentsize)
+	var mappedHeaders bool
 	var end, total uint64
 	var executable bool
 	for i, p := range f.Progs {
@@ -87,6 +99,10 @@ func Read(r io.Reader) (*Image, error) {
 		}
 		total += p.Memsz
 		end = p.Vaddr + p.Memsz
+		if !mappedHeaders && p.Flags&elf.PF_R != 0 && p.Off <= h.Phoff && tableSize <= p.Filesz && h.Phoff-p.Off <= p.Filesz-tableSize {
+			img.phdr = p.Vaddr + (h.Phoff - p.Off)
+			mappedHeaders = true
+		}
 		if p.Flags&elf.PF_X != 0 && p.Vaddr <= f.Entry && f.Entry < end {
 			executable = true
 		}
@@ -94,6 +110,9 @@ func Read(r io.Reader) (*Image, error) {
 	}
 	if !executable {
 		return nil, fmt.Errorf("entry %#x outside executable memory", f.Entry)
+	}
+	if !mappedHeaders {
+		return nil, fmt.Errorf("program headers outside readable file-backed segments")
 	}
 	return img, nil
 }

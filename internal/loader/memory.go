@@ -24,13 +24,21 @@ type region struct {
 	data  []byte
 }
 
-// Map 按段的实际字节范围授权。栈上放置参数、空环境和 AT_NULL。
+// Map 按段的实际字节范围授权。栈上放置参数、空环境和辅助向量。
 func (img *Image) Map(argv ...string) (*Memory, error) {
-	// 除参数指针外还需 argc、两个空指针和两个辅助向量终止字。
-	if len(argv) == 0 || len(argv) > stackSize/8-5 {
+	aux := [...]uint64{
+		6, pageSize, // AT_PAGESZ
+		3, img.phdr, // AT_PHDR
+		4, uint64(binary.Size(elf.Prog64{})), // AT_PHENT
+		5, img.phnum, // AT_PHNUM
+		9, img.Entry, // AT_ENTRY
+		0, 0, // AT_NULL
+	}
+	// argc、argv 终止项和 envp 终止项各占一个字。
+	if len(argv) == 0 || len(argv) > stackSize/8-3-len(aux) {
 		return nil, fmt.Errorf("invalid argument count %d", len(argv))
 	}
-	headerSize := (len(argv) + 5) * 8
+	headerSize := (len(argv) + 3 + len(aux)) * 8
 	stringsAt := stackSize
 	for i, arg := range argv {
 		if len(arg) >= stringsAt-headerSize {
@@ -57,6 +65,9 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 	for i, arg := range argv {
 		binary.LittleEndian.PutUint64(stack[sp+8*(i+1):], stackTop-stackSize+uint64(stringsAt))
 		stringsAt += copy(stack[stringsAt:], arg) + 1
+	}
+	for i, word := range aux {
+		binary.LittleEndian.PutUint64(stack[sp+8*(len(argv)+3+i):], word)
 	}
 	m.StackPointer = stackTop - stackSize + uint64(sp)
 	m.regions = append(m.regions, region{stackTop - stackSize, elf.PF_R | elf.PF_W, stack})
