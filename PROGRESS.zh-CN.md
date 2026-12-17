@@ -12,8 +12,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50081205207)。核对 [stat.s](test/fixtures/stat.s) 中的目录打开、读取和关闭行为。
-2. 在 macOS arm64 上，管道和缺失文件输出与 Linux 一致。在 Windows 上对比 cat 用例。ls 停在 REP STOSB。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50081714301)。核对 [BusyBox 工作流](.github/workflows/busybox.yml) 中的三组 cat 对照测试。
+2. 检查 Linux 空目录下 ls -a 的系统调用记录。在 macOS arm64 上解释器停于 REP STOSB。
 
 ## 待验证
 

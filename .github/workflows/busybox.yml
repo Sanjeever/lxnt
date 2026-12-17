@@ -73,6 +73,20 @@ jobs:
           observe_cat missing 1 missing
           test ! -s .tmp/results/missing.out
           grep -F 'No such file or directory' .tmp/results/missing.err
+      - name: Trace directory listing in an empty directory
+        shell: bash
+        run: |
+          tracer=$(command -v strace)
+          mkdir .tmp/empty
+          cd .tmp/empty
+          status=0
+          timeout 5s env -i "$tracer" -o ../listing.trace ../busybox ls -a . \
+            >../results/listing.out 2>../results/listing.err || status=$?
+          cat ../listing.trace
+          printf '%s\n' "$status" >../results/listing.status
+          test "$status" -eq 0
+          printf '.\n..\n' | cmp - ../results/listing.out
+          test ! -s ../results/listing.err
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: busybox-results
@@ -113,10 +127,10 @@ jobs:
         timeout-minutes: 1
         shell: bash
         run: |
-          compare_echo() {
+          compare_applet() {
             local name=$1 status=0
             shift
-            LXNT_DIAGNOSTICS=".tmp/$name.log" .tmp/lxnt.exe exec .tmp/busybox echo "$@" \
+            LXNT_DIAGNOSTICS=".tmp/$name.log" .tmp/lxnt.exe exec .tmp/busybox "$@" \
               >".tmp/$name.out" 2>".tmp/$name.err" || status=$?
             cat ".tmp/$name.log"
             test ! -s ".tmp/$name.log"
@@ -125,6 +139,9 @@ jobs:
             cmp ".tmp/$name.err" ".tmp/results/$name.err"
             echo "$name matched Linux (exit $status)"
           }
-          compare_echo plain LXNT
-          compare_echo empty
-          compare_echo utf8 -n 'Hello, LXNT' '你好'
+          compare_applet plain echo LXNT
+          compare_applet empty echo
+          compare_applet utf8 echo -n 'Hello, LXNT' '你好'
+          printf 'LXNT\x00\xff\r\n' | compare_applet pipe cat
+          printf '' | compare_applet eof cat
+          compare_applet missing cat missing

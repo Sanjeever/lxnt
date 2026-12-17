@@ -12,8 +12,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50081205207). Check directory open, read and close in [stat.s](test/fixtures/stat.s).
-2. The Linux pipe and missing-file outputs match on macOS arm64. Compare all cat cases on Windows. ls stops on REP STOSB.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50081714301). Check all three cat comparisons in the [BusyBox workflow](.github/workflows/busybox.yml).
+2. Inspect the Linux trace for ls -a in an empty directory. The interpreter stops at REP STOSB on macOS arm64.
 
 ## Pending verification
 
