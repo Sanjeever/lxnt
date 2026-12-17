@@ -87,6 +87,36 @@ func TestStackFaults(t *testing.T) {
 	}
 }
 
+func TestRepeatedStore(t *testing.T) {
+	for _, tc := range []struct {
+		count, budget, completed, ip uint64
+		err                          error
+	}{
+		{0, 1, 0, 2, ErrLimit},
+		{2, 2, 2, 2, ErrLimit},
+		{3, 4, 2, 0, io.EOF},
+		{^uint64(0), 1, 1, 0, ErrLimit},
+	} {
+		b := make(code, 14)
+		copy(b, code{0xf3, 0xab, 0x0f, 0x05})
+		c := New(b, 0, 0, tc.budget)
+		c.Regs[RAX], c.Regs[RCX], c.Regs[RDI] = 0xff12345678, tc.count, 4
+		err := c.Run()
+		if !errors.Is(err, tc.err) || c.IP != tc.ip || c.Regs[RCX] != tc.count-tc.completed || c.Regs[RDI] != 4+4*tc.completed {
+			t.Errorf("%+v: %+v, %v", tc, c, err)
+		}
+		for i := uint64(0); i < 2; i++ {
+			var want uint32
+			if i < tc.completed {
+				want = 0x12345678
+			}
+			if got := binary.LittleEndian.Uint32(b[4+4*i:]); got != want {
+				t.Errorf("word %d = %#x, want %#x", i, got, want)
+			}
+		}
+	}
+}
+
 func TestLimitAndFaults(t *testing.T) {
 	if err := New(code{0xeb, 0xfe}, 0, 0, 100).Run(); !errors.Is(err, ErrLimit) {
 		t.Fatalf("loop: %v", err)

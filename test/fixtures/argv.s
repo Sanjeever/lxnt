@@ -21,6 +21,13 @@ _start:
     jmp finish
 emit:
     sub $8, %rsp
+    mov %rsp, %rdi
+    mov $2, %ecx
+    mov $-1, %eax
+    rep stosl
+    mov (%rsp), %rax
+    cmp $-1, %rax
+    jne failed
     mov %rdx, (%rsp)
     mov $1, %eax
     mov $1, %edi

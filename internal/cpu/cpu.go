@@ -67,6 +67,13 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("decode at %#x: %w", c.IP, err)
 		}
 		next := c.IP + uint64(inst.Len)
+		if inst.Op == x86asm.STOSD && inst.Prefix[0] == x86asm.PrefixREP && inst.Prefix[1] == 0 {
+			if err := c.repeatStore32(); err != nil {
+				return err
+			}
+			c.IP = next
+			continue
+		}
 		if inst.Prefix[0] != 0 && (!inst.Prefix[0].IsREX() || inst.Prefix[1] != 0) {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
@@ -170,6 +177,26 @@ func (c *CPU) Run() error {
 		c.IP = next
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+}
+
+func (c *CPU) repeatStore32() error {
+	var data [4]byte
+	binary.LittleEndian.PutUint32(data[:], uint32(c.Regs[RAX]))
+	// 首次迭代已在取指时计费。当前支持的指令集保持 DF 为零。
+	for c.Regs[RCX] != 0 {
+		if err := c.mem.Write(c.Regs[RDI], data[:]); err != nil {
+			return fmt.Errorf("repeated store at IP %#x: %w", c.IP, err)
+		}
+		c.Regs[RDI] += 4
+		c.Regs[RCX]--
+		if c.Regs[RCX] != 0 {
+			if c.left == 0 {
+				return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+			}
+			c.left--
+		}
+	}
+	return nil
 }
 
 func (c *CPU) push(value uint64) error {
