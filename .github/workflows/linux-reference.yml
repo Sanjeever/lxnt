@@ -30,18 +30,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the static x86-64 fixture
+      - name: Build the static x86-64 fixtures
         shell: bash
         run: |
           mkdir -p .tmp/reference
-          as --64 test/fixtures/hello.s -o .tmp/hello.o
-          ld -m elf_x86_64 -static -no-pie -e _start .tmp/hello.o -o .tmp/reference/hello
           {
             git rev-parse HEAD
             uname -srmo
             as --version
             ld --version
-            readelf -hW -lW .tmp/reference/hello
+            for name in hello bad-fd bad-address unknown exit-group binary; do
+              echo "$name"
+              as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
+              ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
+              readelf -hW -lW ".tmp/reference/$name"
+            done
           } | tee .tmp/reference/build.txt
 
       - name: Check raw output and exit status on Linux
@@ -54,6 +57,20 @@ jobs:
           test "$status" -eq 42
           printf 'LXNT\n' | cmp - stdout.bin
           printf 'ok\n' | cmp - stderr.bin
+          for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97; do
+            name=${spec%=*}
+            status=0
+            timeout 5s "./$name" >"$name.stdout.bin" 2>"$name.stderr.bin" || status=$?
+            echo "$name exited with $status"
+            printf '%s\n' "$status" >"$name.exit.txt"
+            test "$status" -eq "${spec#*=}"
+            test ! -s "$name.stderr.bin"
+            if [[ "$name" == binary ]]; then
+              printf '\x00\xff\r\n' | cmp - "$name.stdout.bin"
+            else
+              test ! -s "$name.stdout.bin"
+            fi
+          done
 
       - name: Save the Linux executable and observations
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
