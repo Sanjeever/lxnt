@@ -14,8 +14,8 @@
 
 ## Next actions
 
-1. Check the interpreter’s prefixed NOP and unsigned 32-bit division on Windows. Then test moves between XMM and general registers.
-2. For the pinned [Alpine files](.github/workflows/alpine.yml), `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x40000004132b: MOVQ X0, RDI` on macOS arm64.
+1. Check the XMM pointer-copy sequence in [interpreter.s](test/fixtures/interpreter.s) and verify Linux zero-fill semantics on the final BSS page.
+2. For the pinned [Alpine files](.github/workflows/alpine.yml), `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x400000064d29: PF_W at 0x5555000c6ff8` on macOS arm64.
 
 ## Pending verification
 

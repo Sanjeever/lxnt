@@ -35,6 +35,13 @@ check:
     div %ecx
     cmp $2, %edx
     jne failed
+    movq %r13, %xmm0
+    punpcklqdq %xmm0, %xmm0
+    sub $16, %rsp
+    movdqa %xmm0, (%rsp)
+    cmp 8(%rsp), %r13
+    jne failed
+    add $16, %rsp
     test %r13, %r13
     je failed
     jmp *%r13

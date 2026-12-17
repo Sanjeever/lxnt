@@ -41,3 +41,22 @@ func TestVectorFaults(t *testing.T) {
 		}
 	}
 }
+
+func TestVectorWords(t *testing.T) {
+	b := make(code, 65)
+	copy(b, code{
+		0x66, 0x48, 0x0f, 0x6e, 0xc7, // movq xmm0,rdi
+		0x66, 0x0f, 0x6c, 0xc0, // punpcklqdq xmm0,xmm0
+		0xf3, 0x0f, 0x7f, 0x06, // movdqu [rsi],xmm0
+		0x66, 0x48, 0x0f, 0x7e, 0xc2, // movq rdx,xmm0
+		0xf3, 0x0f, 0x7e, 0x0e, // movq xmm1,[rsi]
+		0x0f, 0x05,
+	})
+	c := New(b, 0, 0, 6)
+	c.xmm[1][15] = 255
+	c.Regs[RSI], c.Regs[RDI] = 49, 0xfedcba9876543210
+	if err := c.Run(); err != nil || c.Regs[RDX] != c.Regs[RDI] || !bytes.Equal(b[49:57], b[57:65]) ||
+		!bytes.Equal(c.xmm[1][:8], b[49:57]) || c.xmm[1][15] != 0 {
+		t.Fatalf("word transfer %x: %v", b[49:], err)
+	}
+}

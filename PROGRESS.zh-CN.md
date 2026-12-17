@@ -14,8 +14,8 @@
 
 ## 下一步
 
-1. 核对 Windows 解释器的带前缀 NOP 和 32 位无符号除法。随后验证 XMM 与通用寄存器间的数据传送。
-2. 使用固定版本的 [Alpine 文件](.github/workflows/alpine.yml)执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT`，macOS arm64 上停在 `0x40000004132b: MOVQ X0, RDI`。
+1. 核对 [interpreter.s](test/fixtures/interpreter.s) 的 XMM 指针复制，验证 Linux 对 BSS 最后一页的清零行为。
+2. 使用固定版本的 [Alpine 文件](.github/workflows/alpine.yml)执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT`，macOS arm64 上停在 `0x400000064d29: PF_W at 0x5555000c6ff8`。
 
 ## 待验证
 
