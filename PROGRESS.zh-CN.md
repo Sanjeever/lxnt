@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十三个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50072359393)已通过。检查 [tid.s](test/fixtures/tid.s) 的带借位减法与加锁比较交换。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d5c42: JG .+71`。补充有符号条件分支。对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)核对剩余调用。
+1. [十三个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50072939160)已通过。检查 [tid.s](test/fixtures/tid.s) 的有符号条件跳转。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c0124: IMUL RAX, RBP, 0x41c64e6d`。身份设置和信号掩码恢复成功。补充 AT_RANDOM 并对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)验证内存分配。
 
 ## 待验证
 

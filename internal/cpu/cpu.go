@@ -155,7 +155,8 @@ func (c *CPU) Run() error {
 				}
 				c.Regs[index] = value
 			}
-		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS:
+		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS,
+			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
 				return unsupported(c.IP, inst)
@@ -236,12 +237,14 @@ func unsupported(ip uint64, inst x86asm.Inst) error {
 }
 
 const (
-	zeroFlag = 1 << 6
-	signFlag = 1 << 7
+	zeroFlag     = 1 << 6
+	signFlag     = 1 << 7
+	overflowFlag = 1 << 11
 )
 
 func (c *CPU) takeBranch(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
+	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
 	case x86asm.JE:
 		return zero
@@ -259,6 +262,14 @@ func (c *CPU) takeBranch(op x86asm.Op) bool {
 		return c.flags&signFlag != 0
 	case x86asm.JNS:
 		return c.flags&signFlag == 0
+	case x86asm.JG:
+		return !zero && !less
+	case x86asm.JGE:
+		return !less
+	case x86asm.JL:
+		return less
+	case x86asm.JLE:
+		return zero || less
 	}
 	panic("unexpected conditional branch")
 }
@@ -285,7 +296,7 @@ func arithmeticWithBorrow(a, b, mask uint64, add bool, borrow uint64) (uint64, u
 		flags |= 1 << 4
 	}
 	if overflow {
-		flags |= 1 << 11
+		flags |= overflowFlag
 	}
 	return d, flags
 }

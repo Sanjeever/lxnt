@@ -186,7 +186,7 @@ func (c *CPU) shiftRight(dst register, count uint64, signed bool) {
 	dst.write(result)
 	c.flags = resultFlags(result, dst.mask) | (v>>(count-1))&1
 	if !signed && count == 1 && v&sign != 0 {
-		c.flags |= 1 << 11
+		c.flags |= overflowFlag
 	}
 }
 

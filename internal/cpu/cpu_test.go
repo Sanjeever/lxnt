@@ -368,6 +368,19 @@ func TestSignBranches(t *testing.T) {
 	}
 }
 
+func TestSignedBranches(t *testing.T) {
+	for _, p := range [][2]int64{{-1 << 63, 1}, {1<<63 - 1, -1}, {-3, -3}, {-2, 0}, {0, -1}} {
+		a, b := p[0], p[1]
+		for op, taken := range map[byte]bool{0x7f: a > b, 0x7d: a >= b, 0x7c: a < b, 0x7e: a <= b} {
+			c := New(code{0x48, 0x39, 0xd0, op, 2, 0x0f, 5, 0x0f, 5}, 0, 0, 3)
+			c.Regs[RAX], c.Regs[RDX] = uint64(a), uint64(b)
+			if err := c.Run(); err != nil || (c.IP == 9) != taken {
+				t.Errorf("op %#x comparing %d and %d: ip %d, %v", op, a, b, c.IP, err)
+			}
+		}
+	}
+}
+
 func TestRightShift(t *testing.T) {
 	for _, tc := range []struct {
 		insn                 code

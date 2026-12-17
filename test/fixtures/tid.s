@@ -4,8 +4,7 @@ _start:
     mov $39, %eax
     syscall
     test %rax, %rax
-    js failed
-    je failed
+    jle failed
     mov %rax, %r12
     mov $186, %eax
     syscall
@@ -26,6 +25,8 @@ _start:
     je failed
     cmp $-1, %eax
     jne failed
+    cmp $0, %eax
+    jge failed
     mov $-1, %rdi
     call register_tid
     xor %edi, %edi

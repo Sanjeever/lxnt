@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All thirteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50072359393) passed. Check borrowed subtraction and locked compare-exchange in [tid.s](test/fixtures/tid.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d5c42: JG .+71`. Continue signed branches. Use the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677) for the remaining calls.
+1. [All thirteen Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50072939160) passed. Check the signed branches in [tid.s](test/fixtures/tid.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4c0124: IMUL RAX, RBP, 0x41c64e6d`. Credential changes and signal mask restores now succeed. Supply AT_RANDOM and exercise allocation against the [Linux trace](https://github.com/Sanjeever/lxnt/actions/runs/50070990677).
 
 ## Pending verification
 
