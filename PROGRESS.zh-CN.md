@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50070625519)已通过。检查 Windows [非特权身份](test/fixtures/credentials.s) 测试。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。对照 [Linux 成功运行轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)验证 stat、信号掩码和内存分配。
+1. [十一个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50071362030)已通过。检查[信号掩码变化](test/fixtures/sigmask.s)。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4d86cb: SBB EAX, EAX`。对照 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)验证 stat 和内存分配。
 
 ## 待验证
 

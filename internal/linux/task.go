@@ -10,6 +10,7 @@ import (
 
 const (
 	sysWrite         = 1
+	sysRtSigprocmask = 14
 	sysGetpid        = 39
 	sysExit          = 60
 	sysGetuid        = 102
@@ -41,6 +42,7 @@ type Task struct {
 	tid            int32
 	uid, gid       uint32
 	clearChildTID  uint64
+	blocked        uint64
 	Memory         Memory
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
@@ -71,6 +73,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysArchPrctl:
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
+	case sysRtSigprocmask:
+		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysWrite:
 		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
