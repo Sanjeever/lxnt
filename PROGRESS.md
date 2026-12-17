@@ -12,8 +12,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50078877698). Check the vector moves in [binary.s](test/fixtures/binary.s).
-2. On macOS arm64, BusyBox cat reaches read (0) and open (2). Both return -ENOSYS. Compare their Linux traces before implementing stdin and missing-file handling. ls stops at 0x4b3cbd on REP STOSB.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50080163559). Check Linux sendfile and read behavior for pipes and the open error for a missing file in the [BusyBox workflow](.github/workflows/busybox.yml).
+2. Implement checked guest stdin and open errors. On macOS arm64, ls stops at 0x4b3cbd on REP STOSB.
 
 ## Pending verification
 

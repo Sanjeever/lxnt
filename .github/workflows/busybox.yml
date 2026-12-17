@@ -51,6 +51,28 @@ jobs:
           printf 'LXNT\n' | cmp - .tmp/results/plain.out
           printf '\n' | cmp - .tmp/results/empty.out
           printf 'Hello, LXNT 你好' | cmp - .tmp/results/utf8.out
+      - name: Trace cat with a pipe and a missing file
+        shell: bash
+        run: |
+          tracer=$(command -v strace)
+          observe_cat() {
+            local name=$1 expected=$2 status=0
+            shift 2
+            timeout 5s env -i "$tracer" -o ".tmp/$name.trace" .tmp/busybox cat "$@" \
+              >".tmp/results/$name.out" 2>".tmp/results/$name.err" || status=$?
+            cat ".tmp/$name.trace"
+            printf '%s\n' "$status" >".tmp/results/$name.status"
+            test "$status" -eq "$expected"
+          }
+          printf 'LXNT\x00\xff\r\n' | observe_cat pipe 0
+          printf 'LXNT\x00\xff\r\n' | cmp - .tmp/results/pipe.out
+          test ! -s .tmp/results/pipe.err
+          printf '' | observe_cat eof 0
+          test ! -s .tmp/results/eof.out
+          test ! -s .tmp/results/eof.err
+          observe_cat missing 1 missing
+          test ! -s .tmp/results/missing.out
+          grep -F 'No such file or directory' .tmp/results/missing.err
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: busybox-results

@@ -12,8 +12,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50078877698)。检查 [binary.s](test/fixtures/binary.s) 的向量传送。
-2. 在 macOS arm64 上，BusyBox cat 已调用 read（0）和 open（2），均返回 -ENOSYS。对照 Linux 跟踪记录处理标准输入和缺失文件。ls 在 0x4b3cbd 停于 REP STOSB。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50080163559)。在 [BusyBox 工作流](.github/workflows/busybox.yml) 中核对 Linux 管道的 sendfile 和 read 行为，以及缺失文件的 open 错误。
+2. 实现带边界检查的标准输入和 open 错误。macOS arm64 上的 ls 停在 0x4b3cbd 的 REP STOSB。
 
 ## 待验证
 
