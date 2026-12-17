@@ -3,7 +3,11 @@
 _start:
     mov $9, %eax
     xor %edi, %edi
-    mov $8192, %esi
+    mov $1, %esi
+    cmp $2, %esi
+    adc $0, %esi
+    movsbl %sil, %esi
+    shl $12, %esi
     mov $3, %edx
     mov $0x22, %r10d
     mov $-1, %r8

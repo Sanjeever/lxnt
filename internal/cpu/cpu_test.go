@@ -210,6 +210,21 @@ func TestZeroExtension(t *testing.T) {
 	}
 }
 
+func TestSignedTableLookup(t *testing.T) {
+	c := New(code{
+		0x0f, 0xbe, 0x07, // movsx eax,byte [rdi]
+		0x48, 0x0f, 0xbf, 0xd0, // movsx rdx,ax
+		0x83, 0xd0, 0xff, // adc eax,-1
+		0x0f, 0x05,
+		0x80,
+	}, 0, 0, 4)
+	c.Regs[RDI] = 12
+	c.flags |= 1
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0xffffff80 || c.Regs[RDX] != 0xffffffffffffff80 || c.flags&1 == 0 {
+		t.Fatalf("signed lookup and carry: %+v, %v", c, err)
+	}
+}
+
 func TestMemoryOperands(t *testing.T) {
 	b := make(code, 80)
 	copy(b, code{
@@ -381,7 +396,7 @@ func TestSignedBranches(t *testing.T) {
 	}
 }
 
-func TestRightShift(t *testing.T) {
+func TestShifts(t *testing.T) {
 	for _, tc := range []struct {
 		insn                 code
 		input, result, flags uint64
@@ -392,6 +407,10 @@ func TestRightShift(t *testing.T) {
 		{code{0x48, 0xc1, 0xf8, 64}, 1 << 63, 1 << 63, 0x202},
 		{code{0xc1, 0xf8, 34}, 0xfffffff7, 0xfffffffd, 0x283},
 		{code{0xd3, 0xe8}, 0x80000000, 1, 0x202},
+		{code{0xd1, 0xe0}, 0x80000000, 0, 0xa47},
+		{code{0x48, 0xd1, 0xe0}, 1 << 62, 1 << 63, 0xa86},
+		{code{0x48, 0xd3, 0xe0}, 1, 1 << 31, 0x206},
+		{code{0xc1, 0xe0, 36}, 2, 32, 0x202},
 	} {
 		c := New(append(tc.insn, 0x0f, 0x05), 0, 0, 2)
 		c.Regs[RAX], c.Regs[RCX] = tc.input, 31

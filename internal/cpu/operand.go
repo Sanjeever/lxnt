@@ -140,14 +140,22 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		dst.write(value)
 	case x86asm.MOVSXD:
 		dst.write(uint64(int64(int32(value))))
-	case x86asm.SAR, x86asm.SHR:
-		c.shiftRight(dst, value, inst.Op == x86asm.SAR)
-	case x86asm.CMP, x86asm.SUB, x86asm.ADD, x86asm.SBB:
-		var borrow uint64
-		if inst.Op == x86asm.SBB {
-			borrow = c.flags & 1
+	case x86asm.MOVSX:
+		reg, _ := inst.Args[1].(x86asm.Reg)
+		if inst.MemBytes == 2 || reg >= x86asm.AX && reg <= x86asm.R15W {
+			dst.write(uint64(int64(int16(value))))
+		} else {
+			dst.write(uint64(int64(int8(value))))
 		}
-		result, flags := arithmeticWithBorrow(dst.read(), value, dst.mask, inst.Op == x86asm.ADD, borrow)
+	case x86asm.SAR, x86asm.SHR, x86asm.SHL:
+		c.shift(dst, value, inst.Op)
+	case x86asm.CMP, x86asm.SUB, x86asm.ADD, x86asm.SBB, x86asm.ADC:
+		var input uint64
+		if inst.Op == x86asm.SBB || inst.Op == x86asm.ADC {
+			input = c.flags & 1
+		}
+		add := inst.Op == x86asm.ADD || inst.Op == x86asm.ADC
+		result, flags := arithmeticWithCarry(dst.read(), value, dst.mask, add, input)
 		c.flags = flags
 		if inst.Op != x86asm.CMP {
 			dst.write(result)
@@ -172,7 +180,7 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 	return nil
 }
 
-func (c *CPU) shiftRight(dst register, count uint64, signed bool) {
+func (c *CPU) shift(dst register, count uint64, op x86asm.Op) {
 	if dst.mask == ^uint64(0) {
 		count &= 63
 	} else {
@@ -184,6 +192,19 @@ func (c *CPU) shiftRight(dst register, count uint64, signed bool) {
 		return
 	}
 	sign := dst.mask ^ (dst.mask >> 1)
+	if op == x86asm.SHL {
+		result := v << count & dst.mask
+		dst.write(result)
+		c.flags = resultFlags(result, dst.mask)
+		if v<<(count-1)&sign != 0 {
+			c.flags |= 1
+		}
+		if count == 1 && (result^v)&sign != 0 {
+			c.flags |= overflowFlag
+		}
+		return
+	}
+	signed := op == x86asm.SAR
 	if signed && v&sign != 0 {
 		v |= ^dst.mask
 	}
@@ -244,7 +265,7 @@ func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, err
 	case x86asm.Imm:
 		return uint64(src), nil
 	case x86asm.Reg:
-		if inst.Op == x86asm.MOVZX && src >= x86asm.AX && src <= x86asm.R15W {
+		if (inst.Op == x86asm.MOVZX || inst.Op == x86asm.MOVSX) && src >= x86asm.AX && src <= x86asm.R15W {
 			return c.Regs[src-x86asm.AX] & 0xffff, nil
 		}
 		if reg, ok := c.register(src); ok {

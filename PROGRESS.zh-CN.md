@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50075714491)已通过。检查 [mapping.s](test/fixtures/mapping.s) 的页计数更新。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c05c8: SHL R15L, 0x4`。验证内存分配器计算大小时的左移指令。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
+1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50076120668)已通过。检查 [mapping.s](test/fixtures/mapping.s) 中的大小计算。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c067b: CMOVBE EBX, EAX`。验证条件传送和 SETcc。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
 
 ## 待验证
 
