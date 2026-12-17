@@ -84,6 +84,11 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		c.flags = flags&^1 | c.flags&1
 		dst.write(result)
 		return nil
+	case x86asm.NEG:
+		result, flags := arithmetic(0, dst.read(), dst.mask, false)
+		c.flags = flags
+		dst.write(result)
+		return nil
 	}
 	value, err := c.source(inst, next)
 	if err != nil {

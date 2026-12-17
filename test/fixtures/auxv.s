@@ -49,6 +49,11 @@ phnum:
 pagesz:
     cmp $4096, %rdx
     jne failed
+    neg %rdx
+    mov $8191, %eax
+    and %rdx, %rax
+    cmp $4096, %rax
+    jne failed
 checked:
     inc %edi
     jmp next

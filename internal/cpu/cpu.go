@@ -124,7 +124,7 @@ func (c *CPU) Run() error {
 			if c.takeBranch(inst.Op) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.TEST:
+		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.TEST:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}

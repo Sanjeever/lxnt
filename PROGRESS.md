@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All eight Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50066141022) passed. Check the program header loop in [auxv.s](test/fixtures/auxv.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d63a5: NEG RAX`. Test thread-local storage alignment arithmetic.
+1. [All eight Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50066540642) passed. Check page alignment via NEG in [auxv.s](test/fixtures/auxv.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x4d61e5: OR EAX, -0x1`. Test signed error branches after the arch_prctl call at 0x4d8765.
 
 ## Pending verification
 
