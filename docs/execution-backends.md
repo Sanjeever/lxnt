@@ -6,12 +6,16 @@ The central experiment is whether a Windows user process can mediate Linux x86-6
 
 | Approach | Decision | Evidence needed |
 | --- | --- | --- |
-| CPU emulation | Prototype first. [Unicorn](https://www.unicorn-engine.org/) is a candidate. | Verify Windows x64 integration, syscall stops, memory permissions, fault reporting and dependency terms. |
+| CPU emulation | Use the [Go interpreter](../internal/cpu) for Phase 0. | Verify syscall stops, memory permissions and fault reporting on Windows x64. |
 | Same-architecture dynamic binary translation (DBT) | Preferred performance experiment. | Measure translated execution and prove correct control flow across direct and indirect branches, faults and code changes within the declared scope. |
 | Static rewriting | Possible optimization for a constrained workload. | Define which code can be discovered ahead of time and how unsupported code is rejected. |
 | Kernel assistance | Optional future research. | Identify a supported interface, signing requirements and a measurable benefit before adding a driver. |
 
 ## Backend decision
+
+The interpreter uses [x86asm v0.20.0](https://pkg.go.dev/golang.org/x/arch@v0.20.0/x86/x86asm) for decoding. It builds for Windows amd64 with Go 1.23.12 and `CGO_ENABLED=0`. Binary distributions must include the [BSD notice, conditions and disclaimer](https://github.com/golang/arch/blob/v0.20.0/LICENSE). This keeps the first build free of a native library. Revisit a broader emulator such as Unicorn when workloads require more instructions.
+
+The subset covers register-immediate MOV and CMP (32/64 bits), RIP-relative LEA, relative JMP/JE/JNE and SYSCALL. Unsupported forms stop with the guest instruction address. Fetch checks execute permission. The instruction budget spans syscall stops. Blocking host I/O needs a separate time limit.
 
 Use the same ELF fixtures and ABI tests across candidates. Compare cold startup, repeated syscall latency, compute throughput and peak memory. Record unsupported cases explicitly. An emulator pass establishes a reference for the ABI. Native execution and isolation each require their own evidence.
 
