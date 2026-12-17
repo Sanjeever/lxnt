@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50076120668)已通过。检查 [mapping.s](test/fixtures/mapping.s) 中的大小计算。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c067b: CMOVBE EBX, EAX`。验证条件传送和 SETcc。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
+1. [十五个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50076657081)已通过。核对 [mapping.s](test/fixtures/mapping.s) 的 CMOV 和 SETcc。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x4c081b: DIV R15`。两次匿名映射均已成功。验证无符号除法。参见 [Linux 轨迹](https://github.com/Sanjeever/lxnt/actions/runs/50070990677)。
 
 ## 待验证
 

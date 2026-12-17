@@ -7,6 +7,12 @@ _start:
     cmp $2, %esi
     adc $0, %esi
     movsbl %sil, %esi
+    mov $1, %ecx
+    cmp %ecx, %esi
+    cmovbe %ecx, %esi
+    seta %cl
+    test %cl, %cl
+    je failed
     shl $12, %esi
     mov $3, %edx
     mov $0x22, %r10d

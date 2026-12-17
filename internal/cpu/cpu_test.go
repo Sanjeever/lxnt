@@ -383,6 +383,31 @@ func TestSignBranches(t *testing.T) {
 	}
 }
 
+func TestConditionalData(t *testing.T) {
+	b := code{
+		0x39, 0xd0, // cmp eax,edx
+		0x0f, 0x46, 0xda, // cmovbe ebx,edx
+		0x40, 0x0f, 0x97, 0xc6, // seta sil
+		0x0f, 0x94, 0x07, // sete [rdi]
+		0x0f, 5, 0xff,
+	}
+	for _, tc := range []struct {
+		a, b, s uint64
+		equal   byte
+	}{{1, 2, 0xff00, 0}, {2, 2, 0xff00, 1}, {3, 4, 0xff01, 0}} {
+		c := New(b, 0, 0, 5)
+		c.Regs[RAX], c.Regs[RDX], c.Regs[RBX], c.Regs[RSI], c.Regs[RDI] = tc.a, 2, 0xffffffff00000004, 0xffff, 14
+		if err := c.Run(); err != nil || c.Regs[RBX] != tc.b || c.Regs[RSI] != tc.s || b[14] != tc.equal {
+			t.Errorf("%+v: %+v, %v", tc, c, err)
+		}
+	}
+	c := New(code{0x0f, 0x44, 0x07}, 0, 0, 1)
+	c.Regs[RAX] = 42
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.Regs[RAX] != 42 {
+		t.Fatalf("false condition fault: %+v %v", c, err)
+	}
+}
+
 func TestSignedBranches(t *testing.T) {
 	for _, p := range [][2]int64{{-1 << 63, 1}, {1<<63 - 1, -1}, {-3, -3}, {-2, 0}, {0, -1}} {
 		a, b := p[0], p[1]

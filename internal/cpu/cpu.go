@@ -167,8 +167,38 @@ func (c *CPU) Run() error {
 			if !ok {
 				return unsupported(c.IP, inst)
 			}
-			if c.takeBranch(inst.Op) {
+			if c.condition(inst.Op) {
 				next += uint64(rel)
+			}
+		case x86asm.CMOVA, x86asm.CMOVAE, x86asm.CMOVB, x86asm.CMOVBE, x86asm.CMOVE, x86asm.CMOVNE,
+			x86asm.CMOVG, x86asm.CMOVGE, x86asm.CMOVL, x86asm.CMOVLE, x86asm.CMOVS, x86asm.CMOVNS:
+			dst, ok := c.register(inst.Args[0])
+			if !ok {
+				return unsupported(c.IP, inst)
+			}
+			// 条件不成立时也要检查源操作数。
+			value, err := c.readOperand(inst, 1, next)
+			if err != nil {
+				return err
+			}
+			if !c.condition(inst.Op) {
+				value = dst.read()
+			}
+			dst.write(value)
+		case x86asm.SETA, x86asm.SETAE, x86asm.SETB, x86asm.SETBE, x86asm.SETE, x86asm.SETNE,
+			x86asm.SETG, x86asm.SETGE, x86asm.SETL, x86asm.SETLE, x86asm.SETS, x86asm.SETNS:
+			var value uint64
+			if c.condition(inst.Op) {
+				value = 1
+			}
+			if mem, ok := inst.Args[0].(x86asm.Mem); ok {
+				if err := c.writeValue(inst, mem, next, value); err != nil {
+					return err
+				}
+			} else if dst, ok := c.register(inst.Args[0]); ok {
+				dst.write(value)
+			} else {
+				return unsupported(c.IP, inst)
 			}
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
@@ -265,33 +295,33 @@ const (
 	overflowFlag = 1 << 11
 )
 
-func (c *CPU) takeBranch(op x86asm.Op) bool {
+func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
-	case x86asm.JE:
+	case x86asm.JE, x86asm.CMOVE, x86asm.SETE:
 		return zero
-	case x86asm.JNE:
+	case x86asm.JNE, x86asm.CMOVNE, x86asm.SETNE:
 		return !zero
-	case x86asm.JA:
+	case x86asm.JA, x86asm.CMOVA, x86asm.SETA:
 		return !carry && !zero
-	case x86asm.JBE:
+	case x86asm.JBE, x86asm.CMOVBE, x86asm.SETBE:
 		return carry || zero
-	case x86asm.JB:
+	case x86asm.JB, x86asm.CMOVB, x86asm.SETB:
 		return carry
-	case x86asm.JAE:
+	case x86asm.JAE, x86asm.CMOVAE, x86asm.SETAE:
 		return !carry
-	case x86asm.JS:
+	case x86asm.JS, x86asm.CMOVS, x86asm.SETS:
 		return c.flags&signFlag != 0
-	case x86asm.JNS:
+	case x86asm.JNS, x86asm.CMOVNS, x86asm.SETNS:
 		return c.flags&signFlag == 0
-	case x86asm.JG:
+	case x86asm.JG, x86asm.CMOVG, x86asm.SETG:
 		return !zero && !less
-	case x86asm.JGE:
+	case x86asm.JGE, x86asm.CMOVGE, x86asm.SETGE:
 		return !less
-	case x86asm.JL:
+	case x86asm.JL, x86asm.CMOVL, x86asm.SETL:
 		return less
-	case x86asm.JLE:
+	case x86asm.JLE, x86asm.CMOVLE, x86asm.SETLE:
 		return zero || less
 	}
 	panic("unexpected conditional branch")
