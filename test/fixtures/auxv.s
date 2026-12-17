@@ -50,6 +50,14 @@ pagesz:
     cmp $4096, %rdx
     jne failed
     neg %rdx
+    mov %rdx, %rcx
+    shr $63, %rcx
+    cmp $1, %rcx
+    jne failed
+    mov %rdx, %rcx
+    sar $12, %rcx
+    cmp $-1, %rcx
+    jne failed
     mov $8191, %eax
     and %rdx, %rax
     cmp $4096, %rax

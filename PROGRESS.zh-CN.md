@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50068689967)已通过。检查 [binary.s](test/fixtures/binary.s) 的间接调用和跳转。
-2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x40019f: SHR RSI, 0x3f`。测试静态初始化所需的逻辑右移和算术右移。
+1. [十个 Windows 测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50069200945)已通过。检查 [auxv.s](test/fixtures/auxv.s) 的移位运算。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，停在 `0x400a33: NOT RDX`。解释器经 0x4bedd7 处的调用到达应用入口 0x4042ea。测试按机器字扫描字符串的行为。
 
 ## 待验证
 

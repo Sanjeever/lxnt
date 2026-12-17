@@ -127,6 +127,8 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		dst.write(value)
 	case x86asm.MOVSXD:
 		dst.write(uint64(int64(int32(value))))
+	case x86asm.SAR, x86asm.SHR:
+		c.shiftRight(dst, value, inst.Op == x86asm.SAR)
 	case x86asm.CMP, x86asm.SUB, x86asm.ADD:
 		result, flags := arithmetic(dst.read(), value, dst.mask, inst.Op == x86asm.ADD)
 		c.flags = flags
@@ -151,6 +153,32 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+func (c *CPU) shiftRight(dst register, count uint64, signed bool) {
+	if dst.mask == ^uint64(0) {
+		count &= 63
+	} else {
+		count &= 31
+	}
+	v := dst.read()
+	if count == 0 {
+		dst.write(v)
+		return
+	}
+	sign := dst.mask ^ (dst.mask >> 1)
+	if signed && v&sign != 0 {
+		v |= ^dst.mask
+	}
+	result := v >> count
+	if signed {
+		result = uint64(int64(v)>>count) & dst.mask
+	}
+	dst.write(result)
+	c.flags = resultFlags(result, dst.mask) | (v>>(count-1))&1
+	if !signed && count == 1 && v&sign != 0 {
+		c.flags |= 1 << 11
+	}
 }
 
 func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, error) {

@@ -15,7 +15,7 @@
 
 解释器使用 [x86asm v0.20.0](https://pkg.go.dev/golang.org/x/arch@v0.20.0/x86/x86asm) 解码。使用 Go 1.23.12 和 `CGO_ENABLED=0` 可构建 Windows amd64 版本。分发二进制文件时须附带 [BSD 版权声明、许可条件及免责声明](https://github.com/golang/arch/blob/v0.20.0/LICENSE)。首版构建无需原生库。工作负载需要更多指令时，再评估 Unicorn 等覆盖范围更广的模拟器。
 
-当前支持 8 位、32 位和 64 位 MOV、CMP、XOR、AND、OR、ADD、SUB、TEST（目标为寄存器，源为寄存器、立即数或内存）、寄存器 INC、DEC 和 NEG、MOVSXD 符号扩展、MOV 写入内存、CMP 和 TEST 读取内存左操作数、64 位寻址的 LEA、相对条件跳转 JE、JNE、JA、JBE、JB、JAE、JS、JNS、直接和间接 JMP 与 CALL、无立即数的近返回 RET、64 位寄存器 PUSH 和 POP 及 SYSCALL。遇到不支持的形式，解释器停止并报告来宾指令地址。取指检查执行权限，系统调用暂停后沿用剩余指令预算。正向 REP STOSD 至少消耗一步，每次写入四字节都检查权限并消耗一步。宿主阻塞 I/O 需另设时间限制。
+当前支持 8 位、32 位和 64 位 MOV、CMP、XOR、AND、OR、ADD、SUB、TEST（目标为寄存器，源为寄存器、立即数或内存）、寄存器 INC、DEC、NEG、SHR 和 SAR、MOVSXD 符号扩展、MOV 写入内存、CMP 和 TEST 读取内存左操作数、64 位寻址的 LEA、相对条件跳转 JE、JNE、JA、JBE、JB、JAE、JS、JNS、直接和间接 JMP 与 CALL、无立即数的近返回 RET、64 位寄存器 PUSH 和 POP 及 SYSCALL。遇到不支持的形式，解释器停止并报告来宾指令地址。取指检查执行权限，系统调用暂停后沿用剩余指令预算。正向 REP STOSD 至少消耗一步，每次写入四字节都检查权限并消耗一步。宿主阻塞 I/O 需另设时间限制。
 
 候选后端使用相同的 ELF 测试程序和 ABI 测试。比较冷启动耗时、重复系统调用延迟、计算吞吐和峰值内存，明确记录未支持的情况。模拟器测试为 ABI 提供基准。原生执行与隔离能力分别验收。
 

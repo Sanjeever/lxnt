@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50068689967) passed. Check indirect control flow in [binary.s](test/fixtures/binary.s).
-2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x40019f: SHR RSI, 0x3f`. Test logical and arithmetic right shifts in static initialization.
+1. [All ten Windows fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50069200945) passed. Check the shift operations in [auxv.s](test/fixtures/auxv.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) stops at `0x400a33: NOT RDX`. The interpreter reached application entry 0x4042ea via the call at 0x4bedd7. Test the word-at-a-time string scan.
 
 ## Pending verification
 

@@ -337,3 +337,23 @@ func TestSignBranches(t *testing.T) {
 		t.Fatalf("OR and sign branches: %+v, %v", c, err)
 	}
 }
+
+func TestRightShift(t *testing.T) {
+	for _, tc := range []struct {
+		insn                 code
+		input, result, flags uint64
+	}{
+		{code{0x48, 0xd1, 0xe8}, 1<<63 | 1, 1 << 62, 0xa07},
+		{code{0x48, 0xd1, 0xf8}, 1 << 63, 3 << 62, 0x286},
+		{code{0x48, 0xc1, 0xe8, 63}, 1 << 63, 1, 0x202},
+		{code{0x48, 0xc1, 0xf8, 64}, 1 << 63, 1 << 63, 0x202},
+		{code{0xc1, 0xf8, 34}, 0xfffffff7, 0xfffffffd, 0x283},
+		{code{0xd3, 0xe8}, 0x80000000, 1, 0x202},
+	} {
+		c := New(append(tc.insn, 0x0f, 0x05), 0, 0, 2)
+		c.Regs[RAX], c.Regs[RCX] = tc.input, 31
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.result || c.Regs[R11] != tc.flags {
+			t.Errorf("%x: rax %#x, flags %#x, %v", tc.insn, c.Regs[RAX], c.Regs[R11], err)
+		}
+	}
+}
