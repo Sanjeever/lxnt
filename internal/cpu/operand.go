@@ -76,6 +76,8 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		switch inst.Op {
 		case x86asm.MOV:
 			return c.store(inst, dest, next)
+		case x86asm.CMPXCHG:
+			return c.compareExchange(inst, dest, next)
 		case x86asm.CMP, x86asm.TEST:
 			left, err := c.readOperand(inst, 0, next)
 			if err != nil {
@@ -132,8 +134,12 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		dst.write(uint64(int64(int32(value))))
 	case x86asm.SAR, x86asm.SHR:
 		c.shiftRight(dst, value, inst.Op == x86asm.SAR)
-	case x86asm.CMP, x86asm.SUB, x86asm.ADD:
-		result, flags := arithmetic(dst.read(), value, dst.mask, inst.Op == x86asm.ADD)
+	case x86asm.CMP, x86asm.SUB, x86asm.ADD, x86asm.SBB:
+		var borrow uint64
+		if inst.Op == x86asm.SBB {
+			borrow = c.flags & 1
+		}
+		result, flags := arithmeticWithBorrow(dst.read(), value, dst.mask, inst.Op == x86asm.ADD, borrow)
 		c.flags = flags
 		if inst.Op != x86asm.CMP {
 			dst.write(result)
@@ -216,10 +222,42 @@ func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	if err != nil {
 		return err
 	}
+	return c.writeValue(inst, dst, next, value)
+}
+
+func (c *CPU) writeValue(inst x86asm.Inst, dst x86asm.Mem, next, value uint64) error {
 	var data [8]byte
 	binary.LittleEndian.PutUint64(data[:], value)
 	if err := c.mem.Write(c.linear(dst, next), data[:inst.MemBytes]); err != nil {
 		return fmt.Errorf("write at IP %#x: %w", c.IP, err)
 	}
+	return nil
+}
+
+// 来宾内存由单个执行线程独占。即使比较失败，目标也必须可写。
+func (c *CPU) compareExchange(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
+	if inst.MemBytes != 4 && inst.MemBytes != 8 {
+		return unsupported(c.IP, inst)
+	}
+	old, err := c.readOperand(inst, 0, next)
+	if err != nil {
+		return err
+	}
+	value, err := c.readOperand(inst, 1, next)
+	if err != nil {
+		return err
+	}
+	mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
+	_, flags := arithmetic(c.Regs[RAX]&mask, old, mask, false)
+	if flags&zeroFlag == 0 {
+		value = old
+	}
+	if err := c.writeValue(inst, dst, next, value); err != nil {
+		return err
+	}
+	if flags&zeroFlag == 0 {
+		c.Regs[RAX] = old
+	}
+	c.flags = flags
 	return nil
 }

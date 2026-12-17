@@ -81,6 +81,9 @@ func (c *CPU) Run() error {
 			continue
 		}
 		prefix := 0
+		if inst.Op == x86asm.CMPXCHG && inst.MemBytes != 0 && inst.Prefix[0] == x86asm.PrefixLOCK {
+			prefix++
+		}
 		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 {
 			prefix++
 		}
@@ -161,7 +164,8 @@ func (c *CPU) Run() error {
 				next += uint64(rel)
 			}
 		case x86asm.MOV, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
-			x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT, x86asm.TEST, x86asm.SAR, x86asm.SHR:
+			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
+			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.CMPXCHG:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
@@ -260,9 +264,13 @@ func (c *CPU) takeBranch(op x86asm.Op) bool {
 }
 
 func arithmetic(a, b, mask uint64, add bool) (uint64, uint64) {
-	d := (a - b) & mask
+	return arithmeticWithBorrow(a, b, mask, add, 0)
+}
+
+func arithmeticWithBorrow(a, b, mask uint64, add bool, borrow uint64) (uint64, uint64) {
+	d := (a - b - borrow) & mask
 	sign := mask ^ (mask >> 1)
-	carry := a < b
+	carry := a < b || a == b && borrow != 0
 	overflow := (a^b)&(a^d)&sign != 0
 	if add {
 		d = (a + b) & mask

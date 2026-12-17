@@ -407,3 +407,41 @@ func TestSignedDivision(t *testing.T) {
 		}
 	}
 }
+
+type readOnly struct{ code }
+
+func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }
+
+func TestCompareExchange(t *testing.T) {
+	for _, equal := range []bool{false, true} {
+		b := code{0xf0, 0x0f, 0xb1, 0x0f, 0x0f, 5, 7, 0, 0, 0}
+		c := New(b, 0, 0, 2)
+		c.Regs[RDI], c.Regs[RCX] = 6, 9
+		want := byte(7)
+		if equal {
+			c.Regs[RAX] = 7
+			want = 9
+		}
+		if err := c.Run(); err != nil || (c.flags&zeroFlag != 0) != equal || b[6] != want || c.Regs[RAX] != 7 {
+			t.Errorf("equal %v: %+v %x, %v", equal, c, b, err)
+		}
+		c = New(readOnly{b}, 0, 0, 1)
+		c.Regs[RDI] = 6
+		if equal {
+			c.Regs[RAX] = uint64(b[6])
+		}
+		before := c.Regs
+		if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.Regs != before || c.IP != 0 || c.flags != 0x202 {
+			t.Errorf("read-only equal %v: %+v, %v", equal, c, err)
+		}
+	}
+}
+
+func TestSubtractWithBorrow(t *testing.T) {
+	c := New(code{0x19, 0xc0, 0x0f, 5}, 0, 0, 2)
+	c.Regs[RAX] = 0xffffffff
+	c.flags |= 1
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0xffffffff || c.flags != 0x297 {
+		t.Fatalf("sbb: %+v, %v", c, err)
+	}
+}
