@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGuestRoot(t *testing.T) {
@@ -55,6 +56,24 @@ func TestDescriptorLifetime(t *testing.T) {
 	}
 	if got, err := task.read(1, 0, 1); err != nil || got != eisdir {
 		t.Fatalf("read directory: %d %v", got, err)
+	}
+}
+
+func TestRealtime(t *testing.T) {
+	mem := make(data, 16)
+	task := NewTask(mem, io.Discard, io.Discard)
+	start := time.Now()
+	if task.clockGettime(0, 0) != 0 {
+		t.Fatal("CLOCK_REALTIME")
+	}
+	sec := int64(binary.LittleEndian.Uint64(mem))
+	ns := int64(binary.LittleEndian.Uint64(mem[8:]))
+	got := time.Unix(sec, ns)
+	if ns < 0 || ns >= 1e9 || got.Before(start) || got.After(time.Now()) {
+		t.Fatalf("timespec %d %d", sec, ns)
+	}
+	if task.clockGettime(0, 1) != efault || task.clockGettime(999, 0) != einval {
+		t.Fatal("clock errors")
 	}
 }
 

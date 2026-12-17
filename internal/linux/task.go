@@ -36,6 +36,7 @@ const (
 	sysGettid        = 186
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
+	sysClockGettime  = 228
 	sysExitGroup     = 231
 
 	archSetFS    = 0x1002
@@ -117,6 +118,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat, sysLstat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysClockGettime:
+		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
 	case sysGetdents64:
 		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysFcntl:

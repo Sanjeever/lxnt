@@ -37,6 +37,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | `gettid` | 186 | The sole guest thread has the same ID as its process. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
 | `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
+| `clock_gettime` | 228 | CLOCK_REALTIME writes a Linux x86-64 timespec with 64-bit seconds and nanoseconds. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.

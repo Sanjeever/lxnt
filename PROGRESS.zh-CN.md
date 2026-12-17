@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50084366593)。检查 [directory.s](test/fixtures/directory.s) 的 LOCK OR。
-2. macOS arm64 上的 `ls -a .` 已列出 `.` 和 `..` 并退出 0。实时时钟请求仍返回 -ENOSYS。验证 CLOCK_REALTIME 后在 Windows 对比目录输出。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50084930181)。核对 [stat.s](test/fixtures/stat.s) 的 CLOCK_REALTIME。
+2. macOS arm64 上 `ls -a .` 已输出 `.\n..\n` 并退出 0，跟踪中未出现 -ENOSYS。在 Windows 上对比同一份程序。
 
 ## 待验证
 

@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50084366593). Check LOCK OR in [directory.s](test/fixtures/directory.s).
-2. On macOS arm64 `ls -a .` now lists `.` and `..` and exits 0. The realtime clock request still returns -ENOSYS. Test CLOCK_REALTIME and compare the listing on Windows.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50084930181). Check CLOCK_REALTIME in [stat.s](test/fixtures/stat.s).
+2. `ls -a .` on macOS arm64 now prints `.\n..\n`, exits 0 and encounters no -ENOSYS. Compare the same pinned build on Windows.
 
 ## Pending verification
 

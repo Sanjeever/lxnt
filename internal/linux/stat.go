@@ -3,6 +3,7 @@ package linux
 import (
 	"bytes"
 	"encoding/binary"
+	"time"
 )
 
 // 路径可能在映射末尾终止，不能要求终止符后的字节也可读。
@@ -56,10 +57,26 @@ func (t *Task) stat(addr, out uint64) int64 {
 	le.PutUint32(buf[24:], 0o040555)
 	le.PutUint64(buf[56:], 4096)
 	for _, off := range []int{72, 88, 104} {
-		le.PutUint64(buf[off:], uint64(t.rootCreated.Unix()))
-		le.PutUint64(buf[off+8:], uint64(t.rootCreated.Nanosecond()))
+		putTimespec(buf[off:], t.rootCreated)
 	}
 	if err := t.Memory.Write(out, buf[:]); err != nil {
+		return efault
+	}
+	return 0
+}
+
+func putTimespec(dst []byte, value time.Time) {
+	binary.LittleEndian.PutUint64(dst, uint64(value.Unix()))
+	binary.LittleEndian.PutUint64(dst[8:], uint64(value.Nanosecond()))
+}
+
+func (t *Task) clockGettime(id int32, addr uint64) int64 {
+	if id != 0 {
+		return einval
+	}
+	var b [16]byte
+	putTimespec(b[:], time.Now())
+	if err := t.Memory.Write(addr, b[:]); err != nil {
 		return efault
 	}
 	return 0

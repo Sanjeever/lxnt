@@ -69,6 +69,27 @@ _start:
     syscall
     cmp $-9, %rax
     jne failed
+    mov $228, %eax
+    xor %edi, %edi
+    mov %rsp, %rsi
+    syscall
+    test %rax, %rax
+    jne failed
+    cmpq $0, (%rsp)
+    jle failed
+    cmpq $1000000000, 8(%rsp)
+    jae failed
+    mov $228, %eax
+    xor %esi, %esi
+    syscall
+    cmp $-14, %rax
+    jne failed
+    mov $228, %eax
+    mov $999, %edi
+    mov %rsp, %rsi
+    syscall
+    cmp $-22, %rax
+    jne failed
     mov $20, %edi
     jmp finish
 failed:
