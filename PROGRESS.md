@@ -12,8 +12,8 @@
 
 ## Next actions
 
-1. On macOS arm64, `cat` stops at `0x40489d: MOVUPS` and `ls` at `0x49628e: XORPS`. Test 128-bit transfers and faults.
-2. Compare binary stdin, EOF and missing-file diagnostics for `cat` with Linux. Use guest resources for file access.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50078877698). Check the vector moves in [binary.s](test/fixtures/binary.s).
+2. On macOS arm64, BusyBox cat reaches read (0) and open (2). Both return -ENOSYS. Compare their Linux traces before implementing stdin and missing-file handling. ls stops at 0x4b3cbd on REP STOSB.
 
 ## Pending verification
 

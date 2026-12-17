@@ -5,6 +5,18 @@ payload:
 .text
 .global _start
 _start:
+    sub $48, %rsp
+    movq $1, 1(%rsp)
+    movq $-1, 9(%rsp)
+    movups 1(%rsp), %xmm0
+    movaps %xmm0, 32(%rsp)
+    xorps 32(%rsp), %xmm0
+    movups %xmm0, 1(%rsp)
+    cmpq $0, 1(%rsp)
+    jne failed
+    cmpq $0, 9(%rsp)
+    jne failed
+    add $48, %rsp
     cmpb $0, payload(%rip)
     jne failed
     testb $0x80, payload+1(%rip)

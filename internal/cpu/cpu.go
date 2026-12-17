@@ -39,6 +39,7 @@ type Memory interface {
 
 type CPU struct {
 	Regs  Registers
+	xmm   [16][16]byte
 	IP    uint64
 	flags uint64
 	left  uint64
@@ -97,6 +98,10 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.XORPS:
+			if err := c.vector(inst, next); err != nil {
+				return err
+			}
 		case x86asm.MOVSQ, x86asm.MOVSB, x86asm.STOSD:
 			if err := c.stringOp(inst.Op, repeat); err != nil {
 				return err

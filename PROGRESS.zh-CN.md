@@ -12,8 +12,8 @@
 
 ## 下一步
 
-1. 在 macOS arm64 上，`cat` 停在 `0x40489d: MOVUPS`，`ls` 停在 `0x49628e: XORPS`。测试 128 位数据传送及故障行为。
-2. 对照 Linux 验证 `cat` 的二进制标准输入、文件结束和缺失文件诊断。使用来宾资源处理文件访问。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50078877698)。检查 [binary.s](test/fixtures/binary.s) 的向量传送。
+2. 在 macOS arm64 上，BusyBox cat 已调用 read（0）和 open（2），均返回 -ENOSYS。对照 Linux 跟踪记录处理标准输入和缺失文件。ls 在 0x4b3cbd 停于 REP STOSB。
 
 ## 待验证
 
