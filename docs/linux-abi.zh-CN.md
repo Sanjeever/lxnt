@@ -12,7 +12,7 @@
 
 ## 初始栈
 
-入口栈按 16 字节对齐，包含 argc、argv、空环境和辅助向量。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_ENTRY 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。
+入口栈按 16 字节对齐，包含 argc、argv、空环境和辅助向量。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
 
 ## 首批行为
 

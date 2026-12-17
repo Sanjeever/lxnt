@@ -23,11 +23,17 @@ next:
     je phnum
     cmp $6, %rax
     je pagesz
+    cmp $25, %rax
+    je random_bytes
     cmp $9, %rax
     jne next
     lea _start(%rip), %r8
     cmp %r8, %rdx
     jne failed
+    jmp checked
+random_bytes:
+    mov (%rdx), %r8
+    mov 8(%rdx), %r9
     jmp checked
 phdr:
     lea __ehdr_start+64(%rip), %r8
@@ -66,7 +72,7 @@ checked:
     inc %edi
     jmp next
 done:
-    cmp $5, %edi
+    cmp $6, %edi
     jne failed
     cmp $0, %r13
     jbe failed

@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"crypto/rand"
 	"debug/elf"
 	"encoding/binary"
 	"fmt"
@@ -26,12 +27,14 @@ type region struct {
 
 // Map 按段的实际字节范围授权。栈上放置参数、空环境和辅助向量。
 func (img *Image) Map(argv ...string) (*Memory, error) {
+	const randomSize = 16
 	aux := [...]uint64{
 		6, pageSize, // AT_PAGESZ
 		3, img.phdr, // AT_PHDR
 		4, uint64(binary.Size(elf.Prog64{})), // AT_PHENT
 		5, img.phnum, // AT_PHNUM
 		9, img.Entry, // AT_ENTRY
+		25, stackTop - randomSize, // AT_RANDOM
 		0, 0, // AT_NULL
 	}
 	// argc、argv 终止项和 envp 终止项各占一个字。
@@ -39,7 +42,7 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 		return nil, fmt.Errorf("invalid argument count %d", len(argv))
 	}
 	headerSize := (len(argv) + 3 + len(aux)) * 8
-	stringsAt := stackSize
+	stringsAt := stackSize - randomSize
 	for i, arg := range argv {
 		if len(arg) >= stringsAt-headerSize {
 			return nil, fmt.Errorf("arguments exceed initial stack")
@@ -60,6 +63,9 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 		m.regions = append(m.regions, region{s.Vaddr, s.Flags, data})
 	}
 	stack := make([]byte, stackSize)
+	if _, err := rand.Read(stack[stackSize-randomSize:]); err != nil {
+		return nil, fmt.Errorf("initialize AT_RANDOM: %w", err)
+	}
 	sp := (stringsAt - headerSize) &^ 15
 	binary.LittleEndian.PutUint64(stack[sp:], uint64(len(argv)))
 	for i, arg := range argv {

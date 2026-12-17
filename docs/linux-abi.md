@@ -12,7 +12,7 @@ The first target is the Linux x86-64 LP64 syscall ABI. Keep this contract separa
 
 ## Initial stack
 
-The 16-byte-aligned stack contains argc, argv, an empty environment and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_ENTRY and AT_NULL. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address.
+The 16-byte-aligned stack contains argc, argv, an empty environment and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_ENTRY, AT_RANDOM and AT_NULL. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address. AT_RANDOM points to 16 fresh random bytes per execution.
 
 ## First behaviors
 
