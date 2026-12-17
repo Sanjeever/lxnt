@@ -12,6 +12,8 @@ import (
 
 type data []byte
 
+func (data) Brk(uint64) uint64 { panic("unexpected brk on a fixed test buffer") }
+
 func (d data) Write(addr uint64, src []byte) error {
 	if addr > uint64(len(d)) || uint64(len(src)) > uint64(len(d))-addr {
 		return io.EOF

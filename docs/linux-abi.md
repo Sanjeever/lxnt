@@ -20,6 +20,7 @@ The 16-byte-aligned stack contains argc, argv, an empty environment and an auxil
 | --- | --- | --- |
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
 | `stat` | 4 | Each run starts with an empty read-only directory as its root and working directory. Host files are outside this view. |
+| `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |

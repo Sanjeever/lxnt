@@ -15,8 +15,10 @@ const (
 )
 
 type Memory struct {
-	StackPointer uint64
-	regions      []region
+	StackPointer  uint64
+	regions       []region
+	heapBase, brk uint64
+	dynamicPages  int
 }
 
 type region struct {
@@ -56,7 +58,8 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 	if last.Vaddr+last.Memsz > stackTop-stackSize {
 		return nil, fmt.Errorf("PT_LOAD conflicts with reserved stack range")
 	}
-	m := &Memory{}
+	base := pageEnd(last.Vaddr + last.Memsz)
+	m := &Memory{heapBase: base, brk: base}
 	for _, s := range img.segments {
 		data := make([]byte, s.Memsz)
 		copy(data, s.data)

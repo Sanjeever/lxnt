@@ -12,6 +12,7 @@ import (
 const (
 	sysWrite         = 1
 	sysStat          = 4
+	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysGetpid        = 39
 	sysExit          = 60
@@ -38,6 +39,7 @@ const (
 )
 
 type Memory interface {
+	Brk(addr uint64) uint64
 	Read(addr uint64, dst []byte) error
 	Write(addr uint64, src []byte) error
 }
@@ -82,6 +84,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysBrk:
+		complete(r, int64(t.Memory.Brk(c.args[0])))
 	case sysWrite:
 		result, err := t.write(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
