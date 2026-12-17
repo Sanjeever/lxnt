@@ -124,52 +124,9 @@ func (c *CPU) Run() error {
 			if inst.Op == x86asm.JMP || (inst.Op == x86asm.JE) == (c.flags&zeroFlag != 0) {
 				next += uint64(rel)
 			}
-		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD:
-			if dest, ok := inst.Args[0].(x86asm.Mem); ok && inst.Op == x86asm.MOV {
-				if err := c.store(inst, dest, next); err != nil {
-					return err
-				}
-				break
-			}
-			dst, ok := inst.Args[0].(x86asm.Reg)
-			if !ok || dst < x86asm.EAX || dst > x86asm.R15 {
-				return unsupported(c.IP, inst)
-			}
-			reg := &c.Regs[(dst-x86asm.EAX)%16]
-			mask := ^uint64(0)
-			if dst <= x86asm.R15L {
-				mask = 0xffffffff
-			}
-			if inst.Op == x86asm.LEA {
-				mem, ok := inst.Args[1].(x86asm.Mem)
-				if !ok {
-					return unsupported(c.IP, inst)
-				}
-				*reg = c.address(mem, next) & mask
-			} else {
-				value, err := c.source(inst, next)
-				if err != nil {
-					return err
-				}
-				value &= mask
-				switch inst.Op {
-				case x86asm.MOV:
-					*reg = value
-				case x86asm.MOVSXD:
-					*reg = uint64(int64(int32(value))) & mask
-				case x86asm.CMP, x86asm.SUB, x86asm.ADD:
-					result, flags := arithmetic(*reg&mask, value, mask, inst.Op == x86asm.ADD)
-					c.flags = flags
-					if inst.Op != x86asm.CMP {
-						*reg = result
-					}
-				case x86asm.XOR:
-					*reg = (*reg ^ value) & mask
-					c.flags = resultFlags(*reg, mask)
-				case x86asm.AND:
-					*reg &= value
-					c.flags = resultFlags(*reg, mask)
-				}
+		case x86asm.MOV, x86asm.MOVSXD, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.SUB, x86asm.ADD, x86asm.INC, x86asm.TEST:
+			if err := c.executeData(inst, next); err != nil {
+				return err
 			}
 		default:
 			return unsupported(c.IP, inst)

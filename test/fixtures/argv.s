@@ -9,7 +9,12 @@ _start:
     jne failed
 
     mov 16(%rsp), %rsi
-    mov $6, %edx
+    xor %edx, %edx
+scan:
+    mov (%rsi,%rdx), %al
+    inc %rdx
+    test %al, %al
+    jne scan
     call emit
     mov 24(%rsp), %rsi
     mov $1, %edx

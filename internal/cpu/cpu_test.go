@@ -126,10 +126,32 @@ func TestLimitAndFaults(t *testing.T) {
 			t.Errorf("fetch %x: %v", b, err)
 		}
 	}
-	for _, b := range []code{{0xf4}, {0xff, 0xe0}, {0x8a, 0x00}, {0xf0, 0x0f, 0x05}} {
+	for _, b := range []code{{0xf4}, {0xff, 0xe0}, {0x66, 0x8b, 0x00}, {0xf0, 0x0f, 0x05}} {
 		if err := New(b, 0, 0, 5).Run(); err == nil || !strings.Contains(err.Error(), "unsupported") {
 			t.Errorf("instruction %x: %v", b, err)
 		}
+	}
+}
+
+func TestPartialRegisters(t *testing.T) {
+	b := code{
+		0x8a, 0x06, // mov al,[rsi]
+		0x88, 0xc4, // mov ah,al
+		0x41, 0x88, 0xc0, // mov r8b,al
+		0x48, 0xff, 0xc6, // inc rsi
+		0x0f, 0x05,
+		0x84, 0xc0, // test al,al
+		0x0f, 0x05,
+		0x80,
+	}
+	c := New(b, 0, 0, 7)
+	c.flags |= 1
+	c.Regs[RSI], c.Regs[RAX], c.Regs[R8] = 16, 0x123456789abcdef0, 0xff00
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0x123456789abc8080 || c.Regs[R8] != 0xff80 || c.Regs[RSI] != 17 || c.Regs[R11]&1 != 1 {
+		t.Fatalf("byte moves and INC: %+v, %v", c, err)
+	}
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0x123456789abc8080 || c.Regs[R11] != 0x282 {
+		t.Fatalf("TEST: %+v, %v", c, err)
 	}
 }
 

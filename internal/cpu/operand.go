@@ -23,16 +23,106 @@ func (c *CPU) address(m x86asm.Mem, next uint64) uint64 {
 	return addr
 }
 
+type register struct {
+	word  *uint64
+	mask  uint64
+	shift uint
+}
+
+func (c *CPU) register(arg x86asm.Arg) (register, bool) {
+	r, ok := arg.(x86asm.Reg)
+	if !ok {
+		return register{}, false
+	}
+	switch {
+	case r >= x86asm.AL && r <= x86asm.BL:
+		return register{&c.Regs[r-x86asm.AL], 0xff, 0}, true
+	case r >= x86asm.AH && r <= x86asm.BH:
+		return register{&c.Regs[r-x86asm.AH], 0xff, 8}, true
+	case r >= x86asm.SPB && r <= x86asm.R15B:
+		return register{&c.Regs[RSP+r-x86asm.SPB], 0xff, 0}, true
+	case r >= x86asm.EAX && r <= x86asm.R15L:
+		return register{&c.Regs[r-x86asm.EAX], 0xffffffff, 0}, true
+	case r >= x86asm.RAX && r <= x86asm.R15:
+		return register{&c.Regs[r-x86asm.RAX], ^uint64(0), 0}, true
+	}
+	return register{}, false
+}
+
+func (r register) read() uint64 { return (*r.word >> r.shift) & r.mask }
+
+func (r register) write(value uint64) {
+	if r.mask == 0xff {
+		*r.word = (*r.word &^ (r.mask << r.shift)) | ((value & r.mask) << r.shift)
+		return
+	}
+	*r.word = value & r.mask
+}
+
+func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
+	if dest, ok := inst.Args[0].(x86asm.Mem); ok && inst.Op == x86asm.MOV {
+		return c.store(inst, dest, next)
+	}
+	dst, ok := c.register(inst.Args[0])
+	if !ok {
+		return unsupported(c.IP, inst)
+	}
+	switch inst.Op {
+	case x86asm.LEA:
+		mem, ok := inst.Args[1].(x86asm.Mem)
+		if !ok {
+			return unsupported(c.IP, inst)
+		}
+		dst.write(c.address(mem, next))
+		return nil
+	case x86asm.INC:
+		result, flags := arithmetic(dst.read(), 1, dst.mask, true)
+		c.flags = flags&^1 | c.flags&1
+		dst.write(result)
+		return nil
+	}
+	value, err := c.source(inst, next)
+	if err != nil {
+		return err
+	}
+	value &= dst.mask
+	switch inst.Op {
+	case x86asm.MOV:
+		dst.write(value)
+	case x86asm.MOVSXD:
+		dst.write(uint64(int64(int32(value))))
+	case x86asm.CMP, x86asm.SUB, x86asm.ADD:
+		result, flags := arithmetic(dst.read(), value, dst.mask, inst.Op == x86asm.ADD)
+		c.flags = flags
+		if inst.Op != x86asm.CMP {
+			dst.write(result)
+		}
+	case x86asm.XOR:
+		result := dst.read() ^ value
+		dst.write(result)
+		c.flags = resultFlags(result, dst.mask)
+	case x86asm.AND, x86asm.TEST:
+		result := dst.read() & value
+		c.flags = resultFlags(result, dst.mask)
+		if inst.Op == x86asm.AND {
+			dst.write(result)
+		}
+	default:
+		return unsupported(c.IP, inst)
+	}
+	return nil
+}
+
 func (c *CPU) source(inst x86asm.Inst, next uint64) (uint64, error) {
 	switch src := inst.Args[1].(type) {
 	case x86asm.Imm:
 		return uint64(src), nil
 	case x86asm.Reg:
-		if src >= x86asm.EAX && src <= x86asm.R15 {
-			return c.Regs[(src-x86asm.EAX)%16], nil
+		if reg, ok := c.register(src); ok {
+			return reg.read(), nil
 		}
 	case x86asm.Mem:
-		if inst.MemBytes != 4 && inst.MemBytes != 8 {
+		if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 			break
 		}
 		var data [8]byte
@@ -45,7 +135,7 @@ func (c *CPU) source(inst x86asm.Inst, next uint64) (uint64, error) {
 }
 
 func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
-	if inst.MemBytes != 4 && inst.MemBytes != 8 {
+	if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 		return unsupported(c.IP, inst)
 	}
 	value, err := c.source(inst, next)

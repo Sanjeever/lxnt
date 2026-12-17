@@ -11,8 +11,8 @@
 
 ## 下一步
 
-1. 在 macOS arm64 上，解释器执行[上游 BusyBox 1.35.0 musl 版本](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox)时已到达 `0x4bec49: INC RAX`。[七个测试程序](https://github.com/Sanjeever/lxnt/actions/runs/50063542730)已在 Windows 通过，覆盖空格、空参数和 UTF-8。[栈运算](https://github.com/Sanjeever/lxnt/actions/runs/50064008454)已通过。检查 [argv.s](test/fixtures/argv.s) 中的重复写入。
-2. 支持遍历环境变量所需的 INC 和 TEST。用同一份二进制文件对比 `busybox echo LXNT` 和 Linux 的执行结果。
+1. [Windows 测试](https://github.com/Sanjeever/lxnt/actions/runs/50064419096)已通过七个程序，覆盖参数和重复写入。检查 [argv.s](test/fixtures/argv.s) 中的字节扫描。
+2. 在 macOS arm64 上使用 [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) 执行 `lxnt exec .tmp/busybox echo LXNT`，已到达 `0x4d63a5: NEG RAX`。在辅助向量中提供 ELF 程序头信息，再评估 musl 初始化。
 
 ## 待验证
 

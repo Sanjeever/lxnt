@@ -11,8 +11,8 @@
 
 ## Next actions
 
-1. The [upstream BusyBox 1.35.0 musl build](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) now reaches `0x4bec49: INC RAX` on macOS arm64. [Seven fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50063542730) passed on Windows, including spaces, an empty argument and UTF-8. [Stack arithmetic](https://github.com/Sanjeever/lxnt/actions/runs/50064008454) passed. Check the repeated stores in [argv.s](test/fixtures/argv.s).
-2. Support the environment scan with INC and TEST. Compare `busybox echo LXNT` with Linux on the same binary.
+1. [Windows tests](https://github.com/Sanjeever/lxnt/actions/runs/50064419096) passed all seven fixtures including arguments and repeated stores. Check the byte scan in [argv.s](test/fixtures/argv.s).
+2. On macOS arm64, `lxnt exec .tmp/busybox echo LXNT` with [BusyBox 1.35.0 musl](https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox) reaches `0x4d63a5: NEG RAX`. Supply the ELF program headers in the auxiliary vector before evaluating musl initialization.
 
 ## Pending verification
 
