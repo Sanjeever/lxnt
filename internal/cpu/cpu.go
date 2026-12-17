@@ -75,7 +75,7 @@ func (c *CPU) Run() error {
 			continue
 		}
 		prefix := 0
-		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD
+		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD || inst.Op == x86asm.STOSB || inst.Op == x86asm.STOSQ
 		repeat := inst.Prefix[0] == x86asm.PrefixREP && stringInstruction
 		if repeat {
 			prefix++
@@ -102,13 +102,29 @@ func (c *CPU) Run() error {
 			if err := c.vector(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVSQ, x86asm.MOVSB, x86asm.STOSD:
+		case x86asm.MOVSQ, x86asm.MOVSB, x86asm.STOSD, x86asm.STOSB, x86asm.STOSQ:
 			if err := c.stringOp(inst.Op, repeat); err != nil {
 				return err
 			}
 		case x86asm.IMUL:
 			if err := c.multiply(inst, next); err != nil {
 				return err
+			}
+		case x86asm.MUL:
+			if inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes != 8 {
+				return unsupported(c.IP, inst)
+			}
+			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != ^uint64(0) {
+				return unsupported(c.IP, inst)
+			}
+			value, err := c.readOperand(inst, 0, next)
+			if err != nil {
+				return err
+			}
+			c.Regs[RDX], c.Regs[RAX] = bits.Mul64(c.Regs[RAX], value)
+			c.flags &^= 1 | overflowFlag
+			if c.Regs[RDX] != 0 {
+				c.flags |= 1 | overflowFlag
 			}
 		case x86asm.CDQ:
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
@@ -210,7 +226,7 @@ func (c *CPU) Run() error {
 				c.Regs[index] = value
 			}
 		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS,
-			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE:
+			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE, x86asm.JO, x86asm.JNO:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
 				return unsupported(c.IP, inst)
@@ -281,13 +297,14 @@ func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 	size := 1
 	if op == x86asm.STOSD {
 		size = 4
-	} else if op == x86asm.MOVSQ {
+	} else if op == x86asm.MOVSQ || op == x86asm.STOSQ {
 		size = 8
 	}
-	binary.LittleEndian.PutUint32(data[:], uint32(c.Regs[RAX]))
+	binary.LittleEndian.PutUint64(data[:], c.Regs[RAX])
+	move := op == x86asm.MOVSQ || op == x86asm.MOVSB
 	// 首次迭代已在取指时计费。当前支持的指令集保持 DF 为零。
 	for !repeat || c.Regs[RCX] != 0 {
-		if op != x86asm.STOSD {
+		if move {
 			if err := c.mem.Read(c.Regs[RSI], data[:size]); err != nil {
 				return fmt.Errorf("string read at IP %#x: %w", c.IP, err)
 			}
@@ -295,7 +312,7 @@ func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 		if err := c.mem.Write(c.Regs[RDI], data[:size]); err != nil {
 			return fmt.Errorf("string write at IP %#x: %w", c.IP, err)
 		}
-		if op != x86asm.STOSD {
+		if move {
 			c.Regs[RSI] += uint64(size)
 		}
 		c.Regs[RDI] += uint64(size)
@@ -347,6 +364,10 @@ func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
+	case x86asm.JO:
+		return c.flags&overflowFlag != 0
+	case x86asm.JNO:
+		return c.flags&overflowFlag == 0
 	case x86asm.JE, x86asm.CMOVE, x86asm.SETE:
 		return zero
 	case x86asm.JNE, x86asm.CMOVNE, x86asm.SETNE:

@@ -7,6 +7,22 @@ absent:
 .global _start
 _start:
     sub $144, %rsp
+    mov %rsp, %rdi
+    mov $18, %eax
+    mov $8, %ecx
+    mul %rcx
+    jo failed
+    mov %rax, %rcx
+    mov $-1, %eax
+    rep stosb
+    cmpq $-1, 136(%rsp)
+    jne failed
+    mov %rsp, %rdi
+    mov $18, %ecx
+    mov $-2, %rax
+    rep stosq
+    cmpq $-2, 136(%rsp)
+    jne failed
     mov %rsp, %rsi
     mov $4, %eax
     lea root(%rip), %rdi

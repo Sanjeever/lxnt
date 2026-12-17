@@ -1,6 +1,7 @@
 package cpu
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -123,6 +124,15 @@ func TestRepeatedStore(t *testing.T) {
 				t.Errorf("word %d = %#x, want %#x", i, got, want)
 			}
 		}
+	}
+}
+
+func TestRepeatedByteFill(t *testing.T) {
+	b := code{0xf3, 0xaa, 0x0f, 5, 0, 0, 0, 0}
+	c := New(b, 0, 0, 4)
+	c.Regs[RAX], c.Regs[RDI], c.Regs[RCX], c.Regs[RSI] = 0x1234, 4, 3, ^uint64(0)
+	if err := c.Run(); err != nil || !bytes.Equal(b[4:], []byte{0x34, 0x34, 0x34, 0}) || c.Regs[RDI] != 7 || c.Regs[RSI] != ^uint64(0) || c.flags != 0x202 {
+		t.Fatalf("fill %x: %+v %v", b, c, err)
 	}
 }
 
@@ -501,6 +511,16 @@ func TestUnsignedDivision(t *testing.T) {
 		before := c.Regs
 		if err := c.Run(); !errors.Is(err, ErrDivide) || c.Regs != before || c.IP != 0 {
 			t.Fatalf("divisor %d: %+v, %v", divisor, c, err)
+		}
+	}
+}
+
+func TestUnsignedProduct(t *testing.T) {
+	for _, tc := range []struct{ input, hi, lo, ip uint64 }{{10, 0, 20, 7}, {1 << 63, 1, 0, 9}} {
+		c := New(code{0x48, 0xf7, 0xe6, 0x70, 2, 0x0f, 5, 0x0f, 5}, 0, 0, 3)
+		c.Regs[RAX], c.Regs[RSI] = tc.input, 2
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.lo || c.Regs[RDX] != tc.hi || c.IP != tc.ip || c.flags&1 != tc.hi {
+			t.Errorf("mul %+v: %+v, %v", tc, c, err)
 		}
 	}
 }
