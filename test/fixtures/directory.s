@@ -45,6 +45,11 @@ _start:
     syscall
     test %rax, %rax
     jne failed
+    movl $1, 48(%rsp)
+    mov $2, %r8d
+    lock or %r8d, 48(%rsp)
+    cmpl $3, 48(%rsp)
+    jne failed
     mov $3, %eax
     syscall
     test %rax, %rax

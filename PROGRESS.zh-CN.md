@@ -13,8 +13,8 @@
 
 ## 下一步
 
-1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50083895062)。检查[标准输入回写](test/fixtures/input.s)的双向量输出。
-2. macOS arm64 上的 `ls -a .` 写入 `.\n` 后停在 `0x4bfd62: LOCK OR`。验证同步、剩余输出和退出状态。
+1. [Windows 测试结果](https://github.com/Sanjeever/lxnt/actions/runs/50084366593)。检查 [directory.s](test/fixtures/directory.s) 的 LOCK OR。
+2. macOS arm64 上的 `ls -a .` 已列出 `.` 和 `..` 并退出 0。实时时钟请求仍返回 -ENOSYS。验证 CLOCK_REALTIME 后在 Windows 对比目录输出。
 
 ## 待验证
 

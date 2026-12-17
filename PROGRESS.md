@@ -13,8 +13,8 @@
 
 ## Next actions
 
-1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50083895062). Check the two-vector [stdin round trip](test/fixtures/input.s).
-2. On macOS arm64, `ls -a .` writes `.\n` then stops at `0x4bfd62: LOCK OR`. Verify synchronization, final flush and process exit.
+1. [Windows fixture results](https://github.com/Sanjeever/lxnt/actions/runs/50084366593). Check LOCK OR in [directory.s](test/fixtures/directory.s).
+2. On macOS arm64 `ls -a .` now lists `.` and `..` and exits 0. The realtime clock request still returns -ENOSYS. Test CLOCK_REALTIME and compare the listing on Windows.
 
 ## Pending verification
 

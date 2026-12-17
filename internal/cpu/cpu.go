@@ -80,8 +80,10 @@ func (c *CPU) Run() error {
 		if repeat {
 			prefix++
 		}
-		if inst.Op == x86asm.CMPXCHG && inst.MemBytes != 0 && inst.Prefix[0] == x86asm.PrefixLOCK {
-			prefix++
+		if inst.Prefix[0] == x86asm.PrefixLOCK && (inst.Op == x86asm.CMPXCHG || inst.Op == x86asm.OR) {
+			if _, ok := inst.Args[0].(x86asm.Mem); ok {
+				prefix++
+			}
 		}
 		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
 			prefix++

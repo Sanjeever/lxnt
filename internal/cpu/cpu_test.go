@@ -602,6 +602,20 @@ func TestMemoryUpdate(t *testing.T) {
 	}
 }
 
+func TestLockedOR(t *testing.T) {
+	b := code{0xf0, 0x44, 0x09, 0x07, 0x0f, 5, 2, 0, 0, 0}
+	c := New(b, 0, 0, 2)
+	c.Regs[RDI], c.Regs[R8] = 6, 1
+	if err := c.Run(); err != nil || binary.LittleEndian.Uint32(b[6:]) != 3 || c.flags != 0x206 {
+		t.Fatalf("locked OR: %x, %+v, %v", b, c, err)
+	}
+	c = New(readOnly{b}, 0, 0, 1)
+	c.Regs[RDI], c.Regs[R8] = 6, 4
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || b[6] != 3 || c.flags != 0x202 || c.IP != 0 {
+		t.Fatalf("read-only OR: %x, %+v, %v", b, c, err)
+	}
+}
+
 func TestMultiply(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code
