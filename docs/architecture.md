@@ -58,6 +58,8 @@ Guest exit or explicit [file or directory synchronization](linux-abi.md) commits
 
 ## From runner to engine
 
+For Docker API volumes, the mount root uses the owner, group and permissions of the image's declared empty directory. This preserves access for services that start as guest root and switch users during initialization.
+
 The local CLI calls the runner directly. The on-demand Docker API adapter translates API 1.47 requests into service operations. A Windows pipe session owns its verified images, one network and at most two independent interpreter runs. Compose resolves published loopback addresses by service name on the host. Guest sockets remain private to each invocation.
 
 `api --pipe --allow-pull` starts empty. It uses the [Docker Hub Registry API](https://docs.docker.com/reference/api/registry/latest/) for approved direct manifests and shares the local layout's config, layer and DiffID checks. Each image uses the configured guest identity and becomes visible in memory after verification and process preparation. The session releases all images at exit.

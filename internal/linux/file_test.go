@@ -219,7 +219,13 @@ func TestMountedVolume(t *testing.T) {
 	if task.open(0, 0x41, 0600) != eacces {
 		t.Fatal("unmounted image directory was writable")
 	}
-	if err := task.MountVolume("work", func([]File) error { return nil }); err != nil {
+	if err := task.MountVolume("work", func([]File) error { return nil }, true); err != nil {
+		t.Fatal(err)
+	}
+	if dir := task.Files[0]; dir.Mode != 0755 || dir.Owner.UID != 999 || dir.Owner.GID != 1000 || task.open(0, 0x41, 0600) != eacces {
+		t.Fatalf("image directory permissions lost: %+v", dir)
+	}
+	if err := task.MountVolume("work", func([]File) error { return nil }, false); err != nil {
 		t.Fatal(err)
 	}
 	if dir := task.Files[0]; dir.Mode != 0700 || dir.Owner.UID != task.uid || dir.Owner.GID != task.gid {

@@ -95,6 +95,7 @@ func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io
 		return 0, err
 	}
 	p.Files, opts.Save = files, v.Save
+	opts.ImageVolumeMetadata = true
 	code, err := opts.ExecImage(&p, r.Stdin, stdout, stderr)
 	return code, errors.Join(err, v.Close())
 }

@@ -58,6 +58,8 @@ Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env。无路�
 
 ## 从运行器到容器引擎
 
+Docker API 卷的挂载根目录沿用镜像声明的空目录的属主、属组和权限，便于服务以来宾 root 身份启动并在初始化时切换用户。
+
 本地 CLI 直接调用运行器。按需启动的 Docker API 适配层将 API 1.47 请求转换为服务操作。每个 Windows 管道会话持有经校验的镜像、一个网络和最多两个独立的解释器实例。Compose 可在宿主侧按服务名查询映射的回环地址。来宾套接字仍局限于各自的执行环境。
 
 `api --pipe --allow-pull` 启动时镜像列表为空。会话通过 [Docker Hub Registry API](https://docs.docker.com/reference/api/registry/latest/) 拉取已授权的单平台清单，复用本地布局的配置、镜像层及 DiffID 校验。每个镜像按配置选择来宾身份，校验及进程准备完成后才在内存中可见。会话退出时释放全部镜像。

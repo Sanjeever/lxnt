@@ -134,14 +134,16 @@ func (t *Task) LoadFiles(files []File) {
 	}
 }
 
-// 显式挂载时，在本次运行的文件表中用私有卷根目录覆盖镜像挂载点。
-func (t *Task) MountVolume(target string, save func([]File) error) error {
+// Docker 从镜像挂载点复制目录元数据。本地 CLI 的私有卷由启动用户独占。
+func (t *Task) MountVolume(target string, save func([]File) error, imageMetadata bool) error {
 	if target != "" && save != nil {
 		node := findNode(t.Files, target)
 		if node == 0 || !t.Files[node-1].Directory {
 			return fmt.Errorf("missing guest volume directory %q", target)
 		}
-		t.Files[node-1] = File{Name: target, Directory: true, Mode: 0700, Owner: &Owner{UID: t.uid, GID: t.gid}}
+		if !imageMetadata {
+			t.Files[node-1] = File{Name: target, Directory: true, Mode: 0700, Owner: &Owner{UID: t.uid, GID: t.gid}}
+		}
 	}
 	t.VolumeDir, t.SyncVolume = target, save
 	return nil

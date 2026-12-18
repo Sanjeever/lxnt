@@ -17,12 +17,13 @@ const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 
 type Options struct {
-	Instructions uint64                   // 整棵来宾进程树共享的指令预算
-	Publish      *PortMapping             // 用户授权的端口映射
-	Stop         <-chan struct{}          // 取消本次运行的宿主通知
-	Signals      <-chan int               // 发给来宾初始进程的信号
-	Save         func([]linux.File) error // 写入持久卷的回调
-	volumeDir    string                   // 当前镜像内的卷根目录
+	Instructions        uint64                   // 整棵来宾进程树共享的指令预算
+	Publish             *PortMapping             // 用户授权的端口映射
+	Stop                <-chan struct{}          // 取消本次运行的宿主通知
+	Signals             <-chan int               // 发给来宾初始进程的信号
+	Save                func([]linux.File) error // 写入持久卷的回调
+	ImageVolumeMetadata bool                     // 卷根保留镜像目录的属主和权限
+	volumeDir           string                   // 当前镜像内的卷根目录
 }
 
 type Program struct {
@@ -102,7 +103,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	}
 	task.LoadFiles(files)
 	task.CWD = cwd
-	if err := task.MountVolume(o.volumeDir, o.Save); err != nil {
+	if err := task.MountVolume(o.volumeDir, o.Save, o.ImageVolumeMetadata); err != nil {
 		return 0, nil, err
 	}
 	task.Stdin = stdin

@@ -33,7 +33,12 @@ jobs:
           bash test/reference/official-alpine.sh linux
       - name: Record the Redis save and recovery replies
         if: github.event_name == 'workflow_dispatch'
-        run: bash test/reference/official-redis.sh linux
+        run: |
+          bash test/reference/official-redis.sh linux
+          digest=$(sed -n 's/^digest=//p' test/reference/official-redis.sh)
+          container=$(docker create "docker.io/library/redis@$digest")
+          trap 'docker rm -v "$container"' EXIT
+          docker cp -a "$container:/data" - | tar --numeric-owner -tvf -
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
