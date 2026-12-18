@@ -207,6 +207,7 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 			return err
 		}
 		c.Replace(mem, img.Start, mem.StackPointer)
+		contexts = nil
 		task.Memory = mem
 		return nil
 	}

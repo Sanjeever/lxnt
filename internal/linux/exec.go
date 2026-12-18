@@ -1,6 +1,11 @@
 package linux
 
-import "encoding/binary"
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"strings"
+)
 
 const (
 	e2big       = -7
@@ -9,7 +14,7 @@ const (
 )
 
 func (t *Task) execve(path, args, env uint64) int64 {
-	if t.ReplaceImage == nil || len(t.threads) > 1 || t.tid != t.pid {
+	if t.ReplaceImage == nil || t.tid != t.pid {
 		return enosys
 	}
 	node, _, errno := t.lookup(path)
@@ -26,16 +31,43 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	}
 	if len(argv) == 0 {
 		argv = []string{""}
+		remaining -= 9
 	}
 	envp, errno := t.execVector(env, &remaining)
 	if errno != 0 {
 		return errno
+	}
+	if data := t.Files[node-1].Data; bytes.HasPrefix(data, []byte("#!")) {
+		name, errno := t.pathname(path)
+		if errno != 0 {
+			return errno
+		}
+		prefix, err := ScriptArgs(data, string(name), nil)
+		if err != nil {
+			return enoexec
+		}
+		remaining += len(argv[0]) + 9
+		for _, arg := range prefix {
+			remaining -= len(arg) + 9
+		}
+		if remaining < 0 {
+			return e2big
+		}
+		node, _, errno = t.Identity().resolve(t.Files, t.CWD.node, prefix[0], true)
+		if errno != 0 {
+			return errno
+		}
+		if node == 0 || !t.Files[node-1].canExecute(t.Identity()) {
+			return eacces
+		}
+		argv = append(prefix, argv[1:]...)
 	}
 	if err := t.ReplaceImage(t.Files[node-1].Data, argv, envp); err != nil {
 		return enoexec
 	}
 	// 新映像就绪后才能丢弃旧进程状态。关闭管道端点也必须更新引用计数。
 	t.clearChildTID = 0
+	t.threads = nil
 	t.frame = nil
 	t.altStack = alternateStack{}
 	t.executable = node
@@ -51,6 +83,28 @@ func (t *Task) execve(path, args, env uint64) int64 {
 		}
 	}
 	return 0
+}
+
+// ScriptArgs 将解释器后的内容作为一个参数，再传入脚本路径和原命令的其余参数。
+func ScriptArgs(data []byte, path string, args []string) ([]string, error) {
+	if !bytes.HasPrefix(data, []byte("#!")) {
+		return nil, fmt.Errorf("missing script header in %q", path)
+	}
+	line, _, newline := bytes.Cut(data[2:min(len(data), 256)], []byte{'\n'})
+	if !newline && len(data) >= 256 {
+		return nil, fmt.Errorf("script header too long in %q", path)
+	}
+	name := strings.Trim(string(line), " \t")
+	if name == "" || strings.IndexByte(name, 0) >= 0 {
+		return nil, fmt.Errorf("invalid script interpreter in %q", path)
+	}
+	var argv []string
+	if i := strings.IndexAny(name, " \t"); i >= 0 {
+		argv = []string{name[:i], strings.TrimLeft(name[i:], " \t")}
+	} else {
+		argv = []string{name}
+	}
+	return append(append(argv, path), args...), nil
 }
 
 // 两组指针和字符串共用配额，重复指向同一地址也按每次复制计费。

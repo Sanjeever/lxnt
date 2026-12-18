@@ -58,9 +58,9 @@
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
 | [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | 用有容量限制的来宾队列创建互连的 AF_UNIX 流端点。支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。 |
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
-| `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |
+| `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程共享 16 次 fork 配额，包含嵌套调用。子进程独享内存，共享打开的文件和指令预算。子进程在 epoll 或 wait4 阻塞时父进程可恢复。各父进程独立回收直接子进程。 |
-| [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
+| [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 线程组主线程可用来宾可执行文件或指定一层 #! 解释器的脚本替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符并结束同组其他线程。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
 | `kill` | 62 | 向本次运行中存活的来宾 PID 发送信号。支持信号 0、已捕获和已忽略的标准信号。注册的 SIGCHLD 处理器会收到子进程号和退出状态。 |

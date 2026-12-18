@@ -8,6 +8,36 @@ import (
 	"testing"
 )
 
+func TestLeaderExecScript(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "./entry\x00unused\x00argument\x00")
+	binary.LittleEndian.PutUint64(mem[32:], 8)
+	binary.LittleEndian.PutUint64(mem[40:], 15)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "entry", Executable: true, Data: []byte("#!/shell -e x\n")}, {Name: "shell", Executable: true, Data: []byte("interpreter")}})
+	task.SpawnThread = func(int32, uint64, uint64) {}
+	if task.clone([6]uint64{0xd0f00, 240}) != 2 {
+		t.Fatal("clone")
+	}
+	task.ReplaceImage = func([]byte, []string, []string) error { return io.ErrUnexpectedEOF }
+	if got := task.execve(0, 32, 0); got != enoexec || !task.Threaded() {
+		t.Fatalf("failed exec lost threads: %d", got)
+	}
+	task.ReplaceImage = func(elf []byte, args, env []string) error {
+		if string(elf) != "interpreter" || !slices.Equal(args, []string{"/shell", "-e x", "./entry", "argument"}) {
+			t.Fatalf("script: %q %q", elf, args)
+		}
+		return nil
+	}
+	if got := task.execve(0, 32, 0); got != 0 || task.Threaded() || task.executable != 2 || task.tgkill(1, 2, 0) != -3 {
+		t.Fatalf("exec state: %d", got)
+	}
+	task.Files[1].Executable = false
+	if got := task.execve(0, 32, 0); got != eacces {
+		t.Fatalf("interpreter permission: %d", got)
+	}
+}
+
 func TestExecState(t *testing.T) {
 	mem := make(data, 128)
 	copy(mem, "./app\x00plain\x00.\x00missing\x00")

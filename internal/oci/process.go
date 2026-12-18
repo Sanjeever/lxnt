@@ -74,7 +74,7 @@ func (img *image) processWith(opts Options) (*Process, error) {
 		return nil, err
 	}
 	if bytes.HasPrefix(elf, []byte("#!")) {
-		argv, err = scriptArgs(elf, path, argv[1:])
+		argv, err = linux.ScriptArgs(elf, path, argv[1:])
 		if err != nil {
 			return nil, err
 		}
@@ -132,23 +132,4 @@ func findCommand(user linux.Owner, cwd linux.Directory, files []linux.File, env 
 		break
 	}
 	return "", nil, fmt.Errorf("no executable %q on image PATH", name)
-}
-
-// Linux 将解释器后的内容作为一个参数，再传入脚本路径和原命令的其余参数。
-func scriptArgs(data []byte, path string, args []string) ([]string, error) {
-	line, _, newline := bytes.Cut(data[2:min(len(data), 256)], []byte{'\n'})
-	if !newline && len(data) >= 256 {
-		return nil, fmt.Errorf("script header too long in %q", path)
-	}
-	name := strings.Trim(string(line), " \t")
-	if name == "" || strings.IndexByte(name, 0) >= 0 {
-		return nil, fmt.Errorf("invalid script interpreter in %q", path)
-	}
-	var argv []string
-	if i := strings.IndexAny(name, " \t"); i >= 0 {
-		argv = []string{name[:i], strings.TrimLeft(name[i:], " \t")}
-	} else {
-		argv = []string{name}
-	}
-	return append(append(argv, path), args...), nil
 }
