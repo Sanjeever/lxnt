@@ -7,7 +7,7 @@ mkdir -p .tmp/reference
   uname -srmo
   as --version
   ld --version
-  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec oci limits epoll extended float stream connect; do
+  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec oci limits epoll extended float stream connect thread; do
     echo "$name"
     as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
     ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
@@ -110,7 +110,7 @@ test "$(stat -c %s extended.stdout.bin)" -eq 90
 printf '\x00\x00\x00\x00\x00\x00\x00\x80\xff\x3f' | cmp -n 10 - extended.stdout.bin
 cmp -n 10 -i 0:80 extended.stdout.bin extended.stdout.bin
 od -An -tx1 -w10 extended.stdout.bin
-for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22 pie=24 process=25 exec=26 epoll=30 float=32 stream=33 connect=34; do
+for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22 pie=24 process=25 exec=26 epoll=30 float=32 stream=33 connect=34 thread=35; do
   name=${spec%=*}
   status=0
   timeout 5s "./$name" >"$name.stdout.bin" 2>"$name.stderr.bin" || status=$?
