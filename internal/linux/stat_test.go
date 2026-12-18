@@ -56,6 +56,50 @@ func TestChdirRoot(t *testing.T) {
 	}
 }
 
+func TestGuestTree(t *testing.T) {
+	mem := make(data, 1024)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "etc", Directory: true, Owner: &Owner{}, Mode: 0755},
+		{Name: "etc/info", Link: "../data", Owner: &Owner{}, Mode: 0777},
+		{Name: "data", Owner: &Owner{GID: 42}, Mode: 0666, Data: []byte("value")},
+		{Name: "tmp", Directory: true, Owner: &Owner{}, Mode: 01777},
+		{Name: "secret", Directory: true, Owner: &Owner{}, Mode: 0700},
+		{Name: "loop", Link: "/loop"},
+	})
+	for path, want := range map[string]int64{
+		"/etc/missing": eacces, "secret/file": eacces, "/tmp/missing/file": enoent,
+		"/loop": -40, "etc/info": eacces, "tmp/../etc/info": eacces,
+	} {
+		copy(mem, path+"\x00")
+		if got := task.open(0, 0x241, 0666); got != want {
+			t.Errorf("create %q = %d, want %d", path, got, want)
+		}
+	}
+	copy(mem, "/etc/info\x00")
+	if task.stat(0, 64) != 0 || binary.LittleEndian.Uint32(mem[88:]) != 0100666 ||
+		binary.LittleEndian.Uint32(mem[96:]) != 42 || string(task.Files[2].Data) != "value" {
+		t.Fatal("symlink target metadata or read-only protection")
+	}
+	if node, _, err := task.lookupPath(0, false); node != 2 || err != 0 || task.statNode(node, 64) != 0 ||
+		binary.LittleEndian.Uint32(mem[88:]) != 0120777 || binary.LittleEndian.Uint64(mem[112:]) != 7 {
+		t.Fatal("symlink metadata")
+	}
+	copy(mem, "/tmp/result\x00")
+	if task.open(0, 0x241, 0666) != 3 || task.Files[6].Name != "tmp/result" {
+		t.Fatal("create under writable directory")
+	}
+	copy(mem, "/etc\x00")
+	if task.open(0, 0x10000, 0) != 4 || task.getdents64(4, 64, 512) != 72 ||
+		mem[64+48+18] != 10 || string(mem[64+48+19:64+48+24]) != "info\x00" {
+		t.Fatal("directory must enumerate direct children with link type")
+	}
+	copy(mem, "/\x00")
+	if task.open(0, 0, 0) != 5 || task.getdents64(5, 64, 512) != 176 || mem[64+48+18] != 4 {
+		t.Fatal("root leaked nested entries or omitted directory type")
+	}
+}
+
 func TestRegularFile(t *testing.T) {
 	mem := make(data, 512)
 	copy(mem, "name\x00name/..\x00")

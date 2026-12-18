@@ -28,8 +28,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
 | `write` | 1 | Write raw bytes to guest stdout, stderr, pipes or writable guest files. Return the actual count, including short writes. |
-| `open`, `close` | 2, 3 | Open the guest root or a regular file. Create, truncate and append to in-memory files with umask 0022. The root holds 256 files in total, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
-| `stat`, `fstat`, `lstat` | 4, 5, 6 | The guest root doubles as the working directory. The guest owns the mode 0755 root. Imported snapshots stay at mode 0444. Guest lookup never resolves host paths. |
+| `open`, `close` | 2, 3 | Open guest directories and regular files. Create, truncate and append to in-memory files with umask 0022. The guest tree holds 1024 entries, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
+| `stat`, `fstat`, `lstat` | 4, 5, 6 | The guest owns the mode 0755 root. OCI entries retain mode and ownership. `lstat` reports the final link itself. Guest lookup never resolves host paths. |
 | `poll` | 7 | Report regular file and immediate pipe readiness, hangup and invalid descriptors. Unsupported descriptors and waits that would block return ENOSYS. |
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html), `munmap` | 9, 11 | Private anonymous pages and immutable file snapshots. Zero pages and full snapshot pages are copied on first write. PROT_EXEC requires an executable import. Whole pages past EOF fault on access. Fixed mappings can replace dynamic pages. All mapped pages count toward the 64 MiB budget shared with the heap. |
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
@@ -56,8 +56,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and status flags. F_SETFL changes O_NONBLOCK on shared pipe and socket descriptions. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | [`fsync`, `fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74, 75 | Synchronize the [whole volume](architecture.md#local-oci-images) through a guest-created file or root directory. Storage failures return EIO and leave edits pending. Imported files and roots without a volume return ENOSYS. |
 | `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
-| `chdir` | 80 | Resolve the path within the guest. Only the root directory exists. Regular files return ENOTDIR. |
-| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files in the flat root. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
+| `chdir` | 80 | The working directory is fixed at `/`. Other directories return ENOSYS and regular files return ENOTDIR. |
+| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
@@ -66,7 +66,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `gettid` | 186 | Return the current guest thread ID. The leader's TID equals its PID. |
 | `futex` | 202 | Untimed WAIT and WAKE within a process, including the private flag. A value mismatch returns EAGAIN. If no thread can run, report a diagnostic. |
 | [`epoll_create`, `epoll_create1`, `epoll_ctl`, `epoll_wait`, `epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213, 291, 233, 232, 281 | Level-triggered pipe and stream events with 12-byte records and up to 1024 registrations per set. Timed waits up to 30 seconds yield to other runnable threads. Longer or indefinite blocking waits, non-null signal masks and edge triggering return ENOSYS. |
-| `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
+| `getdents64` | 217 | Each open directory enumerates `.`, `..` and its direct children with an independent cursor. |
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |

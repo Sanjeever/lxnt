@@ -43,28 +43,20 @@ func (img *image) process() (*Process, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return nil, fmt.Errorf("missing image command")
 	}
-	name, ok := strings.CutPrefix(argv[0], "/")
-	if !ok {
-		name, ok = strings.CutPrefix(argv[0], "./")
-	}
-	if !ok || name == "" || strings.Contains(name, "/") {
+	if !strings.HasPrefix(argv[0], "/") && !strings.HasPrefix(argv[0], "./") {
 		return nil, fmt.Errorf("expected an explicit executable path in the guest root, got %q", argv[0])
 	}
 	files, err := assemble(img.layers)
 	if err != nil {
 		return nil, err
 	}
-	for _, file := range files {
-		if file.Name == name {
-			if !file.Executable {
-				return nil, fmt.Errorf("image command %q is not executable", argv[0])
-			}
-			p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: file.Data, Files: files}
-			for _, layer := range img.layers {
-				p.LayerBytes += int64(len(layer))
-			}
-			return p, nil
-		}
+	elf, err := linux.Executable(files, argv[0])
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("image command %q not found", argv[0])
+	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files}
+	for _, layer := range img.layers {
+		p.LayerBytes += int64(len(layer))
+	}
+	return p, nil
 }

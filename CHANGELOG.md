@@ -6,6 +6,8 @@
 
 ### Added
 
+- Resolve commands and file paths through directories and symbolic links in local OCI images. Each run has a private guest tree of up to 1024 entries.
+
 - Follow saved and live output with `docker logs --follow` in a Windows pipe image session. Add `--tail 0` to skip saved output. The stream ends when the container exits.
 
 - Wait for container exit or removal in a pipe session. `docker wait` prints each exit code in argument order.

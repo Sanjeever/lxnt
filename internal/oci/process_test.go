@@ -1,11 +1,58 @@
 package oci
 
 import (
+	"archive/tar"
+	"bytes"
 	"slices"
 	"testing"
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
+
+func treeLayer(t *testing.T, headers ...tar.Header) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for _, h := range headers {
+		if err := w.WriteHeader(&h); err != nil {
+			t.Fatal(err)
+		}
+		if h.Size != 0 {
+			if _, err := w.Write([]byte("elf")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestImageCommandLinks(t *testing.T) {
+	img := image{layers: [][]byte{treeLayer(t,
+		tar.Header{Name: "bin/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "bin/tool", Mode: 0755, Size: 3},
+		tar.Header{Name: "bin/sh", Typeflag: tar.TypeSymlink, Linkname: "/bin/tool"},
+		tar.Header{Name: "alias", Typeflag: tar.TypeSymlink, Linkname: "bin"},
+		tar.Header{Name: "loop", Typeflag: tar.TypeSymlink, Linkname: "loop"},
+		tar.Header{Name: "outside", Typeflag: tar.TypeSymlink, Linkname: "../../etc/passwd"},
+		tar.Header{Name: "private", Mode: 0700, Size: 3},
+	)}}
+	for _, command := range []string{"/bin/sh", "./alias/sh", "/alias/../bin/tool"} {
+		img.config.Cmd = []string{command, "-e"}
+		p, err := img.process()
+		if err != nil || !slices.Equal(p.Argv, img.config.Cmd) || string(p.ELF) != "elf" {
+			t.Fatalf("%s: %+v, %v", command, p, err)
+		}
+	}
+	for _, command := range []string{"/bin", "/loop", "/outside", "/private", "/absent/../bin/tool", "/bin/sh/"} {
+		img.config.Cmd = []string{command}
+		if _, err := img.process(); err == nil {
+			t.Errorf("accepted %q", command)
+		}
+	}
+}
 
 func TestImageCommand(t *testing.T) {
 	img := image{layers: [][]byte{layer(t, entry{"app", "elf", 0555}, entry{"data", "file", 0444})}}

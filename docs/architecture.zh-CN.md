@@ -48,9 +48,9 @@
 
 `lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量和解压总量各限 32 MiB。
 
-前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。单层根目录最多容纳 256 个普通文件，合计 16 MiB，UID 和 GID 均为 1000，权限为 0444 或 0555。每次运行创建独立内存文件表。
+前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。每次运行创建独立内存目录树，普通文件、目录和符号链接合计最多 1024 项，文件数据总量限 16 MiB。合并后的目录树须包含父目录。导入数据保持只读。来宾在树内查找路径，最多跟随 40 个链接，按 1000:1000 身份检查权限。绑定挂载和卷导入保留 256 项限制。卷仅保存来宾在根目录创建的文件。
 
-Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env，要求命令路径形如 `/app` 或 `./app`。工作目录为 `/`，来宾身份为运行器默认的 1000:1000。可运行静态或自行重定位的程序。尚不支持仓库拉取、嵌套索引、子目录、链接和镜像声明的卷。
+Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env，要求显式提供形如 `/bin/app` 或 `./app` 的命令路径。解析链接后保留原始参数。工作目录为 `/`。可运行静态或自行重定位的程序。尚不支持仓库拉取、嵌套索引、硬链接和镜像声明的卷。
 
 `run --volume <目录>` 使根目录可写数据独立于前台进程保留。Windows 使用独占文件句柄保护每个卷。来宾文件名保存在 ZIP 归档内，不参与宿主路径解析。运行器恢复权限和内容，计入写入配额，拒绝与镜像或挂载文件同名的条目。
 

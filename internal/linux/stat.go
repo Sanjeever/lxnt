@@ -1,8 +1,9 @@
 package linux
 
 import (
-	"bytes"
 	"encoding/binary"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -23,47 +24,128 @@ func (t *Task) pathname(addr uint64) ([]byte, int64) {
 	return nil, enametoolong
 }
 
-// 节点 0 表示根目录，普通文件从 1 开始编号。
 func (t *Task) lookup(addr uint64) (uint16, string, int64) {
+	return t.lookupPath(addr, true)
+}
+
+func (t *Task) lookupPath(addr uint64, follow bool) (uint16, string, int64) {
 	path, errno := t.pathname(addr)
 	if errno != 0 {
 		return 0, "", errno
 	}
-	// 逐项查找，不能消去不存在的父路径。
+	return resolve(t.Files, string(path), follow)
+}
+
+func Executable(files []File, path string) ([]byte, error) {
+	node, _, errno := resolve(files, path, true)
+	if errno != 0 {
+		return nil, fmt.Errorf("resolve guest executable %q: errno %d", path, -errno)
+	}
+	if node == 0 || !files[node-1].Executable {
+		return nil, fmt.Errorf("guest path %q is not executable", path)
+	}
+	return files[node-1].Data, nil
+}
+
+func parent(name string) string {
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		return name[:i]
+	}
+	return ""
+}
+
+func findNode(files []File, name string) uint16 {
+	if name != "" {
+		for i := range files {
+			if files[i].Name == name {
+				return uint16(i + 1)
+			}
+		}
+	}
+	return 0
+}
+
+// 节点 0 表示来宾根目录。逐段查找，先解析符号链接再处理后续的 ".."。
+func resolve(files []File, path string, follow bool) (uint16, string, int64) {
+	const eloop = -40
+	if path == "" {
+		return 0, "", enoent
+	}
+	if len(path) >= 4096 {
+		return 0, "", enametoolong
+	}
+	var dir uint16
+	links := 0
 	for len(path) > 0 {
-		var part []byte
-		var slash bool
-		part, path, slash = bytes.Cut(path, []byte("/"))
+		base := ""
+		if dir != 0 {
+			if files[dir-1].Access()&1 == 0 {
+				return 0, "", eacces
+			}
+			base = files[dir-1].Name
+		}
+		part, rest, slash := strings.Cut(path, "/")
+		path = rest
 		if len(part) > 255 {
 			return 0, "", enametoolong
 		}
-		switch string(part) {
-		case "", ".", "..":
-		default:
-			for i, f := range t.Files {
-				if f.Name == string(part) {
-					if slash {
-						return 0, "", enotdir
-					}
-					return uint16(i + 1), "", 0
-				}
-			}
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			dir = findNode(files, parent(base))
+			continue
+		}
+		name := part
+		if base != "" {
+			name = base + "/" + part
+		}
+		if len(name) >= 4096 {
+			return 0, "", enametoolong
+		}
+		node := findNode(files, name)
+		if node == 0 {
 			if !slash {
-				return 0, string(part), enoent
+				return 0, name, enoent
 			}
 			return 0, "", enoent
 		}
+		f := &files[node-1]
+		if f.Link != "" && (slash || follow) {
+			links++
+			if links > 40 {
+				return 0, "", eloop
+			}
+			if strings.HasPrefix(f.Link, "/") {
+				dir = 0
+			}
+			path = f.Link
+			if slash {
+				path += "/" + rest
+			}
+			if len(path) >= 4096 {
+				return 0, "", enametoolong
+			}
+			continue
+		}
+		if slash && !f.Directory {
+			return 0, "", enotdir
+		}
+		dir = node
 	}
-	return 0, "", 0
+	return dir, "", 0
 }
 
-// 当前来宾只有根目录，所有有效目录路径均指向它。
+// 工作目录暂时固定为根目录。
 func (t *Task) chdir(addr uint64) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {
 		return errno
 	}
 	if node != 0 {
+		if t.Files[node-1].Directory {
+			return enosys
+		}
 		return enotdir
 	}
 	return 0
@@ -94,11 +176,15 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 	le := binary.LittleEndian
 	le.PutUint64(buf[0:], 1)
 	le.PutUint64(buf[8:], uint64(node)+1)
+	uid, gid := t.uid, t.gid
 	if node == 0 {
 		le.PutUint64(buf[16:], 2)
 		le.PutUint32(buf[24:], 0o040755)
 	} else {
 		file := &t.Files[node-1]
+		if file.Owner != nil {
+			uid, gid = file.Owner.UID, file.Owner.GID
+		}
 		size := int64(len(file.Data))
 		if file.Source != nil {
 			var err error
@@ -111,12 +197,20 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		if file.Name != "" {
 			le.PutUint64(buf[16:], 1)
 		}
-		le.PutUint32(buf[24:], 0o100000|t.Files[node-1].permissions())
+		kind := uint32(0o100000)
+		if file.Directory {
+			kind = 0o040000
+			le.PutUint64(buf[16:], 2)
+		} else if file.Link != "" {
+			kind = 0o120000
+			size = int64(len(file.Link))
+		}
+		le.PutUint32(buf[24:], kind|file.permissions())
 		le.PutUint64(buf[48:], uint64(size))
 		le.PutUint64(buf[64:], uint64(size+511)/512)
 	}
-	le.PutUint32(buf[28:], t.uid)
-	le.PutUint32(buf[32:], t.gid)
+	le.PutUint32(buf[28:], uid)
+	le.PutUint32(buf[32:], gid)
 	le.PutUint64(buf[56:], 4096)
 	for _, off := range []int{72, 88, 104} {
 		putTimespec(buf[off:], t.rootCreated)

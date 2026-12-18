@@ -1,16 +1,26 @@
 package linux
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"strings"
+)
 
 type descriptor uint8
 
 type File struct {
 	Name       string
+	Link       string
+	Directory  bool
+	Owner      *Owner
 	Data       []byte
 	Source     ReadOnlyFile
 	Executable bool
 	Created    bool
 	Mode       uint32
+}
+
+type Owner struct {
+	UID, GID uint32
 }
 
 type fdEntry struct {
@@ -81,6 +91,9 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	}
 	kind := rootFD
 	if missing != "" {
+		if errno := t.canCreate(missing); errno != 0 {
+			return errno
+		}
 		node = uint16(len(t.Files) + 1)
 		for i, f := range t.Files {
 			if f.Name == "" && t.fileRefs[i] == 0 {
@@ -88,21 +101,24 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 				break
 			}
 		}
-		if int(node) > len(t.fileRefs) {
+		if int(node) > len(t.fileRefs) || t.SyncVolume != nil && node > 256 {
 			return enospc
 		}
 		kind = fileFD
-	} else if node != 0 {
+	} else if node != 0 && !t.Files[node-1].Directory {
 		if flags&directory != 0 {
 			return enotdir
 		}
-		perm := t.Files[node-1].permissions()
-		if (flags&3 != 0 || flags&truncate != 0) && perm&0o200 == 0 || flags&3 != 1 && perm&0o400 == 0 {
+		f := &t.Files[node-1]
+		perm := f.Access()
+		if (flags&3 != 0 || flags&truncate != 0) && (!f.Created || perm&2 == 0) || flags&3 != 1 && perm&4 == 0 {
 			return eacces
 		}
 		kind = fileFD
 	} else if flags&(3|create|truncate) != 0 {
 		return eisdir
+	} else if node != 0 && t.Files[node-1].Access()&4 == 0 {
+		return eacces
 	}
 	file := &openFile{kind: kind, node: node, flags: flags&^(cloexecFlag|create|truncate) | largefileFlag}
 	fd := t.install(0, file, flags&cloexecFlag != 0)
@@ -209,19 +225,31 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 		return enotdir
 	}
 	entry := &t.fds[fd]
+	prefix := ""
+	if entry.node != 0 {
+		prefix = t.Files[entry.node-1].Name + "/"
+	}
 	var done uint32
 	for int(entry.cursor) < len(t.Files)+2 {
-		name, ino, kind := ".", uint64(1), byte(4)
+		name, ino, kind := ".", uint64(entry.node)+1, byte(4)
 		if entry.cursor == 1 {
 			name = ".."
+			ino = uint64(findNode(t.Files, parent(strings.TrimSuffix(prefix, "/")))) + 1
 		}
 		if entry.cursor >= 2 {
-			name = t.Files[entry.cursor-2].Name
-			if name == "" {
+			f := &t.Files[entry.cursor-2]
+			var ok bool
+			name, ok = strings.CutPrefix(f.Name, prefix)
+			if !ok || name == "" || strings.Contains(name, "/") {
 				entry.cursor++
 				continue
 			}
 			ino, kind = uint64(entry.cursor), 8
+			if f.Directory {
+				kind = 4
+			} else if f.Link != "" {
+				kind = 10
+			}
 		}
 		record := t.buf[:(20+len(name)+7)&^7]
 		if size-done < uint32(len(record)) {

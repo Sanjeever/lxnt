@@ -9,6 +9,19 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
+const MaxFiles = 1024
+
+func (t *Task) canCreate(name string) int64 {
+	if dir := parent(name); dir != "" {
+		if t.SyncVolume != nil {
+			return enosys
+		}
+		if t.Files[findNode(t.Files, dir)-1].Access()&2 == 0 {
+			return eacces
+		}
+	}
+	return 0
+}
 
 func (t *Task) LoadFiles(files []File) {
 	t.Files = files
@@ -23,11 +36,11 @@ func (t *Task) LoadFiles(files []File) {
 
 func (t *Task) rename(from, to uint64) int64 {
 	const ebusy = -16
-	src, _, errno := t.lookup(from)
+	src, _, errno := t.lookupPath(from, false)
 	if errno != 0 {
 		return errno
 	}
-	dst, name, errno := t.lookup(to)
+	dst, name, errno := t.lookupPath(to, false)
 	if errno != 0 && name == "" {
 		return errno
 	}
@@ -36,6 +49,11 @@ func (t *Task) rename(from, to uint64) int64 {
 	}
 	if !t.Files[src-1].Created || dst != 0 && !t.Files[dst-1].Created {
 		return eacces
+	}
+	if dst == 0 {
+		if errno := t.canCreate(name); errno != 0 {
+			return errno
+		}
 	}
 	if src == dst {
 		return 0
@@ -86,6 +104,9 @@ func (t *Task) syncFile(fd uint32) int64 {
 }
 
 func (f *File) permissions() uint32 {
+	if f.Owner != nil {
+		return f.Mode
+	}
 	if f.Executable {
 		return 0o555
 	}
@@ -93,6 +114,18 @@ func (f *File) permissions() uint32 {
 		return 0o444
 	}
 	return f.Mode
+}
+
+// 当前来宾身份固定为 1000:1000。镜像权限与快照只读限制分别检查。
+func (f *File) Access() uint32 {
+	mode := f.permissions()
+	if f.Owner == nil || f.Owner.UID == 1000 {
+		return mode >> 6 & 7
+	}
+	if f.Owner.GID == 1000 {
+		return mode >> 3 & 7
+	}
+	return mode & 7
 }
 
 func (f *File) readAt(cursor uint32, count uint64, buf []byte) ([]byte, error) {

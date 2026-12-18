@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | `read` | 0 | 可读取普通文件或标准输入。标准输入每次最多 32 KiB。消费输入前检查可写范围。 |
 | `write` | 1 | 向来宾标准输出、标准错误、管道或可写文件写入原始字节。返回实际写入量，支持短写。 |
-| `open`、`close` | 2、3 | 打开来宾根目录或普通文件，支持创建、截断和追加内存文件，umask 为 0022。根目录最多容纳 256 个文件，新建文件共限 16 MiB。每个任务最多 1024 个描述符，优先复用最小可用编号。 |
-| `stat`、`fstat`、`lstat` | 4、5、6 | 来宾拥有权限为 0755 的根目录，也是工作目录。导入的只读快照权限为 0444。查找来宾路径时不访问宿主文件系统。 |
+| `open`、`close` | 2、3 | 打开来宾目录或普通文件，支持创建、截断和追加内存文件，umask 为 0022。目录树最多容纳 1024 项，新建文件共限 16 MiB。每个任务最多 1024 个描述符，优先复用最小可用编号。 |
+| `stat`、`fstat`、`lstat` | 4、5、6 | 来宾拥有权限为 0755 的根目录。OCI 条目保留权限和属主信息。`lstat` 返回末尾链接自身的信息。查找来宾路径时不访问宿主文件系统。 |
 | `poll` | 7 | 返回普通文件和管道的即时就绪、挂断及无效描述符状态。不支持的描述符和需要阻塞的等待返回 ENOSYS。 |
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html)、`munmap` | 9、11 | 支持私有匿名页和不可变文件快照。零页和快照整页在首次写入时复制。PROT_EXEC 要求导入时指定可执行权限。访问完全超出文件末尾的页会触发故障。固定地址映射可替换动态页。全部映射页均计入与堆共享的 64 MiB 配额。 |
 | `mprotect` | 10 | 设置来宾页的读写权限或禁止访问，覆盖 musl RELRO。遇到未映射页时返回 ENOMEM。请求执行权限时返回 ENOSYS。 |
@@ -56,8 +56,8 @@
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | [`fsync`、`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74、75 | 通过来宾创建的文件或根目录同步[整个卷](architecture.zh-CN.md#本地-oci-镜像)。存储失败返回 EIO 并保留待写更改。导入文件和未配置卷的根目录返回 ENOSYS。 |
 | `getcwd` | 79 | 返回来宾工作目录 `/` 和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
-| `chdir` | 80 | 在来宾内部解析路径。当前目录只有根目录，普通文件返回 ENOTDIR。 |
-| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 在单层根目录重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
+| `chdir` | 80 | 工作目录固定为 `/`。其他目录返回 ENOSYS，普通文件返回 ENOTDIR。 |
+| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 均为 1000，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
@@ -66,7 +66,7 @@
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
 | `futex` | 202 | 支持同一进程内无超时的 WAIT 和 WAKE，包括私有标志。值不匹配时返回 EAGAIN。无可运行线程时报告诊断。 |
 | [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 支持水平触发的管道和流套接字事件，每条记录 12 字节，每个事件集最多注册 1024 项。最多 30 秒的定时等待会让出执行权。更长或无限期的阻塞等待、非空信号掩码和边沿触发返回 ENOSYS。 |
-| `getdents64` | 217 | 每次打开根目录时创建独立游标，依次返回 `.`、`..` 和目录结束。 |
+| `getdents64` | 217 | 每次打开目录时创建独立游标，依次返回 `.`、`..` 和直接子项。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |

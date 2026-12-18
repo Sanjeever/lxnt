@@ -45,6 +45,25 @@ func TestWhiteoutOrdering(t *testing.T) {
 	}
 }
 
+func TestDirectoryLayers(t *testing.T) {
+	base := treeLayer(t, tar.Header{Name: "dir/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "dir/file", Mode: 0644}, tar.Header{Name: "other", Mode: 0644})
+	top := layer(t, entry{"dir/new", "new", 0444}, entry{"dir/.wh..wh..opq", "", 0})
+	files, err := assemble([][]byte{base, top})
+	if err != nil || len(files) != 3 || files[1].Name != "dir/new" || files[2].Name != "other" {
+		t.Fatalf("nested opaque whiteout: %+v, %v", files, err)
+	}
+	files, err = assemble([][]byte{base, layer(t, entry{".wh.dir", "", 0})})
+	if err != nil || len(files) != 1 || files[0].Name != "other" {
+		t.Fatalf("directory whiteout: %+v, %v", files, err)
+	}
+	for _, name := range []string{"dir/../evil", "dir/./evil", "dir//evil", "other/file"} {
+		if _, err := assemble([][]byte{base, layer(t, entry{name, "", 0444})}); err == nil {
+			t.Errorf("accepted %q", name)
+		}
+	}
+}
+
 func TestRejectUnrepresentableLayers(t *testing.T) {
 	for _, name := range []string{"/app", "../app", "dir/app", "dir\\app", ".", "..", ".wh.", ".wh..."} {
 		if _, err := assemble([][]byte{layer(t, entry{name, "", 0444})}); err == nil {
