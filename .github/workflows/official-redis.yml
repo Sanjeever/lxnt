@@ -1,6 +1,24 @@
 name: Official Redis comparison
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'test/reference/official-redis.sh'
+      - '.gitattributes'
+      - '.github/workflows/official-redis.yml'
+  pull_request:
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'test/reference/official-redis.sh'
+      - '.gitattributes'
+      - '.github/workflows/official-redis.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

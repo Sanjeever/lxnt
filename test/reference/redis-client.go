@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"log"
@@ -37,11 +38,20 @@ func exchange(command, want string) {
 	if _, err := io.WriteString(conn, command+"\r\n"); err != nil {
 		log.Fatal(err)
 	}
-	reply := make([]byte, len(want))
+	var reply []byte
 	if want == "" {
 		reply, err = io.ReadAll(io.LimitReader(conn, 4096))
 	} else {
-		_, err = io.ReadFull(conn, reply)
+		reader := bufio.NewReader(conn)
+		// 错误回复的长度与预期成功回复不同，保留整行诊断。
+		if first, _ := reader.Peek(1); len(first) == 1 && first[0] == '-' {
+			reply, err = reader.ReadSlice('\n')
+		} else {
+			reply = make([]byte, len(want))
+			var n int
+			n, err = io.ReadFull(reader, reply)
+			reply = reply[:n]
+		}
 	}
 	fmt.Printf("%s -> %q\n", command, reply)
 	if err != nil || string(reply) != want {

@@ -51,7 +51,9 @@ To reproduce locally with a fresh `.tmp/official-alpine`, run `gh run download <
 
 ## Official Redis on Windows
 
-Dispatch the [Redis comparison](../.github/workflows/official-redis.yml) with `gh workflow run official-redis.yml --ref main`. The [script](../test/reference/official-redis.sh) uses the official Redis 7.2.11 Alpine linux/amd64 manifest, original startup and a private volume. Both hosts need free loopback port 16379. The [host client](../test/reference/redis-client.go) checks SET, GET, SAVE and SHUTDOWN NOSAVE. A replacement on the same port must return the saved value after an unsaved overwrite. Each run checks readiness, logs, exit 0 and removal.
+The [Redis comparison](../.github/workflows/official-redis.yml) runs on main pushes and pull requests changing Go code, module files, Git attributes, the script or workflow. Dispatch it manually with `gh workflow run official-redis.yml --ref main`.
+
+The [script](../test/reference/official-redis.sh) uses the official Redis 7.2.11 Alpine linux/amd64 manifest, original startup and a private volume. Both hosts need free loopback port 16379. The [host client](../test/reference/redis-client.go) checks SET, GET, SAVE and SHUTDOWN NOSAVE. A replacement on the same port must return the saved value after an unsaved overwrite. Each run checks readiness, exit 0 and removal. Saved logs must match the process streams and include the shutdown and the corresponding save or one-key restore.
 
 Download into a fresh directory with `gh run download <id> -n official-redis -D .tmp/official-redis`. Run `bash test/reference/official-redis.sh lxnt` to retry with 100 million instructions per container. Inspect streams, exit status and separate diagnostics under `.tmp/lxnt-redis/`.
 

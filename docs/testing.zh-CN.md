@@ -51,7 +51,9 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## 在 Windows 上验证官方 Redis
 
-执行 `gh workflow run official-redis.yml --ref main` 触发 [Redis 对照工作流](../.github/workflows/official-redis.yml)。[脚本](../test/reference/official-redis.sh)使用官方 Redis 7.2.11 Alpine 的 linux/amd64 清单、原始启动配置和独立卷。两端都需要回环端口 16379 空闲。[宿主客户端](../test/reference/redis-client.go)检查 SET、GET、SAVE 和 SHUTDOWN NOSAVE。写入未保存的新值后，在同一端口启动替代容器，必须读回已保存的值。每次运行都检查就绪、日志、退出码 0 和移除结果。
+[Redis 对照工作流](../.github/workflows/official-redis.yml)在推送到 main 或提交 PR 时检查 Go 代码、模块文件、Git 属性、对照脚本及其工作流的变更。手动触发时执行 `gh workflow run official-redis.yml --ref main`。
+
+[脚本](../test/reference/official-redis.sh)使用官方 Redis 7.2.11 Alpine 的 linux/amd64 清单、原始启动配置和独立卷。两端都需要回环端口 16379 空闲。[宿主客户端](../test/reference/redis-client.go)检查 SET、GET、SAVE 和 SHUTDOWN NOSAVE。写入未保存的新值后，在同一端口启动替代容器，必须读回已保存的值。每次运行都检查就绪、退出码 0 和移除结果。保存的日志须与进程输出流一致，并包含停机记录和对应的保存或恢复一个键的记录。
 
 用 `gh run download <id> -n official-redis -D .tmp/official-redis` 下载到新目录，再运行 `bash test/reference/official-redis.sh lxnt`，每个容器的预算为 1 亿条指令。在 `.tmp/lxnt-redis/` 下查看输出流、退出码和独立诊断。
 

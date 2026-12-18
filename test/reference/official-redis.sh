@@ -72,6 +72,12 @@ for phase in save recover; do
   "$cli" logs "$state" >"$base.logs" 2>"$base.errors"
   cmp "$base.stdout" "$base.logs"
   cmp "$base.stderr" "$base.errors"
+  grep -q 'User requested shutdown' "$base.logs"
+  if [[ $phase == save ]]; then
+    grep -q 'DB saved on disk' "$base.logs"
+  else
+    grep -q 'Done loading RDB, keys loaded: 1, keys expired: 0' "$base.logs"
+  fi
   "$cli" rm "$state"
   if [[ $1 == lxnt ]]; then
     test ! -e "$state"
