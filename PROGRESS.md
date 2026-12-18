@@ -39,7 +39,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 57b2879](https://github.com/
 
 ## Next actions
 
-1. Exercise the installed portable CLI's private pipe with Docker CLI, verify the saved service identity and logs, then close the endpoint and uninstall.
+1. Confirm the [portable pipe check](docs/testing.md#portable-cli) on a fresh CI runner. Measure the archive, executable and runtime dependencies for single-file delivery.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits

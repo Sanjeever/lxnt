@@ -83,24 +83,7 @@ function Install-TestGuests($directory, $reference) {
 
 function Install-TestClient {
     $directory = Join-Path $PSScriptRoot '.tmp/docker-client'
-    $archive = Join-Path $directory 'docker-27.5.1.zip'
-    $url = 'https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip'
-    $hash = 'a573be076030c8babe34ffcd89c7ad6e720cfb4f876a0f8412dba7ecdd368926'
-    if (!(Test-Path -LiteralPath $archive)) {
-        New-Item -ItemType Directory -Force -Path $directory | Out-Null
-        Write-Host "Downloading $url"
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$archive.part" -TimeoutSec 120
-        if ((Get-FileHash "$archive.part").Hash -ne $hash) { throw 'Unexpected Docker client archive digest' }
-        Move-Item -LiteralPath "$archive.part" -Destination $archive
-    } elseif ((Get-FileHash $archive).Hash -ne $hash) {
-        throw 'Unexpected cached Docker client archive digest'
-    }
-    tar.exe -xf $archive -C $directory docker/docker.exe
-    if ($LASTEXITCODE) { throw 'Docker client extraction failed' }
-    $env:LXNT_DOCKER = Join-Path $directory 'docker/docker.exe'
-    if ((Get-FileHash $env:LXNT_DOCKER).Hash -ne 'cfd233e3365869970c6941bdc19c5c71f451abe23fe476dca860fa5887337473') {
-        throw 'Unexpected Docker client digest'
-    }
+    $env:LXNT_DOCKER = & "$PSScriptRoot/test/docker-client.ps1" -Directory $directory
     $plugin = Join-Path $directory 'compose-2.40.1/docker-compose.exe'
     $url = 'https://github.com/docker/compose/releases/download/v2.40.1/docker-compose-windows-x86_64.exe'
     $hash = 'bb701f3e71d27fd445581149a0d7f063df88e07b4038c80ba9c56d528e7c840e'
@@ -136,7 +119,7 @@ function New-PortableArchive {
     Set-Content -LiteralPath "$target/THIRD-PARTY.txt" -Value $notices -Encoding UTF8
     $archive = Join-Path $work 'lxnt-windows-amd64.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($target, $archive)
-    & "$PSScriptRoot/test/portable.ps1" -Archive $archive -Layout "$env:LXNT_REFERENCE/image"
+    & "$PSScriptRoot/test/portable.ps1" -Archive $archive -Layout "$env:LXNT_REFERENCE/image" -Docker $env:LXNT_DOCKER
     Move-Item -LiteralPath $archive -Destination "$PSScriptRoot/.tmp/lxnt-windows-amd64.zip" -Force
 }
 

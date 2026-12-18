@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Archive,
-    [Parameter(Mandatory)][string]$Layout
+    [Parameter(Mandatory)][string]$Layout,
+    [string]$Docker
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,19 +13,27 @@ $layoutPath = (Resolve-Path -LiteralPath $Layout).Path
 $files = 'lxnt.exe', 'LICENSE', 'THIRD-PARTY.txt'
 $digest = 'sha256:d68a82180f2cba5d3c92c67a16555defb24a863cca4e54450855f44f6c5676b1'
 $state = "$install state"
+$cli = Join-Path $install 'lxnt.exe'
 
-function Invoke-PortableCli([string]$Arguments, [int]$ExpectedExit = 0) {
+function Start-PortableProcess([string]$Executable, [string]$Arguments) {
     $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = Join-Path $install 'lxnt.exe'
+    $start.FileName = $Executable
     $start.WorkingDirectory = $layoutPath
     $start.Arguments = $Arguments
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.EnvironmentVariables['PATH'] = ''
-    $start.EnvironmentVariables.Remove('LXNT_DIAGNOSTICS')
+    foreach ($key in 'LXNT_DIAGNOSTICS', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_API_VERSION', 'DOCKER_TLS_VERIFY', 'DOCKER_TLS', 'DOCKER_CERT_PATH') {
+        $start.EnvironmentVariables.Remove($key)
+    }
+    $start.EnvironmentVariables['DOCKER_CONFIG'] = $install
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $process = [Diagnostics.Process]::Start($start)
+    return [Diagnostics.Process]::Start($start)
+}
+
+function Invoke-PortableCli([string]$Arguments, [int]$ExpectedExit = 0, [string]$Executable = $cli) {
+    $process = Start-PortableProcess $Executable $Arguments
     try {
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
@@ -40,6 +49,34 @@ function Invoke-PortableCli([string]$Arguments, [int]$ExpectedExit = 0) {
     } finally {
         $process.Dispose()
     }
+}
+
+function Test-PortablePipe($Info, [string]$Logs) {
+    if ($Info.id -cnotmatch '^[a-f0-9]{64}$' -or $Info.image_id -cnotmatch '^sha256:[a-f0-9]{64}$') {
+        throw 'Missing portable service identity'
+    }
+    $server = Start-PortableProcess $cli "api --pipe --state `"$state`""
+    try {
+        $errors = $server.StandardError.ReadToEndAsync()
+        $line = $server.StandardOutput.ReadLineAsync()
+        if (!$line.Wait(10000)) { throw 'Portable pipe startup timed out' }
+        $endpoint = $line.Result
+        if ($endpoint -cnotmatch '^npipe:////\./pipe/lxnt-[a-f0-9]{32}$') {
+            throw "Unexpected portable endpoint '$endpoint'"
+        }
+        $format = '{{.Id}} {{.Image}} {{.State.ExitCode}}'
+        $inspect = Invoke-PortableCli "--host $endpoint container inspect --format `"$format`" $($Info.id)" -Executable $Docker
+        if ($inspect.TrimEnd() -cne "$($Info.id) $($Info.image_id) 28") { throw "Unexpected Docker inspect '$inspect'" }
+        $output = Invoke-PortableCli "--host $endpoint logs $($Info.id)" -Executable $Docker
+        if ($output -cne $Logs) { throw "Unexpected Docker logs '$output'" }
+        if ($server.HasExited) { throw "Portable API exited with $($server.ExitCode)" }
+    } finally {
+        if (!$server.HasExited) { $server.Kill() }
+        $server.WaitForExit()
+        $server.Dispose()
+        if ($errors.Result.Length) { throw "Portable API diagnostics '$($errors.Result)'" }
+    }
+    Write-Host 'PASS  Portable private pipe, Docker container identity, exit 28 and logs'
 }
 
 [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $install)
@@ -59,6 +96,7 @@ try {
         }
         $logs = Invoke-PortableCli "logs `"$state`""
         if ($logs -cne $saved) { throw "Unexpected service logs '$logs'" }
+        if ($Docker) { Test-PortablePipe $info $logs }
     } finally {
         if (Test-Path -LiteralPath $state) {
             $removed = Invoke-PortableCli "rm `"$state`""

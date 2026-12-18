@@ -146,7 +146,9 @@ Download the `buildkit` artifact from a trusted run to a new directory with `gh 
 
 `-Portable` tests a path-trimmed executable built with CGO disabled, then packages it with the project license and dependency notices. The [portable test](../test/portable.ps1) extracts to a new directory containing spaces and clears PATH for each child process. The two-layer image must print `OK` with empty stderr and exit 28 both directly and with `--state`. Separate invocations inspect the manifest digest, status and exit code, read back the same log bytes and remove the service. The test checks that the state directory is gone, removes the three installed files and requires the installation directory to be empty before removing it.
 
-CI repeats this on a separate Windows Server 2025 hosted runner without checkout or Go setup. The test artifact expires after one day. The runner has preinstalled tools. This check does not establish clean consumer Windows installation, signing or upgrade behavior.
+With `-Full -Portable`, the installed executable also starts `api --pipe --state` before service removal. The [pinned Docker CLI](../test/docker-client.ps1) connects directly to the printed pipe, with an isolated configuration and empty PATH. Its container ID, image ID, exit 28 and log bytes must match the local CLI. The test terminates the API process before removing the service and uninstalling. Docker stays outside the ZIP. Standalone `-Portable` requires no Docker download.
+
+CI repeats the pipe check on a separate Windows Server 2025 hosted runner without checkout or Go setup. That runner downloads and verifies Docker CLI 27.5.1 separately. The test artifact expires after one day. The runner has preinstalled tools. This check does not establish clean consumer Windows installation, signing or upgrade behavior.
 
 ## Differential tests
 

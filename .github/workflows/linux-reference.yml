@@ -131,6 +131,7 @@ jobs:
           path: |
             .tmp/lxnt-windows-amd64.zip
             test/portable.ps1
+            test/docker-client.ps1
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -151,4 +152,5 @@ jobs:
         shell: pwsh
         run: |
           [Environment]::OSVersion.VersionString
-          ./test/portable.ps1 -Archive .tmp/lxnt-windows-amd64.zip -Layout .tmp/elf/image
+          $docker = ./test/docker-client.ps1 -Directory .tmp/docker-client
+          ./test/portable.ps1 -Archive .tmp/lxnt-windows-amd64.zip -Layout .tmp/elf/image -Docker $docker
