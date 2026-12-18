@@ -93,6 +93,42 @@ func eventTime(value string) (time.Time, bool) {
 	return t, err == nil && time.Unix(0, t.UnixNano()).Equal(t)
 }
 
+// Docker CLI 使用布尔映射，Python SDK 使用字符串数组。一次请求须采用同一种格式。
+func eventFilters(data []byte) (map[string]map[string]bool, bool) {
+	var filters map[string]map[string]bool
+	if json.Unmarshal(data, &filters) != nil {
+		var lists map[string][]*string
+		if json.Unmarshal(data, &lists) != nil {
+			return nil, false
+		}
+		filters = make(map[string]map[string]bool, len(lists))
+		for name, values := range lists {
+			if values == nil {
+				return nil, false
+			}
+			flags := make(map[string]bool, len(values))
+			for _, value := range values {
+				if value == nil {
+					return nil, false
+				}
+				flags[*value] = true
+			}
+			filters[name] = flags
+		}
+	}
+	for name, flags := range filters {
+		if flags == nil || name != "type" && name != "event" && name != "label" {
+			return nil, false
+		}
+		for _, set := range flags {
+			if !set {
+				return nil, false
+			}
+		}
+	}
+	return filters, filters != nil
+}
+
 func parseEvents(raw string) (eventOptions, bool) {
 	var opts eventOptions
 	q, err := url.ParseQuery(raw)
@@ -115,18 +151,10 @@ func parseEvents(raw string) (eventOptions, bool) {
 				opts.until = t
 			}
 		case "filters":
-			if json.Unmarshal([]byte(values[0]), &opts.filters) != nil || opts.filters == nil {
+			var ok bool
+			opts.filters, ok = eventFilters([]byte(values[0]))
+			if !ok {
 				return opts, false
-			}
-			for name, flags := range opts.filters {
-				if flags == nil || name != "type" && name != "event" && name != "label" {
-					return opts, false
-				}
-				for _, set := range flags {
-					if !set {
-						return opts, false
-					}
-				}
 			}
 		default:
 			return opts, false

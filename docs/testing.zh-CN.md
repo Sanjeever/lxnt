@@ -112,6 +112,8 @@ Docker CLI 测试在停止任一服务前启动 `docker wait lxnt-demo-cache-1 l
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。
 
+使用 `api --pipe --image` 创建 Redis 项目后，对 queue 的容器 ID 调用 `client.api.wait`。启动前，`not-running` 返回 0。并发等待的 `next-exit` 和 `removed` 分别在 Redis 退出和 Compose 清理后返回 0。回放 `client.events` 时设置 `since=0`、有限的 `until`、`decode=True`，用[数组过滤器](https://github.com/docker/docker-py/blob/7.1.0/docker/utils/utils.py)指定容器类型、四个动作和 `com.docker.compose.service=queue`，得到该 ID 的四条事件。排查空事件流时需检查 HTTP 状态。过滤器被拒绝时，该客户端返回空迭代器。
+
 ## IDE 客户端库
 
 Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 能解析版本、引擎信息、容器列表和无挂载服务的详情。该库将前台服务列表中的裸清单摘要解析成镜像标签。

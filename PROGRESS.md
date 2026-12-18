@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Main CI at ae3baf8](https://github.com/Sanjeever/lxnt/actions/runs/50265753517) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
+- **Container waits.** [Docker CLI](docs/testing.md#waiting-for-containers) returned 137 and 0 for the Redis pair. The local [Python SDK](docs/testing.md#python-client) waited for queue exit and removal and selected all four events by service label.
 - **Session events.** [Container Tools 2.5.3](docs/testing.md#ide-client-library) refreshed both Redis entries on create, start, exit and removal without manual refresh. Docker CLI replayed all ten events. [Stream tests](internal/dockerapi/events_test.go) cover disconnect, idle and slow readers. Locally, [Compose 2.40.1](docs/testing.md#session-events) selected four queue events including Redis exit 0, then reported EOF and exited 1 on bounded replay.
 - **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. A blocked archive replacement returned `-ERR`. The previous snapshot survived host cancellation (137) and service removal. A [local interruption probe](docs/testing.md#interrupted-redis-save) also recovered the previous value after file sync but before rename.
 - **Vectored reads.** The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
@@ -37,7 +38,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at ae3baf8](https://github.com/
 
 ## Next actions
 
-1. Check `docker wait` against both Redis exit paths, including client cancellation and removal.
+1. Check Python SDK resource discovery for the Redis project using the same array filters as event replay.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits

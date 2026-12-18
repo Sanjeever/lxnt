@@ -8,7 +8,7 @@
 
 - 支持在管道会话中等待容器退出或移除。`docker wait` 按参数顺序输出各容器退出码。
 
-- 支持在 Windows 管道会话中通过 `docker events` 订阅容器和网络生命周期事件，按类型、动作、标签和 Unix 时间范围筛选。
+- 支持在 Windows 管道会话中通过 `docker events` 或 Docker SDK for Python 订阅容器和网络生命周期事件，按类型、动作、标签和 Unix 时间范围筛选。
 
 - 支持 Redis 7.2.11 通过 `SAVE` 保存快照，下次使用同一卷执行 `lxnt run` 时加载最新 RDB。
 

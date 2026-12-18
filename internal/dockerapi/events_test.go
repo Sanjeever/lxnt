@@ -19,6 +19,8 @@ func TestEventQueries(t *testing.T) {
 		"other=x", "since=1&since=2", "since=5&until=4", "until=bad", "since=0.",
 		"since=-1", "since=1.1234567890", "since=9223372037", "filters=null",
 		"filters=%zz", `filters={"other":{"a":true}}`, `filters={"type":{"container":false}}`,
+		`filters={"type":[null]}`, `filters={"label":null}`, `filters={"other":["x"]}`,
+		`filters={"type":["container"],"event":{"die":true}}`,
 	} {
 		w := httptest.NewRecorder()
 		new(session).events(w, httptest.NewRequest("GET", "/events?"+q, nil))
@@ -87,16 +89,20 @@ func TestNetworkEvents(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("client disconnect left subscription active")
 	}
-	filters := url.QueryEscape(`{"type":{"network":true,"container":true},"event":{"create":true},"label":{"name=demo":true,"type":true}}`)
 	until := fmt.Sprintf("%d.%09d", got.Time, got.TimeNano%1e9)
-	past := open("/events?since=0&until=" + until + "&filters=" + filters)
-	defer past.Body.Close()
-	dec := json.NewDecoder(past.Body)
-	if err := dec.Decode(&got); err != nil || got.Action != "create" || got.Actor.ID != id {
-		t.Fatalf("replay: %+v %v", got, err)
-	}
-	if err := dec.Decode(&got); err != io.EOF {
-		t.Fatalf("extra event: %+v %v", got, err)
+	for _, filters := range []string{
+		`{"type":{"network":true,"container":true},"event":{"create":true},"label":{"name=demo":true,"type":true}}`,
+		`{"type":["network","container"],"event":["create"],"label":["name=demo","type"]}`,
+	} {
+		past := open("/events?since=0&until=" + until + "&filters=" + url.QueryEscape(filters))
+		defer past.Body.Close()
+		dec := json.NewDecoder(past.Body)
+		if err := dec.Decode(&got); err != nil || got.Action != "create" || got.Actor.ID != id {
+			t.Fatalf("replay: %+v %v", got, err)
+		}
+		if err := dec.Decode(&got); err != io.EOF {
+			t.Fatalf("extra event: %+v %v", got, err)
+		}
 	}
 }
 

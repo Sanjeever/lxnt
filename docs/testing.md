@@ -112,6 +112,8 @@ The Docker CLI test starts `docker wait lxnt-demo-cache-1 lxnt-demo-queue-1` bef
 
 The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.
 
+With `api --pipe --image`, create the Redis project and call `client.api.wait` for the queue ID. Before startup, `not-running` returned 0. Concurrent `next-exit` and `removed` requests returned 0 after Redis shutdown and Compose teardown respectively. Replaying `client.events` with `since=0`, a finite `until`, `decode=True` and [array filters](https://github.com/docker/docker-py/blob/7.1.0/docker/utils/utils.py) for container type, the four actions and `com.docker.compose.service=queue` returned four events for that ID. Check the HTTP status when diagnosing empty streams. This client returned an empty iterator for a rejected filter.
+
 ## IDE client library
 
 On Windows, [Microsoft's shared container client](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 parsed version, info, the container list and a mount-free inspection. It interpreted the bare manifest digest in the foreground list as an image tag.

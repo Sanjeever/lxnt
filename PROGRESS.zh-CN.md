@@ -8,6 +8,7 @@
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 ae3baf8 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50265753517) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
+- **等待容器退出。** [Docker CLI](docs/testing.zh-CN.md#等待容器退出)对两个 Redis 容器依次返回 137 和 0。本机 [Python SDK](docs/testing.zh-CN.md#python-客户端)等到 queue 退出和移除，并按服务标签筛出全部四条事件。
 - **会话事件。** [Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)在两个 Redis 容器创建、启动、退出和移除时自动刷新。Docker CLI 回放了全部十条事件。[事件流测试](internal/dockerapi/events_test.go)覆盖断连、空闲和慢读。本机 [Compose 2.40.1](docs/testing.zh-CN.md#会话事件)筛出四条 queue 事件，包括 Redis 退出码 0。限时回放结束时客户端报告 EOF，退出码为 1。
 - **Redis 快照。** 固定镜像的 [Windows CLI 测试](internal/runner/redis_test.go)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) 一致。两次 SAVE 后再写入未保存的值并执行 SHUTDOWN NOSAVE，新进程读到 `saved`。卷归档被占用时 SAVE 返回 `-ERR`，宿主取消执行（137）并移除服务后仍能恢复上次快照。[本机中断探针](docs/testing.zh-CN.md#redis-保存中断)在文件同步后、改名前停止执行，重启也读到先前保存的值。
 - **向量读取。** [readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果与 Linux 一致（退出码 36）。
@@ -37,7 +38,7 @@
 
 ## 下一步
 
-1. 用 `docker wait` 验证 Redis 两种退出路径，覆盖客户端取消和容器移除。
+1. 使用和事件回放相同的数组过滤器，验证 Python SDK 能否查询 Redis 项目资源。
 2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制

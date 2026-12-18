@@ -8,7 +8,7 @@
 
 - Wait for container exit or removal in a pipe session. `docker wait` prints each exit code in argument order.
 
-- Stream container and network lifecycle changes with `docker events` in a Windows pipe session. Filter by event type, action, label and Unix time range.
+- Stream container and network lifecycle changes with `docker events` or Docker SDK for Python in a Windows pipe session. Filter by event type, action, label and Unix time range.
 
 - Save Redis 7.2.11 snapshots with `SAVE` and reload the latest RDB on the next `lxnt run` with the same volume.
 
