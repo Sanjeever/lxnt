@@ -36,6 +36,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
 | `ioctl` | 16 | Standard streams and directories return ENOTTY for terminal queries. |
+| [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
 | `pipe`, `pipe2` | 22, 293 | Allocate a 64 KiB guest FIFO. Support O_CLOEXEC and O_NONBLOCK. Nonblocking writes up to 4096 bytes complete atomically or return EAGAIN. Reads drain buffered data before EOF. Blocking operations and writes requiring SIGPIPE stop execution with a diagnostic. |
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |

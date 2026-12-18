@@ -35,7 +35,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 9bb6216](https://github.com/
 ## Next actions
 
 1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. The [Linux Redis trace](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) shows two successful SAVE calls, each using file `fsync`, `rename` and directory `fdatasync`. Restart recovered the second saved value. [Windows unit tests](internal/linux/file_test.go) cover sync failures and replacement with open descriptors. Repeat the Redis restart check with a volume.
+2. Windows matched the [Linux readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) for short reads, EOF and errors (exit 36). The Redis probe completed both [Linux SAVE sequences](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) and loaded one key on restart, then stopped at `PAUSE`. Support that hint and check the recovered value.
 
 ## Limits
 

@@ -9,7 +9,7 @@
 | 命令 | 验证范围 |
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
-| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 29 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
+| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 30 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
 | `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 | `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | 使用 Windows CLI 运行两份外部 [BuildKit](#buildkit) 产物，可与 `-Full` 同用。 |

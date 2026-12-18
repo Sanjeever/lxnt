@@ -25,6 +25,7 @@ const (
 	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
+	sysReadv         = 19
 	sysWritev        = 20
 	sysPipe          = 22
 	sysDup           = 32
@@ -152,6 +153,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	switch c.number {
 	case sysRead:
 		result, err := t.read(uint32(c.args[0]), c.args[1], c.args[2])
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, result)
+	case sysReadv:
+		result, err := t.readv(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {
 			return 0, false, err
 		}
@@ -526,6 +533,46 @@ func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 
 type buffer struct{ addr, size uint64 }
 
+func (t *Task) readv(fd uint32, addr, count uint64) (int64, error) {
+	switch t.descriptor(fd) {
+	case fileFD:
+		if t.fds[fd].flags&3 == 1 {
+			return ebadf, nil
+		}
+	case closedFD, stdoutFD, stderrFD, pipeWriteFD:
+		return ebadf, nil
+	case rootFD:
+		return eisdir, nil
+	default:
+		return enosys, nil
+	}
+	vectors, errno := t.iovecs(addr, count)
+	if errno != 0 {
+		return errno, nil
+	}
+	var done int64
+	for _, v := range vectors {
+		if v.size == 0 {
+			continue
+		}
+		n, err := t.read(fd, v.addr, v.size)
+		if err != nil {
+			return 0, err
+		}
+		if n < 0 {
+			if done == 0 {
+				return n, nil
+			}
+			break
+		}
+		done += n
+		if uint64(n) < v.size {
+			break
+		}
+	}
+	return done, nil
+}
+
 func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 	switch t.descriptor(fd) {
 	case fileFD:
@@ -536,15 +583,24 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 	default:
 		return ebadf, nil
 	}
+	vectors, errno := t.iovecs(addr, count)
+	if errno != 0 || len(vectors) == 0 {
+		return errno, nil
+	}
+	return t.writeBuffers(fd, vectors)
+}
+
+// 在传输前复制向量表，来宾目标缓冲区可以覆盖表本身。
+func (t *Task) iovecs(addr, count uint64) ([]buffer, int64) {
 	if count > 1024 {
-		return einval, nil
+		return nil, einval
 	}
 	if count == 0 {
-		return 0, nil
+		return nil, 0
 	}
 	raw := t.buf[:count*16]
 	if err := t.Memory.Read(addr, raw); err != nil {
-		return efault, nil
+		return nil, efault
 	}
 	vectors := make([]buffer, count)
 	var total uint64
@@ -552,12 +608,12 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 		v := raw[i*16:]
 		size := binary.LittleEndian.Uint64(v[8:])
 		if size > 1<<63-1-total {
-			return einval, nil
+			return nil, einval
 		}
 		total += size
 		vectors[i] = buffer{binary.LittleEndian.Uint64(v), size}
 	}
-	return t.writeBuffers(fd, vectors)
+	return vectors, 0
 }
 
 func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {

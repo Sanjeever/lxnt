@@ -60,6 +60,29 @@ func TestFileStatusFlags(t *testing.T) {
 	}
 }
 
+func TestReadVectors(t *testing.T) {
+	mem := make(data, 96)
+	copy(mem[80:], "input\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "input", Data: []byte("abcdef")}})
+	if task.open(80, 0, 0) != 3 || task.dup2(3, 4) != 4 {
+		t.Fatal("open and duplicate")
+	}
+	// 首段覆盖后续向量表。最后一段不可写，返回前两段已读的字节数。
+	for i, v := range []uint64{16, 2, 60, 2, 96, 1} {
+		binary.LittleEndian.PutUint64(mem[i*8:], v)
+	}
+	if n, err := task.readv(3, 0, 3); err != nil || n != 4 || string(mem[16:18]) != "ab" || string(mem[60:62]) != "cd" {
+		t.Fatalf("partial readv: %d %v %q", n, err, mem)
+	}
+	if n, err := task.readv(4, 32, 1); err != nil || n != efault {
+		t.Fatalf("bad destination: %d %v", n, err)
+	}
+	if n, err := task.read(4, 64, 4); err != nil || n != 2 || string(mem[64:66]) != "ef" {
+		t.Fatalf("shared offset: %d %v %q", n, err, mem[64:66])
+	}
+}
+
 func TestWriteVectors(t *testing.T) {
 	mem := make(data, 64)
 	var out bytes.Buffer
