@@ -550,6 +550,11 @@ func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {
 func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(out) {
+	case socketFD:
+		dst = t.fds[out].stream.host
+		if dst == nil {
+			return enosys, nil
+		}
 	case stdoutFD:
 		dst = t.Stdout
 	case stderrFD:
@@ -567,14 +572,22 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	default:
 		return ebadf, nil
 	}
-	if offset != 0 {
-		return enosys, nil
-	}
 	entry := &t.fds[in]
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
-	b, err := t.Files[entry.node-1].readAt(uint64(entry.cursor), count, t.buf[:])
+	pos := uint64(entry.cursor)
+	var raw [8]byte
+	if offset != 0 {
+		if t.Memory.Read(offset, raw[:]) != nil || t.Memory.WritablePrefix(offset, len(raw)) != len(raw) {
+			return efault, nil
+		}
+		pos = binary.LittleEndian.Uint64(raw[:])
+		if int64(pos) < 0 {
+			return einval, nil
+		}
+	}
+	b, err := t.Files[entry.node-1].readAt(pos, count, t.buf[:])
 	if err != nil || len(b) == 0 {
 		return 0, err
 	}
@@ -582,7 +595,14 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	if written == 0 && err != nil {
 		return 0, fmt.Errorf("sendfile to guest fd %d: %w", out, err)
 	}
-	entry.cursor += uint32(written)
+	if offset == 0 {
+		entry.cursor += uint32(written)
+	} else {
+		binary.LittleEndian.PutUint64(raw[:], pos+uint64(written))
+		if t.Memory.Write(offset, raw[:]) != nil {
+			return efault, nil
+		}
+	}
 	return int64(written), nil
 }
 

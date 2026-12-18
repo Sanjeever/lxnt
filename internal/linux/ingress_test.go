@@ -1,11 +1,48 @@
 package linux
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
 	"testing"
 )
+
+type fileClient struct {
+	Client
+	output bytes.Buffer
+}
+
+func (c *fileClient) Write(b []byte) (int, error) {
+	return c.output.Write(b[:min(len(b), 2)])
+}
+
+func TestSendfileToPublishedSocket(t *testing.T) {
+	mem := make(data, 32)
+	copy(mem, "page\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "page", Data: []byte("abcd")}})
+	if task.open(0, 0, 0) != 3 || task.socket(afInet, sockStream, 0) != 4 {
+		t.Fatal("setup")
+	}
+	client := new(fileClient)
+	task.fds[4].stream.host = client
+	binary.LittleEndian.PutUint64(mem[8:], 1)
+	if n, err := task.sendfile(4, 3, 8, 4); n != 2 || err != nil || client.output.String() != "bc" ||
+		binary.LittleEndian.Uint64(mem[8:]) != 3 || task.fds[3].cursor != 0 {
+		t.Fatalf("explicit offset: %d, %q, %v", n, client.output.String(), err)
+	}
+	if n, err := task.sendfile(4, 3, 0, 4); n != 2 || err != nil || client.output.String() != "bcab" ||
+		task.fds[3].cursor != 2 {
+		t.Fatalf("implicit offset: %d, %q, %v", n, client.output.String(), err)
+	}
+	binary.LittleEndian.PutUint64(mem[8:], ^uint64(0))
+	for offset, want := range map[uint64]int64{8: einval, 25: efault} {
+		if n, err := task.sendfile(4, 3, offset, 4); n != want || err != nil || client.output.String() != "bcab" {
+			t.Fatalf("bad offset: %d %v", n, err)
+		}
+	}
+}
 
 func TestPublishedWildcard(t *testing.T) {
 	mem := make(data, 64)

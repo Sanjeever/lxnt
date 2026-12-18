@@ -48,7 +48,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `pipe`, `pipe2` | 22, 293 | Allocate a 64 KiB guest FIFO. Support O_CLOEXEC and O_NONBLOCK. Nonblocking writes up to 4096 bytes complete atomically or return EAGAIN. Reads drain buffered data before EOF. Blocking operations and writes requiring SIGPIPE stop execution with a diagnostic. |
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
-| `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
+| `sendfile` | 40 | Copy a regular file to an output stream or published connection. Advance the supplied 64-bit offset or, with a null pointer, the shared cursor by the number of bytes sent. Stdin returns EINVAL. |
 | `socket` | 41 | Create an unbound IPv4 TCP stream with optional SOCK_NONBLOCK and SOCK_CLOEXEC. No host socket is opened. IPv6 returns EAFNOSUPPORT. |
 | `connect`, `accept`, `accept4`, `listen` | 42, 43, 288, 50 | Connect to a bound listener within the same invocation. Up to 128 pending connections share the guest root. Each direction buffers 64 KiB. Nonblocking connect and waits that would block are unsupported. |
 | `recvfrom` | 45 | Receive stream data with flags 0 and no source address. Use the same readiness and memory checks as read. |
