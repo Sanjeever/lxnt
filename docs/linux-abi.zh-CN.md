@@ -37,7 +37,7 @@
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。尚未实现信号投递。 |
 | `ioctl` | 16 | 标准流和目录都不是终端，窗口大小查询返回 ENOTTY。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
-| `pipe` | 22 | 分配 64 KiB 来宾管道。最后一个写端关闭后，读完缓冲数据再返回 EOF。遇到阻塞操作或需要投递 SIGPIPE 的写入时，停止执行并报告诊断。 |
+| `pipe`、`pipe2` | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的非阻塞写入原子完成或返回 EAGAIN。读完缓冲数据后返回 EOF。遇到阻塞操作或需要投递 SIGPIPE 的写入时，停止执行并报告诊断。 |
 | `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
@@ -51,7 +51,7 @@
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
-| `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
+| `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | `getcwd` | 79 | 返回来宾工作目录 `/` 和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
 | `chdir` | 80 | 在来宾内部解析路径。当前目录只有根目录，普通文件返回 ENOTDIR。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |

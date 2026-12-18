@@ -19,7 +19,7 @@
 
 ## 下一步
 
-1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 已通过 listen。Windows 跟踪显示 musl 在创建首个后台线程时调用 clone（56），标志为 `0x7d0f00`，返回 ENOSYS，Redis 退出 1。更早的 pipe2 和 F_SETFL 也返回 ENOSYS。
+1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Windows 跟踪显示 pipe2、listen 和 F_SETFL 均成功。创建首个后台线程时，musl 调用 clone（56），标志为 `0x7d0f00`，返回 ENOSYS，Redis 退出 1。来宾日志显示“No such file or directory”。先验证共享内存、TLS、TID 写回和 futex 等待，再复测 Redis。
 2. 在 Windows 上验证线程创建和显式的宿主端口映射，再检查 SET、GET、关闭和端口释放。单独检查持久化。
 
 ## 限制

@@ -33,6 +33,37 @@ func TestPollPipes(t *testing.T) {
 	}
 }
 
+func TestNonblockingPipe(t *testing.T) {
+	mem := make(data, pipeCapacity)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.pipe2(0, 1) != einval || task.pipe2(0, nonblockFlag|cloexecFlag) != 0 ||
+		task.fcntl(3, 1, 0) != 1 || task.fcntl(4, 1, 0) != 1 || task.fcntl(3, 0, 0) != 5 ||
+		task.fcntl(5, 1, 0) != 0 || task.fcntl(5, 3, 0) != nonblockFlag {
+		t.Fatal("flags and duplicate")
+	}
+	if n, err := task.read(5, 0, 1); n != eagain || err != nil {
+		t.Fatalf("empty read: %d %v", n, err)
+	}
+	if task.fcntl(5, 4, largefileFlag) != 0 || task.fcntl(3, 3, 0) != 0 || task.fcntl(4, 3, 0) != nonblockFlag|1 {
+		t.Fatal("status flags are per open file")
+	}
+	if n, err := task.write(4, 0, pipeCapacity-4096); n != pipeCapacity-4096 || err != nil {
+		t.Fatalf("fill: %d %v", n, err)
+	}
+	if n, err := task.writeBuffers(4, []buffer{{0, 2048}, {0, 6144}}); n != 4096 || err != nil {
+		t.Fatalf("large write: %d %v", n, err)
+	}
+	if n, err := task.write(4, 0, 1); n != eagain || err != nil {
+		t.Fatalf("full write: %d %v", n, err)
+	}
+	if n, err := task.read(3, 0, 1); n != 1 || err != nil {
+		t.Fatal("drain one byte")
+	}
+	if n, err := task.write(4, 0, 4096); n != eagain || err != nil || task.fds[4].pipe.data.Len() != pipeCapacity-1 {
+		t.Fatal("partial atomic write")
+	}
+}
+
 func TestPipeLifetime(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)

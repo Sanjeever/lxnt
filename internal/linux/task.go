@@ -68,6 +68,7 @@ const (
 	sysEpollPwait    = 281
 	sysAccept4       = 288
 	sysEpollCreate1  = 291
+	sysPipe2         = 293
 	sysPrlimit64     = 302
 
 	archSetFS    = 0x1002
@@ -235,6 +236,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysPipe:
 		complete(r, t.pipe(c.args[0]))
+	case sysPipe2:
+		complete(r, t.pipe2(c.args[0], uint32(c.args[1])))
 	case sysDup:
 		fd := uint32(c.args[0])
 		if t.descriptor(fd) == closedFD {
@@ -432,7 +435,11 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 		return t.readPipe(p, addr, count)
 	}
 	if kind == pipeReadFD {
-		return t.readPipe(t.fds[fd].pipe, addr, count)
+		entry := t.fds[fd]
+		if count != 0 && entry.flags&nonblockFlag != 0 && entry.pipe.data.Len() == 0 && entry.pipe.writers != 0 {
+			return eagain, nil
+		}
+		return t.readPipe(entry.pipe, addr, count)
 	}
 	if kind == fileFD {
 		entry := &t.fds[fd]
@@ -530,7 +537,7 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	case fileFD:
 		return t.writeFile(t.fds[fd].openFile, vectors), nil
 	case pipeWriteFD:
-		return t.writePipe(t.fds[fd].pipe, vectors)
+		return t.writePipe(t.fds[fd].openFile, vectors)
 	case stdoutFD:
 		dst = t.Stdout
 	case stderrFD:

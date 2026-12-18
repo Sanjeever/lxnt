@@ -44,14 +44,17 @@ const (
 )
 
 const (
-	eacces     = -13
-	enodev     = -19
-	eisdir     = -21
-	emfile     = -24
-	enotdir    = -20
-	enotty     = -25
-	enospc     = -28
-	appendFlag = 0x400
+	eacces        = -13
+	enodev        = -19
+	eisdir        = -21
+	emfile        = -24
+	enotdir       = -20
+	enotty        = -25
+	enospc        = -28
+	appendFlag    = 0x400
+	nonblockFlag  = 0x800
+	largefileFlag = 0x8000
+	cloexecFlag   = 0x80000
 )
 
 func (t *Task) descriptor(fd uint32) descriptor {
@@ -65,12 +68,9 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	const (
 		create    = 0x40
 		truncate  = 0x200
-		nonblock  = 0x800
-		largefile = 0x8000
 		directory = 0x10000
-		cloexec   = 0x80000
 	)
-	if flags&^(3|create|truncate|appendFlag|nonblock|largefile|directory|cloexec) != 0 ||
+	if flags&^(3|create|truncate|appendFlag|nonblockFlag|largefileFlag|directory|cloexecFlag) != 0 ||
 		flags&3 == 3 || flags&create != 0 && flags&directory != 0 {
 		return einval
 	}
@@ -97,8 +97,8 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	} else if flags&(3|create|truncate) != 0 {
 		return eisdir
 	}
-	file := &openFile{kind: kind, node: node, flags: flags&^(cloexec|create|truncate) | largefile}
-	fd := t.install(0, file, flags&cloexec != 0)
+	file := &openFile{kind: kind, node: node, flags: flags&^(cloexecFlag|create|truncate) | largefileFlag}
+	fd := t.install(0, file, flags&cloexecFlag != 0)
 	if fd < 0 {
 		return fd
 	}
@@ -168,10 +168,11 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		t.fds[fd].cloexec = arg&1 != 0
 	case 4: // F_SETFL
 		entry := t.fds[fd].openFile
-		if entry.stream == nil || uint32(arg)&^(sockNonblock|3) != 0 {
+		// musl 可附带 O_LARGEFILE。F_SETFL 不改访问模式和该标志。
+		if entry.stream == nil && entry.pipe == nil || uint32(arg)&^(nonblockFlag|largefileFlag|3) != 0 {
 			return enosys
 		}
-		entry.flags = entry.flags&^sockNonblock | uint32(arg)&sockNonblock
+		entry.flags = entry.flags&^nonblockFlag | uint32(arg)&nonblockFlag
 	case 3: // F_GETFL
 		return int64(t.fds[fd].flags)
 	default:

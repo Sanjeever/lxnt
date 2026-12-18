@@ -9,8 +9,8 @@ const (
 	afInet        = 2
 	sockStream    = 1
 	ipprotoTCP    = 6
-	sockNonblock  = 0x800
-	sockCloexec   = 0x80000
+	sockNonblock  = nonblockFlag
+	sockCloexec   = cloexecFlag
 	solSocket     = 1
 	soReuseAddr   = 2
 	soType        = 3

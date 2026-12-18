@@ -96,12 +96,20 @@ func (p *pipe) ref(kind descriptor, delta int) {
 }
 
 func (t *Task) pipe(addr uint64) int64 {
+	return t.pipe2(addr, 0)
+}
+
+func (t *Task) pipe2(addr uint64, flags uint32) int64 {
+	if flags&^(nonblockFlag|cloexecFlag) != 0 {
+		return einval
+	}
 	p := new(pipe)
-	r := t.install(0, &openFile{kind: pipeReadFD, pipe: p}, false)
+	cloexec := flags&cloexecFlag != 0
+	r := t.install(0, &openFile{kind: pipeReadFD, pipe: p, flags: flags & nonblockFlag}, cloexec)
 	if r < 0 {
 		return r
 	}
-	w := t.install(uint32(r)+1, &openFile{kind: pipeWriteFD, flags: 1, pipe: p}, false)
+	w := t.install(uint32(r)+1, &openFile{kind: pipeWriteFD, flags: 1 | flags&nonblockFlag, pipe: p}, cloexec)
 	if w < 0 {
 		t.close(uint32(r))
 		return w
@@ -138,7 +146,8 @@ func (t *Task) readPipe(p *pipe, addr, count uint64) (int64, error) {
 	return int64(n), nil
 }
 
-func (t *Task) writePipe(p *pipe, vectors []buffer) (int64, error) {
+func (t *Task) writePipe(entry *openFile, vectors []buffer) (int64, error) {
+	p := entry.pipe
 	var size uint64
 	for _, v := range vectors {
 		size += v.size
@@ -149,18 +158,29 @@ func (t *Task) writePipe(p *pipe, vectors []buffer) (int64, error) {
 	if p.readers == 0 {
 		return 0, errors.New("guest pipe write requires SIGPIPE delivery")
 	}
-	if size > uint64(pipeCapacity-p.data.Len()) {
-		return 0, errors.New("guest pipe write would block")
+	if free := uint64(pipeCapacity - p.data.Len()); size > free {
+		if entry.flags&nonblockFlag == 0 {
+			return 0, errors.New("guest pipe write would block")
+		}
+		// PIPE_BUF 以内的写入必须原子完成，较长请求可短写。
+		if size <= 4096 || free == 0 {
+			return eagain, nil
+		}
+		size = free
 	}
 	// 提交前读取全部向量，错误时保留原有队列。
 	p.data.Grow(int(size))
 	dst := p.data.AvailableBuffer()[:size]
 	offset := uint64(0)
 	for _, v := range vectors {
-		if err := t.Memory.Read(v.addr, dst[offset:offset+v.size]); err != nil {
+		n := min(v.size, size-offset)
+		if err := t.Memory.Read(v.addr, dst[offset:offset+n]); err != nil {
 			return efault, nil
 		}
-		offset += v.size
+		offset += n
+		if offset == size {
+			break
+		}
 	}
 	p.data.Write(dst)
 	return int64(size), nil
