@@ -104,6 +104,7 @@ type Memory interface {
 	WritablePrefix(addr uint64, size int) int
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool)
 	Protect(addr, length uint64, read, write bool) bool
 	Unmap(addr, length uint64) bool
@@ -409,6 +410,7 @@ func (t *Task) getrandom(addr, count uint64, flags uint32) (int64, error) {
 
 func (t *Task) mmap(args [6]uint64) int64 {
 	const (
+		shared    = 0x01
 		private   = 0x02
 		fixed     = 0x10
 		anonymous = 0x20
@@ -444,11 +446,19 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		}
 		return int64(base)
 	}
-	if flags&^fixed != private|anonymous || prot&^3 != 0 {
+	if prot&^3 != 0 {
+		return einval
+	}
+	mapPages := t.Memory.MapAnonymous
+	switch flags &^ fixed {
+	case shared | anonymous:
+		mapPages = t.Memory.MapSharedAnonymous
+	case private | anonymous:
+	default:
 		return einval
 	}
 	// x86-64 用户态可读写权限包含读取能力。
-	base, ok := t.Memory.MapAnonymous(addr, size, prot != 0, prot&2 != 0, flags&fixed != 0)
+	base, ok := mapPages(addr, size, prot != 0, prot&2 != 0, flags&fixed != 0)
 	if !ok {
 		return enomem
 	}

@@ -38,7 +38,7 @@ When the backend stops for `write(1, buf, n)`, the ABI layer looks up guest desc
 
 Guest threads share one interpreter execution loop. The runner switches runnable contexts at syscall boundaries or after a 4096-instruction slice. A repeated string instruction finishes before switching. Each context retains its own stack pointer, registers, TLS base and signal mask. The Linux layer tracks TIDs, shared memory, file descriptors and futex queues. No host thread runs guest instructions in parallel.
 
-The runner executes one guest task at a time. On fork it copies the CPU state and mapped bytes, then runs the child until exit. The parent resumes with the child PID. The Linux layer retains the exit status until wait4. All tasks in one invocation draw from the same instruction budget. A child fault stops the run with a diagnostic.
+The runner executes one guest task at a time. On fork it copies the CPU state and private memory, shares anonymous MAP_SHARED pages, then runs the child until exit. The parent resumes with the child PID. The Linux layer retains the exit status until wait4. All tasks in one invocation draw from the same instruction budget. A child fault stops the run with a diagnostic.
 
 Parent and child have separate descriptor tables. Entries refer to shared open files, including their offsets and pipe endpoints. Each invocation has its own in-memory root. Children can create files that the parent reads, while imported snapshots stay read-only. The [ABI reference](linux-abi.md) lists limits on forks, pipe capacity and file storage.
 

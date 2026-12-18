@@ -140,6 +140,9 @@ func (data) MapFile(uint64, uint64, bool, bool, bool, bool, []byte) (uint64, boo
 func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")
 }
+func (data) MapSharedAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
+	panic("unexpected shared mmap on a fixed test buffer")
+}
 func (data) Unmap(uint64, uint64) bool { panic("unexpected munmap on a fixed test buffer") }
 func (data) Protect(uint64, uint64, bool, bool) bool {
 	panic("unexpected mprotect on a fixed test buffer")

@@ -19,7 +19,7 @@ func TestDemandZeroPages(t *testing.T) {
 		t.Fatal("write through read-only page")
 	}
 	for _, r := range m.regions {
-		if !r.shared || &r.data[0] != &zeroPage[0] {
+		if !r.copyOnWrite || &r.data[0] != &zeroPage[0] {
 			t.Fatal("read or rejected write allocated page storage")
 		}
 	}
@@ -27,7 +27,7 @@ func TestDemandZeroPages(t *testing.T) {
 	if !child.Protect(base+pageSize, pageSize, true, true) || child.Write(base+pageSize-1, []byte{3, 4}) != nil {
 		t.Fatal("child write across two pages")
 	}
-	if !child.regions[2].shared || child.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{3, 4}) {
+	if !child.regions[2].copyOnWrite || child.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{3, 4}) {
 		t.Fatal("unexpected child page contents or allocation")
 	}
 	if m.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{0, 0}) {
@@ -36,6 +36,31 @@ func TestDemandZeroPages(t *testing.T) {
 	if _, ok := child.MapAnonymous(base, pageSize, true, true, true); !ok ||
 		child.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{0, 4}) {
 		t.Fatal("fixed replacement did not reset just the first page")
+	}
+}
+
+func TestSharedAnonymousFork(t *testing.T) {
+	parent := &Memory{heapBase: pageSize}
+	base, ok := parent.MapSharedAnonymous(0, 1280, true, true, false)
+	if !ok || parent.dynamicPages != 1 {
+		t.Fatal("map shared page")
+	}
+	child := parent.Fork()
+	var b [1]byte
+	if child.Write(base, []byte{42}) != nil || parent.Read(base, b[:]) != nil || b[0] != 42 {
+		t.Fatal("first child write not shared")
+	}
+	if !child.Protect(base, pageSize, true, false) || child.Write(base, []byte{1}) == nil ||
+		parent.Write(base, []byte{17}) != nil || child.Read(base, b[:]) != nil || b[0] != 17 {
+		t.Fatal("protection must be local and data shared")
+	}
+	if !child.Unmap(base, pageSize) || child.dynamicPages != 0 || parent.dynamicPages != 1 ||
+		parent.Read(base, b[:]) != nil || b[0] != 17 {
+		t.Fatal("child unmap changed parent")
+	}
+	if _, ok := child.MapSharedAnonymous(base, 1280, true, true, true); !ok ||
+		child.Read(base, b[:]) != nil || b[0] != 0 || parent.Read(base, b[:]) != nil || b[0] != 17 {
+		t.Fatal("independent mappings aliased")
 	}
 }
 

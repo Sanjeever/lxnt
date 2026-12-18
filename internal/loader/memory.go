@@ -23,11 +23,12 @@ type Memory struct {
 }
 
 type region struct {
-	base    uint64
-	flags   elf.ProgFlag
-	data    []byte
-	pastEOF bool
-	shared  bool
+	base        uint64
+	flags       elf.ProgFlag
+	data        []byte
+	pastEOF     bool
+	copyOnWrite bool
+	shared      bool
 }
 
 func (img *Image) Map(argv ...string) (*Memory, error) {
@@ -103,7 +104,7 @@ func (m *Memory) Fork() *Memory {
 	child := *m
 	child.regions = slices.Clone(m.regions)
 	for i := range child.regions {
-		if !m.regions[i].shared {
+		if !m.regions[i].copyOnWrite && !m.regions[i].shared {
 			child.regions[i].data = slices.Clone(m.regions[i].data)
 		}
 	}
@@ -159,9 +160,9 @@ func (m *Memory) transfer(addr uint64, buf []byte, access elf.ProgFlag) (int, er
 	for i, done := first, 0; done < n; i++ {
 		r := &m.regions[i]
 		// span 已检查整个写入范围，跨页失败不会修改任何一页。
-		if access == elf.PF_W && r.shared {
+		if access == elf.PF_W && r.copyOnWrite {
 			r.data = slices.Clone(r.data)
-			r.shared = false
+			r.copyOnWrite = false
 		}
 		data := r.data[addr+uint64(done)-r.base:]
 		if access == elf.PF_W {
