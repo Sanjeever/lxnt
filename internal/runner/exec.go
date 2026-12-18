@@ -85,6 +85,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		defer task.CloseDescriptors()
 	}
 	task.LoadFiles(files)
+	task.SyncVolume = o.Save
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()

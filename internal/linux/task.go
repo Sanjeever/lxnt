@@ -47,6 +47,8 @@ const (
 	sysExit          = 60
 	sysWait4         = 61
 	sysFcntl         = 72
+	sysFsync         = 74
+	sysFdatasync     = 75
 	sysGetcwd        = 79
 	sysChdir         = 80
 	sysGetrlimit     = 97
@@ -106,6 +108,7 @@ type guestRoot struct {
 	lastID       int32
 	Files        []File
 	FilesChanged bool
+	SyncVolume   func([]File) error
 	ports        map[uint16][]*tcpStream
 	pending      int
 	rootCreated  time.Time
@@ -270,6 +273,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.dup2(uint32(c.args[0]), uint32(c.args[1])))
 	case sysFcntl:
 		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
+	case sysFsync, sysFdatasync:
+		complete(r, t.syncFile(uint32(c.args[0])))
 	case sysIoctl:
 		if t.descriptor(uint32(c.args[0])) == closedFD {
 			complete(r, ebadf)

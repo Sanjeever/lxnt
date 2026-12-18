@@ -52,7 +52,9 @@ The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/bl
 
 The Linux amd64 profile combines Entrypoint and Cmd, passes Env and requires a command path like `/app` or `./app`. It supports working directory `/` and guest identity 1000:1000, the runner's default. Use static or self-relocating executables. Registry pulls, nested indexes, subdirectories, links and image-declared volumes are unsupported.
 
-`run --volume <dir>` gives the writable root a lifetime independent of the foreground process. An exclusive file handle protects each volume on Windows. Guest names stay inside a ZIP archive and never become host paths. The runner restores modes and bytes, charges them against the writable quota and rejects name collisions with image files or mounts. After a guest exit, it writes a new archive and replaces the previous one. Cancellation and runtime faults discard pending edits. Power-loss recovery and concurrent sharing remain unverified.
+`run --volume <dir>` gives the writable root a lifetime independent of the foreground process. An exclusive file handle protects each volume on Windows. Guest names stay inside a ZIP archive and never become host paths. The runner restores modes and bytes, charges them against the writable quota and rejects name collisions with image files or mounts.
+
+Guest exit or explicit [file or directory synchronization](linux-abi.md) commits pending changes across the volume. LXNT writes a new archive, flushes it with `File.Sync`, closes it and replaces the previous archive. Cancellation and runtime faults discard edits since the last commit. Power-loss recovery and concurrent sharing remain unverified.
 
 ## From runner to engine
 

@@ -21,6 +21,32 @@ func (t *Task) LoadFiles(files []File) {
 	}
 }
 
+func (t *Task) syncFile(fd uint32) int64 {
+	switch t.descriptor(fd) {
+	case closedFD:
+		return ebadf
+	case fileFD:
+		if !t.Files[t.fds[fd].node-1].Created {
+			return enosys
+		}
+	case rootFD:
+	default:
+		return einval
+	}
+	if t.SyncVolume == nil {
+		return enosys
+	}
+	// 卷作为单个归档提交。文件和目录同步都覆盖当前全部可写文件。
+	if t.FilesChanged {
+		if err := t.SyncVolume(t.Files); err != nil {
+			const eio = -5
+			return eio
+		}
+		t.FilesChanged = false
+	}
+	return 0
+}
+
 func (f *File) permissions() uint32 {
 	if f.Executable {
 		return 0o555

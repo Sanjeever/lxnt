@@ -35,7 +35,7 @@
 ## 下一步
 
 1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. [Linux Redis 跟踪](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)记录了两次成功的 SAVE，每次依次执行文件 `fsync`、`rename` 和目录 `fdatasync`。重启后读取到第二次保存的值。Windows 仍在 `fsync` 处报告 “Function not implemented”。下一步实现卷同步和文件替换，再验证重启读取。
+2. [Linux Redis 跟踪](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)记录了两次成功的 SAVE，每次依次执行文件 `fsync`、`rename` 和目录 `fdatasync`。重启后读取到第二次保存的值。[卷同步测试](internal/linux/file_test.go)覆盖错误和待写状态。下一步实现文件替换，再在 Windows 验证重启读取。
 
 ## 限制
 

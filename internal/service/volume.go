@@ -96,6 +96,9 @@ func (v *Volume) Save(files []linux.File) error {
 	}
 	defer os.Remove(tmp.Name())
 	err = writeVolume(tmp, files)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}

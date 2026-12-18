@@ -60,7 +60,7 @@ Full verification creates a pinned Redis 7.2.11 OCI layout locally. The followin
 
 Use `run --bind <path>` for a trusted regular file or a flat directory of regular files. LXNT opens the files at startup and exposes their basenames read-only in the guest root. In-place edits are visible. Restart to pick up new names. The mount shares the image's 16 MiB and 256-name limits. Duplicate names, links, subdirectories, execution and memory mapping of mounted files are unsupported.
 
-Add `--volume .tmp/data` to persist files created in the guest root across runs. Use a new directory on first use and reuse the same path on subsequent runs. Each volume allows one writer and holds up to 16 MiB. Guest exits, including nonzero exits, save changes. Host cancellation and execution faults discard changes. Removing a service leaves its [volume](docs/architecture.md#local-oci-images) intact.
+Add `--volume .tmp/data` to persist files created in the guest root across runs. Use a new directory on first use and reuse the same path on subsequent runs. Each volume allows one writer and holds up to 16 MiB. Guest exits, including nonzero exits, save changes. A successful guest `fsync` or `fdatasync` saves the entire volume. Host cancellation and execution faults discard changes since the last save. Removing a service leaves its [volume](docs/architecture.md#local-oci-images) intact.
 
 ## Manage a foreground service
 

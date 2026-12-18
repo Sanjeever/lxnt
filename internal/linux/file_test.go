@@ -5,9 +5,52 @@ import (
 	"encoding/binary"
 	"io"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 type liveFile struct{ *bytes.Reader }
+
+func TestVolumeSync(t *testing.T) {
+	mem := data("new\x00.\x00image\x00x")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "image"}})
+	if task.open(0, 0x41, 0600) != 3 || task.open(4, 0, 0) != 4 || task.open(6, 0, 0) != 5 {
+		t.Fatal("open file, directory and image")
+	}
+	check := func(nr, fd uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: fd}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("sync %d fd %d: %d, %v", nr, fd, int64(r[cpu.RAX]), err)
+		}
+	}
+	check(74, 3, enosys)
+	var snapshots []string
+	task.SyncVolume = func(files []File) error {
+		snapshots = append(snapshots, string(files[1].Data))
+		if len(snapshots) == 1 {
+			return io.ErrShortWrite
+		}
+		return nil
+	}
+	check(74, 6, ebadf)
+	check(74, 1, einval)
+	check(74, 5, enosys)
+	check(74, 3, -5)
+	if !task.FilesChanged {
+		t.Fatal("lost pending edits on failed sync")
+	}
+	check(74, 3, 0)
+	check(75, 4, 0)
+	if n, err := task.write(3, 12, 1); n != 1 || err != nil {
+		t.Fatalf("write: %d %v", n, err)
+	}
+	check(75, 4, 0)
+	if task.FilesChanged || len(snapshots) != 3 || snapshots[0] != "" || snapshots[1] != "" || snapshots[2] != "x" {
+		t.Fatalf("snapshots %q, dirty %v", snapshots, task.FilesChanged)
+	}
+}
 
 func (f liveFile) Size() (int64, error) { return f.Reader.Size(), nil }
 
