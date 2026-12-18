@@ -752,6 +752,25 @@ type readOnly struct{ code }
 
 func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }
 
+func TestMemoryBitTest(t *testing.T) {
+	for _, tc := range []struct {
+		index byte
+		carry uint64
+	}{{12, 1}, {13, 0}, {44, 1}} {
+		mem := readOnly{code{0x0f, 0xba, 0x27, tc.index, 0, 0x10, 0, 0}}
+		c := New(mem, 0, 0, 1)
+		c.Regs[RDI], c.flags = 4, 0x247^tc.carry
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 4 || c.flags != 0x246|tc.carry {
+			t.Errorf("bit %d: flags %#x, ip %d, %v", tc.index, c.flags, c.IP, err)
+		}
+	}
+	c := New(code{0x0f, 0xba, 0x27, 12, 0, 0x10}, 0, 0, 1)
+	c.Regs[RDI] = 4
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.flags != 0x202 {
+		t.Fatalf("partial operand: flags %#x, ip %d, %v", c.flags, c.IP, err)
+	}
+}
+
 func TestExchange(t *testing.T) {
 	for _, tc := range []struct {
 		op      code

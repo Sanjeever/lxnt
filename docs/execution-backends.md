@@ -31,7 +31,7 @@ The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, 
 
 Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTTSD2SI, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result.
 
-Register BTR and immediate-index memory BTR copy the old bit to CF and clear it. A failed memory write leaves the flags unchanged.
+BT and BTR support register operands and immediate bit indices into memory. Both copy the selected bit to CF. BT reads the operand without writing it back. BTR clears the bit and leaves the flags unchanged if the memory write fails.
 
 The Redis request path uses 32/64-bit SHLD and SHRD, packed double bit masks (ANDPD, ANDNPD and ORPD) and the eight legacy scalar CMPSD predicates. RDB startup uses CVTSI2SS, DIVSS and CVTSS2SD. The interpreter rounds the division to single precision before widening the result and preserves the untouched XMM bits.
 

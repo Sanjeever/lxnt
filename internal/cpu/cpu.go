@@ -250,17 +250,6 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RDX] = uint64(int64(c.Regs[RAX]) >> 63)
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
-		case x86asm.BT:
-			base, ok := c.register(inst.Args[0])
-			if !ok {
-				return unsupported(c.IP, inst)
-			}
-			index, err := c.readOperand(inst, 1, next)
-			if err != nil {
-				return err
-			}
-			index &= uint64(bits.Len64(base.mask) - 1)
-			c.flags = c.flags&^1 | (base.read()>>index)&1
 		case x86asm.DIV:
 			if inst.DataSize != 64 && inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
 				return unsupported(c.IP, inst)
@@ -400,7 +389,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG,
-			x86asm.BSF, x86asm.BSR, x86asm.BTR, x86asm.BTC:
+			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTC:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
