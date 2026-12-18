@@ -10,6 +10,7 @@ type descriptor uint8
 type File struct {
 	Name       string
 	Link       string
+	HardLink   *HardLink
 	Directory  bool
 	Owner      *Owner
 	Data       []byte
@@ -21,6 +22,11 @@ type File struct {
 
 type Owner struct {
 	UID, GID uint32
+}
+
+// 只读镜像的多个目录项共享同一个来宾 inode。
+type HardLink struct {
+	Inode, Count uint64
 }
 
 type fdEntry struct {
@@ -141,6 +147,12 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 			t.Files = append(t.Files, File{})
 		}
 		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755}
+		if dir := findNode(t.Files, parent(missing)); dir != 0 {
+			d := t.Files[dir-1]
+			if d.Mode&0o2000 != 0 && d.Owner != nil {
+				t.Files[node-1].Owner = &Owner{UID: t.uid, GID: d.Owner.GID}
+			}
+		}
 		t.FilesChanged = true
 	} else if flags&truncate != 0 {
 		f := &t.Files[node-1]
@@ -256,6 +268,9 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 				continue
 			}
 			ino, kind = uint64(entry.cursor), 8
+			if f.HardLink != nil {
+				ino = f.HardLink.Inode
+			}
 			if f.Directory {
 				kind = 4
 			} else if f.Link != "" {

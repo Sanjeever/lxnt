@@ -15,7 +15,7 @@ import (
 
 const (
 	maxFiles     = linux.MaxFiles
-	maxRootBytes = 16 << 20
+	maxRootBytes = maxExpandedBytes
 )
 
 // 归档路径和链接始终保留在来宾文件表内。
@@ -31,6 +31,15 @@ func assemble(layers [][]byte) ([]linux.File, error) {
 		files = append(files, f)
 	}
 	slices.SortFunc(files, func(a, b linux.File) int { return strings.Compare(a.Name, b.Name) })
+	// 合并所有层后，按最终表中的首个名字分配 inode。
+	for i, f := range files {
+		if link := f.HardLink; link != nil {
+			if link.Count == 0 {
+				link.Inode = uint64(i) + 2
+			}
+			link.Count++
+		}
+	}
 	return files, nil
 }
 
@@ -75,7 +84,11 @@ func apply(root map[string]linux.File, data []byte) error {
 		if h.Size > remaining || len(add) >= maxFiles {
 			return fmt.Errorf("layer exceeds guest root limits")
 		}
-		if h.Mode&^0o1777 != 0 || h.Uid < 0 || h.Uid > math.MaxUint32 || h.Gid < 0 || h.Gid > math.MaxUint32 {
+		allowed := int64(0o1777)
+		if h.Typeflag == tar.TypeDir {
+			allowed |= 0o2000
+		}
+		if h.Mode&^allowed != 0 || h.Uid < 0 || h.Uid > math.MaxUint32 || h.Gid < 0 || h.Gid > math.MaxUint32 {
 			return fmt.Errorf("unsupported metadata for %q: mode %o, uid %d, gid %d", name, h.Mode, h.Uid, h.Gid)
 		}
 		f := linux.File{Name: name, Mode: uint32(h.Mode), Owner: &linux.Owner{UID: uint32(h.Uid), GID: uint32(h.Gid)}}
@@ -88,6 +101,18 @@ func apply(root map[string]linux.File, data []byte) error {
 			}
 		case tar.TypeDir:
 			f.Directory = true
+		case tar.TypeLink:
+			target := strings.TrimPrefix(h.Linkname, "./")
+			src, ok := add[target]
+			if !ok || src.Directory || src.Link != "" || h.Size != 0 {
+				return fmt.Errorf("expected earlier regular file for hard link %q to %q", name, h.Linkname)
+			}
+			if src.HardLink == nil {
+				src.HardLink = &linux.HardLink{}
+				add[target] = src
+			}
+			f = src
+			f.Name = name
 		case tar.TypeSymlink:
 			if h.Linkname == "" || len(h.Linkname) >= 4096 {
 				return fmt.Errorf("invalid symlink %q", name)
@@ -108,9 +133,16 @@ func apply(root map[string]linux.File, data []byte) error {
 		root[name] = f
 	}
 	total := 0
+	counted := make(map[*linux.HardLink]bool)
 	for _, f := range root {
 		if dir := path.Dir(f.Name); dir != "." && !root[dir].Directory {
 			return fmt.Errorf("missing or invalid parent directory for %q", f.Name)
+		}
+		if f.HardLink != nil {
+			if counted[f.HardLink] {
+				continue
+			}
+			counted[f.HardLink] = true
 		}
 		total += len(f.Data)
 	}

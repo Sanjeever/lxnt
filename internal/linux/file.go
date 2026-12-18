@@ -9,7 +9,7 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
-const MaxFiles = 1024
+const MaxFiles = 2048
 const MaxVolumeFiles = 256
 
 func (t *Task) canCreate(name string) int64 {

@@ -92,6 +92,27 @@ func TestWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestImportedMetadata(t *testing.T) {
+	mem := make(data, 512)
+	task := NewTask(mem, io.Discard, io.Discard)
+	link := &HardLink{Inode: 2, Count: 2}
+	task.LoadFiles([]File{
+		{Name: "a", HardLink: link}, {Name: "b", HardLink: link},
+		{Name: "dir", Directory: true, Mode: 02777, Owner: &Owner{GID: 42}},
+	})
+	copy(mem, "/\x00dir/item\x00")
+	if task.open(0, 0, 0) != 3 || task.getdents64(3, 64, 256) != 120 ||
+		binary.LittleEndian.Uint64(mem[112:]) != 2 || binary.LittleEndian.Uint64(mem[136:]) != 2 {
+		t.Fatal("different directory inode numbers for hard links")
+	}
+	if task.statNode(2, 64) != 0 || binary.LittleEndian.Uint64(mem[72:]) != 2 || binary.LittleEndian.Uint64(mem[80:]) != 2 {
+		t.Fatal("stat inode or link count")
+	}
+	if task.open(2, 0x41, 0600) != 4 || task.statNode(4, 64) != 0 || binary.LittleEndian.Uint32(mem[96:]) != 42 {
+		t.Fatal("new file did not inherit group from setgid directory")
+	}
+}
+
 func TestGuestTree(t *testing.T) {
 	mem := make(data, 1024)
 	task := NewTask(mem, io.Discard, io.Discard)

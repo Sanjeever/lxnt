@@ -64,6 +64,32 @@ func TestDirectoryLayers(t *testing.T) {
 	}
 }
 
+func TestLinkedImageFiles(t *testing.T) {
+	base := treeLayer(t,
+		tar.Header{Name: "dir/", Typeflag: tar.TypeDir, Mode: 02755, Gid: 42},
+		tar.Header{Name: "dir/item", Mode: 0644, Size: 3},
+		tar.Header{Name: "alias", Typeflag: tar.TypeLink, Linkname: "dir/item", Mode: 0644},
+	)
+	files, err := assemble([][]byte{base})
+	if err != nil || len(files) != 3 || files[1].Mode != 02755 || string(files[0].Data) != "elf" {
+		t.Fatalf("linked file and setgid directory: %+v, %v", files, err)
+	}
+	if link := files[0].HardLink; link == nil || link != files[2].HardLink || link.Count != 2 || link.Inode != 2 {
+		t.Fatal("hard links must share a guest inode")
+	}
+	files, err = assemble([][]byte{base, layer(t, entry{"dir/item", "other", 0644})})
+	if err != nil || string(files[0].Data) != "elf" || string(files[2].Data) != "other" || files[0].HardLink.Count != 1 {
+		t.Fatalf("replaced link destination: %+v, %v", files, err)
+	}
+	for _, target := range []string{"../item", "/item", "dir", "missing", "alias"} {
+		bad := treeLayer(t, tar.Header{Name: "dir/", Typeflag: tar.TypeDir, Mode: 0755},
+			tar.Header{Name: "alias", Typeflag: tar.TypeLink, Linkname: target})
+		if _, err := assemble([][]byte{bad}); err == nil {
+			t.Errorf("accepted hard link to %q", target)
+		}
+	}
+}
+
 func TestRejectUnrepresentableLayers(t *testing.T) {
 	for _, name := range []string{"/app", "../app", "dir/app", "dir\\app", ".", "..", ".wh.", ".wh..."} {
 		if _, err := assemble([][]byte{layer(t, entry{name, "", 0444})}); err == nil {
@@ -74,6 +100,7 @@ func TestRejectUnrepresentableLayers(t *testing.T) {
 		layer(t, entry{"a", "x", 0444}, entry{"./a", "y", 0444}),
 		layer(t, entry{".wh.a", "x", 0}),
 		layer(t, entry{"script", "x", 04755}),
+		layer(t, entry{"script", "x", 02755}),
 		layer(t, entry{"truncated", "1234", 0444})[:514],
 	} {
 		if _, err := assemble([][]byte{data}); err == nil {

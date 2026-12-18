@@ -21,7 +21,7 @@ $LASTEXITCODE
 
 The experimental `--interpreter <path>` option supplies an interpreter for a position-independent executable with PT_INTERP. See [progress](PROGRESS.md) for verified cases.
 
-Use `--file <path>` before the ELF path to copy a regular file into the empty guest root under its basename. Snapshots are read-only and limited to 256 imports and 16 MiB total. The guest can create another 16 MiB of files in memory. Up to 1024 names fit in the root, including imports. Child processes share these files. They disappear when the invocation ends.
+Use `--file <path>` before the ELF path to copy a regular file into the empty guest root under its basename. Snapshots are read-only and limited to 256 imports and 16 MiB total. The guest can create another 16 MiB of files in memory. Up to 2048 names fit in the root, including imports. Child processes share these files. They disappear when the invocation ends.
 
 Arguments following the ELF path are passed to the guest in order. Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
 
@@ -58,7 +58,7 @@ Full verification creates a pinned Redis 7.2.11 OCI layout locally. The followin
 .\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
 ```
 
-Use `run --bind <path>` for a trusted regular file or a flat directory of regular files. LXNT opens the files at startup and exposes their basenames read-only in the guest root. In-place edits are visible. Restart to pick up new names. The mount shares the image's 16 MiB and 256-name limits. Duplicate names, links, subdirectories, execution and memory mapping of mounted files are unsupported.
+Use `run --bind <path>` for a trusted regular file or a flat directory of regular files. LXNT opens the files at startup and exposes their basenames read-only in the guest root. In-place edits are visible. Restart to pick up new names. The mount shares a combined limit of 16 MiB and 256 names with the image. Duplicate names, links, subdirectories, execution and memory mapping of mounted files are unsupported.
 
 Add `--volume .tmp/data` to persist files in the image's declared volume directory, or the guest root if none is declared. Use a new directory on first use and reuse the same path on subsequent runs. Each volume allows one writer and holds up to 256 files totaling 16 MiB. Guest exits, including nonzero exits, save changes. A successful guest `fsync` or `fdatasync` saves the entire volume. Host cancellation and execution faults discard changes since the last save. Removing a service leaves its [volume](docs/architecture.md#local-oci-images) intact.
 

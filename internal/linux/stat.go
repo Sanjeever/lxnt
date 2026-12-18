@@ -232,6 +232,10 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		if file.Name != "" {
 			le.PutUint64(buf[16:], 1)
 		}
+		if file.HardLink != nil {
+			le.PutUint64(buf[8:], file.HardLink.Inode)
+			le.PutUint64(buf[16:], file.HardLink.Count)
+		}
 		kind := uint32(0o100000)
 		if file.Directory {
 			kind = 0o040000
