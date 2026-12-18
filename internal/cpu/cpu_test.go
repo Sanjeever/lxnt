@@ -347,6 +347,18 @@ func TestComplementAndPadding(t *testing.T) {
 	}
 }
 
+func TestPause(t *testing.T) {
+	c := New(code{0xf3, 0x90, 0x0f, 5}, 0, 32, 1)
+	c.Regs[RAX], c.flags = 42, 0x247
+	before := c.Regs
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 2 || c.Regs != before || c.flags != 0x247 {
+		t.Fatalf("pause: %+v %v", c, err)
+	}
+	if err := New(code{0xf0, 0xf3, 0x90, 0x0f, 5}, 0, 0, 2).Run(); err == nil {
+		t.Fatal("accepted LOCK PAUSE")
+	}
+}
+
 func TestPrefixedPadding(t *testing.T) {
 	c := New(code{0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0, 0, 0, 0, 0x0f, 5}, 0, 0, 2)
 	c.Regs[RAX] = ^uint64(0)

@@ -35,7 +35,7 @@
 ## 下一步
 
 1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. Windows 与 [Linux readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果一致（退出码 36）。Redis 探测完成了 [Linux 上的两次 SAVE](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)，重启时加载了一个键，随后在 `PAUSE` 停止。下一步支持该指令并检查恢复值。
+2. Windows 与 [Linux readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果一致（退出码 36）。Redis 探测完成了 [Linux 上的两次 SAVE](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)，重启时加载了一个键。支持 PAUSE 后停在 `CVTSI2SS`。下一步实现单精度转换与除法，检查恢复值。
 
 ## 限制
 

@@ -104,6 +104,11 @@ func (c *CPU) runUntil(stop uint64) error {
 			return fmt.Errorf("decode at %#x: %w (bytes % x)", c.IP, err, buf[:min(n, 8)])
 		}
 		next := c.IP + uint64(inst.Len)
+		// PAUSE 是自旋提示，消耗一条指令预算，沿用当前线程的时间片。
+		if inst.Op == x86asm.PAUSE && inst.Len == 2 && buf[0] == 0xf3 && buf[1] == 0x90 {
+			c.IP = next
+			continue
+		}
 		if inst.Op == x86asm.NOP {
 			for _, p := range inst.Prefix {
 				if p == 0 {
