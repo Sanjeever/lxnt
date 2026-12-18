@@ -59,6 +59,9 @@ func TestApplications(t *testing.T) {
 			compare(first, "", "echo", "LXNT")
 			compare("empty", "", "echo")
 			compare("utf8", "", "echo", "-n", "Hello, LXNT", "你好")
+			if suite == "alpine" {
+				compare("shell", "", "sh", "-c", `printf "LXNT\n" && exit 37`)
+			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")
 				compare("eof", "", "cat")

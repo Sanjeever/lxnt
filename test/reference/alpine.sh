@@ -31,6 +31,8 @@ observe empty 0 echo
 printf '\n' | cmp - ../results/empty.out
 observe utf8 0 echo -n 'Hello, LXNT' '你好'
 printf 'Hello, LXNT 你好' | cmp - ../results/utf8.out
+observe shell 37 sh -c 'printf "LXNT\n" && exit 37'
+printf 'LXNT\n' | cmp - ../results/shell.out
 observe pipeline 37 sh -c 'printf "LXNT\n" | ./lib/ld-musl-x86_64.so.1 ./bin/busybox cat >result.bin && exit 37'
 test ! -s ../results/pipeline.out
 printf 'LXNT\n' | cmp - result.bin
