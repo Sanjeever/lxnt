@@ -14,8 +14,38 @@ _start:
     syscall
     cmp $1, %rax
     jne failed
-    mov $22, %eax
+    mov $293, %eax
     mov %rsp, %rdi
+    mov $0x80800, %esi
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $72, %eax
+    mov 4(%rsp), %edi
+    mov $1, %esi
+    syscall
+    cmp $1, %rax
+    jne failed
+    mov $72, %eax
+    mov $3, %esi
+    syscall
+    cmp $0x801, %rax
+    jne failed
+    xor %eax, %eax
+    mov (%rsp), %edi
+    lea 8(%rsp), %rsi
+    mov $1, %edx
+    syscall
+    cmp $-11, %rax
+    jne failed
+    mov $72, %eax
+    mov $4, %esi
+    mov $0x8000, %edx
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $72, %eax
+    mov $3, %esi
     syscall
     test %rax, %rax
     jne failed
