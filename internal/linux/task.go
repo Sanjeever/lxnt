@@ -28,6 +28,7 @@ const (
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
 	sysPread64       = 17
+	sysPwrite64      = 18
 	sysReadv         = 19
 	sysWritev        = 20
 	sysPipe          = 22
@@ -183,6 +184,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			return 0, false, err
 		}
 		complete(r, result)
+	case sysPwrite64:
+		complete(r, t.pwrite(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysReadv:
 		result, err := t.readv(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {

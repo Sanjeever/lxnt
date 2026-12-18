@@ -250,25 +250,55 @@ func (f *File) canExecute(user Owner) bool {
 	return f.Executable && f.access(user)&1 != 0
 }
 
-func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {
+func (t *Task) positionedFile(fd uint32, offset uint64) (*openFile, int64) {
 	const espipe = -29
 	kind := t.descriptor(fd)
 	if kind == closedFD {
-		return ebadf, nil
+		return nil, ebadf
 	}
 	if int64(offset) < 0 {
-		return einval, nil
+		return nil, einval
 	}
 	switch kind {
-	case fileFD:
-	case rootFD:
-		return eisdir, nil
+	case fileFD, rootFD:
+		return t.fds[fd].openFile, 0
 	case pipeReadFD, pipeWriteFD, socketFD, stdinFD, stdoutFD, stderrFD:
-		return espipe, nil
+		return nil, espipe
 	default:
-		return enosys, nil
+		return nil, enosys
 	}
-	entry := t.fds[fd]
+}
+
+func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
+	entry, errno := t.positionedFile(fd, offset)
+	if errno != 0 {
+		return errno
+	}
+	if entry.flags&3 == 0 {
+		return ebadf
+	}
+	if count == 0 {
+		return 0
+	}
+	if t.Files[entry.node-1].nullDevice {
+		return enosys
+	}
+	// Linux 的 O_APPEND 仍强制追加。局部游标保留所有重复描述符的当前位置。
+	if offset >= MaxWritten && entry.flags&appendFlag == 0 {
+		return enospc
+	}
+	local := openFile{node: entry.node, flags: entry.flags, cursor: uint32(offset)}
+	return t.writeFile(&local, []buffer{{addr, count}})
+}
+
+func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {
+	entry, errno := t.positionedFile(fd, offset)
+	if errno != 0 {
+		return errno, nil
+	}
+	if entry.kind == rootFD {
+		return eisdir, nil
+	}
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}

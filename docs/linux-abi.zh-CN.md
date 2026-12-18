@@ -42,6 +42,7 @@
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
+| [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
 | `pipe`、`pipe2` | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的非阻塞写入原子完成或返回 EAGAIN。读完缓冲数据后返回 EOF。遇到阻塞操作或需要投递 SIGPIPE 的写入时，停止执行并报告诊断。 |

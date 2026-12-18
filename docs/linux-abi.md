@@ -42,6 +42,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. |
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
+| [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | Write to a writable guest file at a nonnegative offset without moving the shared cursor. O_APPEND forces a write at EOF. |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
 | `pipe`, `pipe2` | 22, 293 | Allocate a 64 KiB guest FIFO. Support O_CLOEXEC and O_NONBLOCK. Nonblocking writes up to 4096 bytes complete atomically or return EAGAIN. Reads drain buffered data before EOF. Blocking operations and writes requiring SIGPIPE stop execution with a diagnostic. |

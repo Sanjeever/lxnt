@@ -88,6 +88,29 @@ func TestGuestMkdir(t *testing.T) {
 	check("full", enospc)
 }
 
+func TestPositionedWrite(t *testing.T) {
+	mem := data("pid\x00abc")
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.open(0, 0x42, 0600) != 3 || task.dup2(3, 4) != 4 || task.open(0, 0x401, 0) != 5 || task.open(0, 0, 0) != 6 {
+		t.Fatal("open file")
+	}
+	for _, tc := range []struct {
+		fd, addr, offset uint64
+		want             int64
+	}{
+		{4, 4, 1, 3}, {5, 4, 0, 3}, {3, 4, 1 << 32, enospc}, {3, 4, ^uint64(0), einval},
+		{3, 7, 0, efault}, {6, 4, 0, ebadf}, {7, 4, 0, ebadf}, {2, 4, 0, -29},
+	} {
+		r := cpu.Registers{cpu.RAX: 18, cpu.RDI: tc.fd, cpu.RSI: tc.addr, cpu.RDX: 3, cpu.R10: tc.offset}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("pwrite %+v: %d, %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if task.fds[3].cursor != 0 || task.fds[5].cursor != 0 || task.written != 7 || string(task.Files[0].Data) != "\x00abcabc" {
+		t.Fatalf("pwrite data %q, quota %d", task.Files[0].Data, task.written)
+	}
+}
+
 func TestPositionedRead(t *testing.T) {
 	mem := make(data, 32)
 	copy(mem, "config\x00")
