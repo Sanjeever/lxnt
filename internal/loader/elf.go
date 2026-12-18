@@ -29,7 +29,7 @@ type segment struct {
 	data []byte
 }
 
-// Read 在分配来宾内存前验证整个静态映像。
+// Read 接受静态程序和能自行重定位的独立 ET_DYN 映像。
 func Read(r io.Reader) (*Image, error) {
 	return readImage(r, 0)
 }
@@ -80,8 +80,11 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Machine != elf.EM_X86_64 {
 		return nil, fmt.Errorf("unsupported ELF target: %s %s %s", f.Class, f.Data, f.Machine)
 	}
+	if bias == 0 && f.Type == elf.ET_DYN {
+		bias = interpreterBase
+	}
 	if bias == 0 && f.Type != elf.ET_EXEC {
-		return nil, fmt.Errorf("unsupported ELF type %s: expected static ET_EXEC", f.Type)
+		return nil, fmt.Errorf("unsupported ELF type %s", f.Type)
 	}
 	if bias != 0 && f.Type != elf.ET_DYN {
 		return nil, fmt.Errorf("expected ET_DYN, got %s", f.Type)

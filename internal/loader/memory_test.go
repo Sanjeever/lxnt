@@ -154,6 +154,36 @@ func TestStack(t *testing.T) {
 	}
 }
 
+func TestEnvironment(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.MapEnv([]string{"prog"}, []string{"A=1", "B="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var header [56]byte
+	if err := m.Read(m.StackPointer, header[:]); err != nil {
+		t.Fatal(err)
+	}
+	word := func(i int) uint64 { return binary.LittleEndian.Uint64(header[8*i:]) }
+	if word(0) != 1 || word(2) != 0 || word(5) != 0 || word(6) != 6 || m.StackPointer%16 != 0 {
+		t.Fatalf("bad stack %x", header)
+	}
+	for i, value := range []string{"A=1\x00", "B=\x00"} {
+		b := make([]byte, len(value))
+		if err := m.Read(word(3+i), b); err != nil || string(b) != value {
+			t.Fatalf("envp[%d] = %q, %v", i, b, err)
+		}
+	}
+	for _, invalid := range []string{"a\x00b", strings.Repeat("x", stackSize)} {
+		if _, err := img.MapEnv([]string{"prog"}, []string{invalid}); err == nil {
+			t.Fatal("accepted invalid environment")
+		}
+	}
+}
+
 func TestArgumentVector(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {

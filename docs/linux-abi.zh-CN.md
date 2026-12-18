@@ -12,13 +12,15 @@
 
 ## 初始栈
 
-入口栈按 16 字节对齐，包含 argc、argv、空环境和辅助向量。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
+入口栈按 16 字节对齐，包含 argc、argv、envp 和辅助向量。CLI 启动时来宾环境为空。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
 
 对带 BSS 的可写 PT_LOAD 段，加载器参照 [Linux elf_load](https://codebrowser.dev/linux/linux/fs/binfmt_elf.c.html#414)，从文件数据末尾清零至最后一个 4 KiB 页的末尾。补齐部分计入 64 MiB 映像上限。加载器拒绝重叠映射。
 
 ## 解释器入口
 
 实验性 ET_DYN 加载使用固定偏移。主程序为 `0x555500000000`，解释器为 `0x400000000000`。调用方通过 `--interpreter` 提供文件。PT_INTERP 不会触发宿主路径查找。执行从解释器开始，AT_BASE 指向解释器基址，AT_ENTRY 和 AT_PHDR 描述主程序。重定位由来宾解释器负责。
+
+无 PT_INTERP 的独立 ET_DYN 使用解释器基址加载，AT_BASE 为零，须自行完成重定位。
 
 ## 首批行为
 

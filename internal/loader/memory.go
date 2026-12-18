@@ -28,8 +28,12 @@ type region struct {
 	data  []byte
 }
 
-// Map 按已验证的映射范围授权。栈上放置参数、空环境和辅助向量。
 func (img *Image) Map(argv ...string) (*Memory, error) {
+	return img.MapEnv(argv, nil)
+}
+
+// MapEnv 将两组字符串复制到新栈，指针表分别以空指针结束。
+func (img *Image) MapEnv(argv, envp []string) (*Memory, error) {
 	const randomSize = 16
 	aux := [...]uint64{
 		6, pageSize, // AT_PAGESZ
@@ -42,19 +46,22 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 		0, 0, // AT_NULL
 	}
 	// argc、argv 终止项和 envp 终止项各占一个字。
-	if len(argv) == 0 || len(argv) > stackSize/8-3-len(aux) {
-		return nil, fmt.Errorf("invalid argument count %d", len(argv))
+	if len(argv) == 0 || len(argv)+len(envp) > stackSize/8-3-len(aux) {
+		return nil, fmt.Errorf("invalid argument or environment count")
 	}
-	headerSize := (len(argv) + 3 + len(aux)) * 8
+	headerSize := (len(argv) + len(envp) + 3 + len(aux)) * 8
 	stringsAt := stackSize - randomSize
-	for i, arg := range argv {
-		if len(arg) >= stringsAt-headerSize {
-			return nil, fmt.Errorf("arguments exceed initial stack")
+	vectors := [2][]string{argv, envp}
+	for _, vector := range vectors {
+		for _, arg := range vector {
+			if len(arg) >= stringsAt-headerSize {
+				return nil, fmt.Errorf("arguments and environment exceed initial stack")
+			}
+			if strings.IndexByte(arg, 0) >= 0 {
+				return nil, fmt.Errorf("embedded NUL in argument or environment")
+			}
+			stringsAt -= len(arg) + 1
 		}
-		if strings.IndexByte(arg, 0) >= 0 {
-			return nil, fmt.Errorf("embedded NUL in argv[%d]", i)
-		}
-		stringsAt -= len(arg) + 1
 	}
 	last := img.segments[len(img.segments)-1]
 	if last.Vaddr+last.Memsz > stackTop-stackSize {
@@ -73,12 +80,17 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 	}
 	sp := (stringsAt - headerSize) &^ 15
 	binary.LittleEndian.PutUint64(stack[sp:], uint64(len(argv)))
-	for i, arg := range argv {
-		binary.LittleEndian.PutUint64(stack[sp+8*(i+1):], stackTop-stackSize+uint64(stringsAt))
-		stringsAt += copy(stack[stringsAt:], arg) + 1
+	at := sp + 8
+	for _, vector := range vectors {
+		for _, arg := range vector {
+			binary.LittleEndian.PutUint64(stack[at:], stackTop-stackSize+uint64(stringsAt))
+			stringsAt += copy(stack[stringsAt:], arg) + 1
+			at += 8
+		}
+		at += 8
 	}
 	for i, word := range aux {
-		binary.LittleEndian.PutUint64(stack[sp+8*(len(argv)+3+i):], word)
+		binary.LittleEndian.PutUint64(stack[at+8*i:], word)
 	}
 	m.StackPointer = stackTop - stackSize + uint64(sp)
 	m.regions = append(m.regions, region{stackTop - stackSize, elf.PF_R | elf.PF_W, stack})

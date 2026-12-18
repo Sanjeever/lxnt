@@ -76,7 +76,7 @@ func TestRead(t *testing.T) {
 		change func(*elf.Header64, []elf.Prog64)
 	}{
 		{"EM_AARCH64", func(h *elf.Header64, _ []elf.Prog64) { h.Machine = uint16(elf.EM_AARCH64) }},
-		{"ET_DYN", func(h *elf.Header64, _ []elf.Prog64) { h.Type = uint16(elf.ET_DYN) }},
+		{"ET_REL", func(h *elf.Header64, _ []elf.Prog64) { h.Type = uint16(elf.ET_REL) }},
 		{"PT_INTERP", func(_ *elf.Header64, p []elf.Prog64) { p[1].Type = uint32(elf.PT_INTERP) }},
 		{"PT_DYNAMIC", func(_ *elf.Header64, p []elf.Prog64) { p[1].Type = uint32(elf.PT_DYNAMIC) }},
 		{"executable stack", func(_ *elf.Header64, p []elf.Prog64) { p[0].Type = uint32(elf.PT_GNU_STACK) }},
@@ -112,6 +112,13 @@ func TestInterpreterLayout(t *testing.T) {
 	})
 	program = append(program, 'l', 'd', 0)
 	interp := fixture(t, func(h *elf.Header64, _ []elf.Prog64) { h.Type = uint16(elf.ET_DYN) })
+	standalone, err := Read(bytes.NewReader(interp))
+	if err != nil || standalone.Start != interpreterBase+0x400000 || standalone.Start != standalone.Entry || standalone.interpBase != 0 {
+		t.Fatalf("standalone image: %+v, %v", standalone, err)
+	}
+	if _, err := Read(bytes.NewReader(program)); err == nil {
+		t.Fatal("accepted PT_INTERP without an interpreter")
+	}
 	img, err := Load(bytes.NewReader(program), bytes.NewReader(interp))
 	if err != nil {
 		t.Fatal(err)
