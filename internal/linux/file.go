@@ -1,6 +1,9 @@
 package linux
 
-import "io"
+import (
+	"fmt"
+	"io"
+)
 
 // 绑定文件由宿主预先打开。多个来宾描述符各自维护偏移，不共享宿主游标。
 type ReadOnlyFile interface {
@@ -33,6 +36,19 @@ func (t *Task) LoadFiles(files []File) {
 			t.written += len(f.Data)
 		}
 	}
+}
+
+// 显式挂载时，在本次运行的文件表中用私有卷根目录覆盖镜像挂载点。
+func (t *Task) MountVolume(target string, save func([]File) error) error {
+	if target != "" && save != nil {
+		node := findNode(t.Files, target)
+		if node == 0 || !t.Files[node-1].Directory {
+			return fmt.Errorf("missing guest volume directory %q", target)
+		}
+		t.Files[node-1] = File{Name: target, Directory: true, Mode: 0700, Owner: &Owner{UID: t.uid, GID: t.gid}}
+	}
+	t.VolumeDir, t.SyncVolume = target, save
+	return nil
 }
 
 func (t *Task) rename(from, to uint64) int64 {

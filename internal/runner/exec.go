@@ -95,8 +95,9 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	}
 	task.LoadFiles(files)
 	task.CWD = cwd
-	task.SyncVolume = o.Save
-	task.VolumeDir = o.volumeDir
+	if err := task.MountVolume(o.volumeDir, o.Save); err != nil {
+		return 0, nil, err
+	}
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()

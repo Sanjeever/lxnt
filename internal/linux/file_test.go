@@ -14,9 +14,16 @@ type liveFile struct{ *bytes.Reader }
 func TestMountedVolume(t *testing.T) {
 	mem := data("work/item\x00outside\x00work\x00/\x00")
 	task := NewTask(mem, io.Discard, io.Discard)
-	task.LoadFiles([]File{{Name: "work", Directory: true, Mode: 0777, Owner: &Owner{}}})
-	task.VolumeDir = "work"
-	task.SyncVolume = func([]File) error { return nil }
+	task.LoadFiles([]File{{Name: "work", Directory: true, Mode: 0755, Owner: &Owner{UID: 999, GID: 1000}}})
+	if task.open(0, 0x41, 0600) != eacces {
+		t.Fatal("unmounted image directory was writable")
+	}
+	if err := task.MountVolume("work", func([]File) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if dir := task.Files[0]; dir.Mode != 0700 || dir.Owner.UID != task.uid || dir.Owner.GID != task.gid {
+		t.Fatalf("unexpected volume root: %+v", dir)
+	}
 	if task.open(0, 0x41, 0600) != 3 || task.open(10, 0x41, 0600) != 4 ||
 		task.open(18, 0, 0) != 5 || task.open(23, 0, 0) != 6 {
 		t.Fatal("open volume and temporary files")
