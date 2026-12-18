@@ -48,6 +48,7 @@
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | `getcwd` | 79 | 返回来宾工作目录 `/` 和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
 | `chdir` | 80 | 在来宾内部解析路径。当前目录只有根目录，普通文件返回 ENOTDIR。 |
+| [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 均为 1000，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
@@ -55,7 +56,7 @@
 | `gettid` | 186 | 单线程任务的线程号与进程号相同。 |
 | `getdents64` | 217 | 每次打开根目录时创建独立游标，依次返回 `.`、`..` 和目录结束。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。注册时不访问该地址。当前没有共享地址空间的其他任务或 futex 等待者。 |
-| `clock_gettime` | 228 | CLOCK_REALTIME 写入 Linux x86-64 timespec，秒和纳秒各占 64 位。 |
+| `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 
 分开验证无效描述符和不可读缓冲区。无效描述符应返回 `-EBADF`。使用有效输出流，从完全未映射的地址范围写入非空数据时应返回 `-EFAULT`。未知系统调用返回 `-ENOSYS`。后端故障与来宾错误应能明确区分。

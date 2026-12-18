@@ -23,7 +23,7 @@ func (t *Task) fork() (int64, error) {
 	}
 	t.forks++
 	child := &Task{
-		tid: 1 + t.forks, parent: t.tid, uid: t.uid, gid: t.gid, blocked: t.blocked,
+		tid: 1 + t.forks, parent: t.tid, uid: t.uid, gid: t.gid, blocked: t.blocked, nofile: t.nofile,
 		guestRoot: t.guestRoot, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	}
 	for fd, entry := range t.fds {

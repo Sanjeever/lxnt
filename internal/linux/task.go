@@ -37,6 +37,7 @@ const (
 	sysFcntl         = 72
 	sysGetcwd        = 79
 	sysChdir         = 80
+	sysGetrlimit     = 97
 	sysGetuid        = 102
 	sysGetgid        = 104
 	sysSetuid        = 105
@@ -45,11 +46,13 @@ const (
 	sysGetegid       = 108
 	sysGetppid       = 110
 	sysArchPrctl     = 158
+	sysSetrlimit     = 160
 	sysGettid        = 186
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
 	sysClockGettime  = 228
 	sysExitGroup     = 231
+	sysPrlimit64     = 302
 
 	archSetFS    = 0x1002
 	archGetFS    = 0x1003
@@ -94,7 +97,8 @@ type Task struct {
 	uid, gid       uint32
 	clearChildTID  uint64
 	blocked        uint64
-	fds            [1024]fdEntry
+	fds            [maxFDs]fdEntry
+	nofile         fileLimits
 	Memory         Memory
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
@@ -104,7 +108,7 @@ type Task struct {
 // 每次执行都有独立的来宾进程编号空间。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 	return &Task{tid: 1, uid: 1000, gid: 1000, guestRoot: &guestRoot{rootCreated: time.Now()}, Memory: mem,
-		Stdout: stdout, Stderr: stderr, fds: [1024]fdEntry{
+		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
 			{openFile: &openFile{kind: stderrFD, flags: 1}},
@@ -173,6 +177,16 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysClockGettime:
 		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
+	case sysGetrlimit, sysSetrlimit:
+		if c.args[1] == 0 {
+			complete(r, efault)
+		} else if c.number == sysGetrlimit {
+			complete(r, t.prlimit(0, uint32(c.args[0]), 0, c.args[1]))
+		} else {
+			complete(r, t.prlimit(0, uint32(c.args[0]), c.args[1], 0))
+		}
+	case sysPrlimit64:
+		complete(r, t.prlimit(int32(c.args[0]), uint32(c.args[1]), c.args[2], c.args[3]))
 	case sysGetdents64:
 		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysGetcwd:
@@ -184,7 +198,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysPipe:
 		complete(r, t.pipe(c.args[0]))
 	case sysDup:
-		complete(r, t.fcntl(uint32(c.args[0]), 0, 0))
+		fd := uint32(c.args[0])
+		if t.descriptor(fd) == closedFD {
+			complete(r, ebadf)
+		} else {
+			complete(r, t.install(0, t.fds[fd].openFile, false))
+		}
 	case sysDup2:
 		complete(r, t.dup2(uint32(c.args[0]), uint32(c.args[1])))
 	case sysFcntl:

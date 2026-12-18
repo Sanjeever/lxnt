@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 支持查询单调时钟，并在初始硬上限 1024 以内调整当前进程的文件描述符上限。
 - 通过 `exec --instructions <条数>` 设置来宾进程共享的指令预算，默认仍为一百万条。
 - 通过 `exec --listen <端口>` 将一个本机 TCP 连接交给 BusyBox `httpd -i` 等 inetd 模式的程序处理。
 - 通过 `lxnt run --digest sha256:<摘要> <镜像目录>` 运行可信的本地 Linux amd64 OCI 镜像。校验镜像层、应用 whiteout 删除标记后，用独立可写状态启动镜像指定的命令。详见[镜像限制](docs/architecture.zh-CN.md#本地-oci-镜像)。

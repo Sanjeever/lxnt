@@ -108,7 +108,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 }
 
 func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
-	for fd := minFD; fd < uint32(len(t.fds)); fd++ {
+	for fd := minFD; fd < t.nofile.soft; fd++ {
 		if t.fds[fd].openFile == nil {
 			t.setFD(fd, fdEntry{file, cloexec})
 			return int64(fd)
@@ -128,7 +128,7 @@ func (t *Task) setFD(fd uint32, entry fdEntry) {
 }
 
 func (t *Task) dup2(old, newFD uint32) int64 {
-	if t.descriptor(old) == closedFD || newFD >= uint32(len(t.fds)) {
+	if t.descriptor(old) == closedFD || old != newFD && newFD >= t.nofile.soft {
 		return ebadf
 	}
 	if old != newFD {
@@ -151,7 +151,7 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 	}
 	switch cmd {
 	case 0, 1030: // F_DUPFD, F_DUPFD_CLOEXEC
-		if uint32(arg) >= uint32(len(t.fds)) {
+		if uint32(arg) >= t.nofile.soft {
 			return einval
 		}
 		return t.install(uint32(arg), t.fds[fd].openFile, cmd == 1030)

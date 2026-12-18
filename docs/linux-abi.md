@@ -48,6 +48,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and file status flags. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
 | `chdir` | 80 | Resolve the path within the guest. Only the root directory exists. Regular files return ENOTDIR. |
+| [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
@@ -55,7 +56,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `gettid` | 186 | Each process’s single thread has the same ID as its process. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
 | `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
-| `clock_gettime` | 228 | CLOCK_REALTIME writes a Linux x86-64 timespec with 64-bit seconds and nanoseconds. |
+| `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.

@@ -6,6 +6,8 @@
 
 ## Verified
 
+- **Monotonic time and descriptor limits.** The Go runner and CLI on Windows x64 matched the [Linux fixture](https://github.com/Sanjeever/lxnt/actions/runs/50211763090) with NOFILE 1024:1024. Lowering the soft limit stopped allocation. Restoring it succeeded and raising the hard limit failed with EPERM. Redis now initializes its monotonic clock. Full verification covers 23 ELF, ten BusyBox and nine Alpine cases.
+
 - **Redis version.** Windows 10.0.26100 x64 matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50210044716) for [Redis 7.2.11](docs/testing.md#alpine-user-space) with the Go interpreter and 20 million instructions. Build `d6aa7105286907c6`, status 0, empty stderr and diagnostics. Full verification covers 22 ELF, ten static BusyBox and nine Alpine cases.
 
 - **Loopback HTTP.** On Windows 10.0.26100 x64 the Go interpreter ran static BusyBox 1.35.0 `httpd -i` over one host-provided TCP connection. GET returned 200 and `second\n`, status 0, with empty stderr and diagnostics. The response matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50208575539) with separate timestamp and ETag checks. The port could be rebound after exit. Full verification covers 22 ELF, ten static BusyBox and eight Alpine cases.
@@ -19,7 +21,7 @@
 
 ## Next actions
 
-1. Replace `--version` in the [test command](docs/testing.md#alpine-user-space) with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Configuration loads. A NOFILE warning precedes an assertion in monotonicInit_posix at line 149. Verify resource queries and CLOCK_MONOTONIC against Linux.
+1. Replace `--version` in the [test command](docs/testing.md#alpine-user-space) with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis reduces maxclients to 992, then exits 1 with ENOSYS creating its event loop. Trace the event API on Linux and verify descriptor readiness and lifetime.
 2. Verify SET, GET, shutdown and port cleanup separately from persistence.
 
 ## Pending verification

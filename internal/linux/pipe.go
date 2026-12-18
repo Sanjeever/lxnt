@@ -17,7 +17,7 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 		hup     = 0x010
 		invalid = 0x020
 	)
-	if count > uint32(len(t.fds)) {
+	if count > t.nofile.soft {
 		return einval
 	}
 	raw := t.buf[:count*8]

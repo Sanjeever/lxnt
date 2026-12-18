@@ -122,11 +122,18 @@ func putTimespec(dst []byte, value time.Time) {
 }
 
 func (t *Task) clockGettime(id int32, addr uint64) int64 {
-	if id != 0 {
+	var b [16]byte
+	switch id {
+	case 0:
+		putTimespec(b[:], time.Now())
+	case 1:
+		// 以本次执行为时间原点，父子进程共享同一单调时钟。
+		elapsed := time.Since(t.rootCreated)
+		binary.LittleEndian.PutUint64(b[:], uint64(elapsed/time.Second))
+		binary.LittleEndian.PutUint64(b[8:], uint64(elapsed%time.Second))
+	default:
 		return einval
 	}
-	var b [16]byte
-	putTimespec(b[:], time.Now())
 	if err := t.Memory.Write(addr, b[:]); err != nil {
 		return efault
 	}
