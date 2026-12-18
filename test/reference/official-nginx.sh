@@ -28,7 +28,7 @@ case "${1:-}" in
     cli=$out/lxnt.exe
     trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$cli"' EXIT
     CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt
-    run=("$cli" run --state "$state" --publish 18080:80 --instructions 100000000
+    run=("$cli" run --image-user --state "$state" --publish 18080:80 --instructions 100000000
          --digest "$digest" "$ref/image")
     ;;
   *) echo "Usage: $0 linux|lxnt" >&2; exit 2 ;;

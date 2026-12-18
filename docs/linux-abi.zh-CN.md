@@ -66,7 +66,7 @@
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建临时目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。持久卷仅支持直属文件。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
-| `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 均为 1000，真实、有效和保存的身份相同。 |
+| `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |

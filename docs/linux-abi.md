@@ -66,7 +66,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | Create a temporary guest directory with umask 0022. Inherit a setgid parent's group and setgid bit. Volumes support direct files only. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
-| `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
+| `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | Guests have no supplementary groups. Return 0 without touching the list, or EINVAL for a negative size. |

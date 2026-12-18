@@ -44,18 +44,18 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	return program.start(img, argv, nil, files, linux.Directory{}, stdin, stdout, stderr)
+	return program.start(img, argv, nil, files, linux.Directory{}, linux.DefaultUser(), stdin, stdout, stderr)
 }
 
-func loadGuest(data []byte, files []linux.File) (*loader.Image, error) {
+func loadGuest(data []byte, files []linux.File, user linux.Owner) (*loader.Image, error) {
 	return loader.LoadGuest(bytes.NewReader(data), func(path string) ([]byte, error) {
-		return linux.Directory{}.Executable(files, path)
+		return user.Executable(linux.Directory{}, files, path)
 	})
 }
 
 // ExecImage 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
 func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
-	img, err := loadGuest(p.ELF, p.Files)
+	img, err := loadGuest(p.ELF, p.Files, p.Identity)
 	if err != nil {
 		return 0, err
 	}
@@ -70,7 +70,7 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 		return 0, err
 	}
 	o.volumeDir = p.VolumeDir
-	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, stdin, stdout, stderr)
+	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, p.Identity, stdin, stdout, stderr)
 	return status, err
 }
 
@@ -81,7 +81,7 @@ func (o Options) Budget() uint64 {
 	return o.Instructions
 }
 
-func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	limit := o.Budget()
 	if limit > MaxInstructions {
 		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
@@ -91,7 +91,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		return 0, nil, err
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
-	task := linux.NewTask(m, stdout, stderr)
+	task := linux.NewTaskAs(m, stdout, stderr, user)
 	task.Stop = o.Stop
 	if o.Publish != nil {
 		task.Ingress = o.Publish.ingress(o.Stop)
@@ -128,7 +128,7 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 		contexts[tid] = child
 	}
 	task.ReplaceImage = func(data []byte, argv, envp []string) error {
-		img, err := loadGuest(data, task.Files)
+		img, err := loadGuest(data, task.Files, task.Identity())
 		if err != nil {
 			return err
 		}

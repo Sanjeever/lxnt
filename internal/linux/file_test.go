@@ -12,6 +12,20 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestGuestOwnerAccess(t *testing.T) {
+	task := NewTaskAs(data("cache/tmp\x00cache/file\x00"), io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "cache", Directory: true, Mode: 0700, Owner: &Owner{}},
+		{Name: "cache/file", Mode: 0600, Owner: &Owner{}},
+	})
+	if task.mkdir(0, 0700) != 0 || task.Files[2].Owner.UID != 0 || task.open(10, 0, 0) != 3 {
+		t.Fatal("guest owner could not use private directory")
+	}
+	if task.open(10, 0x201, 0) != eacces {
+		t.Fatal("truncated read-only image file")
+	}
+}
+
 func TestGuestMkdir(t *testing.T) {
 	mem := make(data, 256)
 	task := NewTask(mem, io.Discard, io.Discard)

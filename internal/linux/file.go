@@ -33,7 +33,7 @@ func (t *Task) canCreate(name string) int64 {
 		if t.SyncVolume != nil && t.VolumeDir == "" {
 			return enosys
 		}
-		if t.Files[findNode(t.Files, dir)-1].Access()&2 == 0 {
+		if t.Files[findNode(t.Files, dir)-1].access(t.Identity())&2 == 0 {
 			return eacces
 		}
 	}
@@ -61,7 +61,7 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 	if path == "" {
 		return eexist
 	}
-	_, name, errno := resolve(t.Files, t.CWD.node, path, false)
+	_, name, errno := t.Identity().resolve(t.Files, t.CWD.node, path, false)
 	if errno == 0 {
 		return eexist
 	}
@@ -211,16 +211,20 @@ func (f *File) permissions() uint32 {
 	return f.Mode
 }
 
-// 当前来宾身份固定为 1000:1000。镜像权限与快照只读限制分别检查。
-func (f *File) Access() uint32 {
+// 只根据来宾身份选取权限位，镜像和挂载的只读限制单独检查。
+func (f *File) access(user Owner) uint32 {
 	mode := f.permissions()
-	if f.Owner == nil || f.Owner.UID == 1000 {
+	if f.Owner == nil || f.Owner.UID == user.UID {
 		return mode >> 6 & 7
 	}
-	if f.Owner.GID == 1000 {
+	if f.Owner.GID == user.GID {
 		return mode >> 3 & 7
 	}
 	return mode & 7
+}
+
+func (f *File) canExecute(user Owner) bool {
+	return f.Executable && f.access(user)&1 != 0
 }
 
 func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {

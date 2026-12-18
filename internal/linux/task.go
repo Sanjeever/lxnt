@@ -148,7 +148,15 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1}, uid: 1000, gid: 1000, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now()}, Memory: mem,
+	return NewTaskAs(mem, stdout, stderr, DefaultUser())
+}
+
+func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
+
+func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid} }
+
+func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
+	return &Task{pid: 1, thread: &thread{tid: 1}, uid: user.UID, gid: user.GID, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now()}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -424,7 +432,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		if f.nullDevice {
 			return enodev
 		}
-		if entry.flags&3 == 1 || prot&4 != 0 && !f.Executable {
+		if entry.flags&3 == 1 || prot&4 != 0 && !f.canExecute(t.Identity()) {
 			return eacces
 		}
 		if flags&^fixed != private || prot&^7 != 0 || f.Created || f.Source != nil {

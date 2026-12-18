@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `run --image-user` to start a trusted image with its numeric guest identity. An unspecified user selects guest 0:0. The default invocation keeps 1000:1000.
+
 - Allow a guest service to bind 0.0.0.0 on the port selected by `--publish`. The host listener stays on 127.0.0.1. IPv6 sockets report EAFNOSUPPORT.
 
 - Look up OCI commands on the image's PATH and start entrypoint scripts with their guest interpreter.

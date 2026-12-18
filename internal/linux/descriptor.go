@@ -142,7 +142,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 			return enotdir
 		}
 		f := &t.Files[node-1]
-		perm := f.Access()
+		perm := f.access(t.Identity())
 		writable := (f.Created || f.nullDevice) && perm&2 != 0
 		if flags&(3|truncate) != 0 && !writable || flags&3 != 1 && perm&4 == 0 {
 			return eacces
@@ -150,7 +150,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		kind = fileFD
 	} else if flags&(3|create|truncate) != 0 {
 		return eisdir
-	} else if node != 0 && t.Files[node-1].Access()&4 == 0 {
+	} else if node != 0 && t.Files[node-1].access(t.Identity())&4 == 0 {
 		return eacces
 	}
 	file := &openFile{kind: kind, node: node, flags: openFlags}

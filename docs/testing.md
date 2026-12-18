@@ -59,7 +59,7 @@ Download into a fresh directory with `gh run download <id> -n official-redis -D 
 
 ## Official nginx on Windows
 
-Run `gh workflow run official-nginx.yml --ref main` for the [startup comparison](../.github/workflows/official-nginx.yml). The [script](../test/reference/official-nginx.sh) uses the official nginx 1.28.0 Alpine linux/amd64 image with its original entrypoint, command and worker configuration. Both hosts need free loopback port 18080. Check worker startup, two HTTP 200 responses, matching welcome pages and both access log entries. Linux sends QUIT. Windows uses interpreter cancellation for cleanup. Reload, graceful shutdown on Windows, replacement and a read-only mounted page remain separate checks.
+Run `gh workflow run official-nginx.yml --ref main` for the [startup comparison](../.github/workflows/official-nginx.yml). The [script](../test/reference/official-nginx.sh) uses the official nginx 1.28.0 Alpine linux/amd64 image with its original entrypoint, command and worker configuration. Windows uses `--image-user` to match Docker’s default guest UID 0. Omit this option to reproduce the permission denial in the root-owned cache directory. Both hosts need free loopback port 18080. Check worker startup, two HTTP 200 responses, matching welcome pages and both access log entries. Linux sends QUIT. Windows uses interpreter cancellation for cleanup. Reload, graceful shutdown on Windows, replacement and a read-only mounted page remain separate checks.
 
 Download into a fresh directory with `gh run download <id> -n official-nginx -D .tmp/official-nginx` and run `bash test/reference/official-nginx.sh lxnt`. Inspect streams, status and separate diagnostics under `.tmp/lxnt-nginx/`.
 

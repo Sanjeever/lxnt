@@ -28,9 +28,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir [--log-limit bytes]] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--image-user] [--state dir [--log-limit bytes]] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录 [--log-limit 字节数]] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--image-user] [--state 目录 [--log-limit 字节数]] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
 		usage += "\n     lxnt api (--listen 端口 | --pipe) [--state 目录]\n     lxnt api --pipe --image 名称@sha256:<摘要> <镜像目录>"
 	} else {
 		usage += "\n       lxnt api (--listen port | --pipe) [--state dir]\n       lxnt api --pipe --image name@sha256:<hash> <layout>"
@@ -81,10 +81,19 @@ func run(args []string) int {
 	var logLimit uint64
 	args = args[1:]
 	var program runner.Program
+	var imageOptions oci.Options
 	port := -1
 options:
 	for len(args) > 0 {
 		switch args[0] {
+		case "--image-user":
+			if !image || imageOptions.ImageUser {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			imageOptions.ImageUser = true
+			args = args[1:]
+			continue
 		case "--instructions", "--publish":
 		case "--state", "--digest", "--bind", "--volume", "--log-limit":
 			if !image {
@@ -185,7 +194,7 @@ options:
 		if program.Instructions == 0 {
 			program.Instructions = 2_000_000
 		}
-		p, err := oci.Load(args[0], digest)
+		p, err := imageOptions.Load(args[0], digest)
 		if err != nil {
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 			return 125

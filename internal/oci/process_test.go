@@ -54,6 +54,34 @@ func TestImageCommandLinks(t *testing.T) {
 	}
 }
 
+func TestImageUser(t *testing.T) {
+	img := image{layers: [][]byte{treeLayer(t,
+		tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0700},
+		tar.Header{Name: "work/app", Mode: 0700, Size: 3},
+		tar.Header{Name: "work/data", Mode: 0600, Size: 3},
+	)}}
+	img.config.Cmd, img.config.WorkingDir = []string{"./app"}, "/work"
+	if _, err := img.process(); err == nil {
+		t.Fatal("default identity entered private directory")
+	}
+	opts := Options{ImageUser: true}
+	for _, user := range []string{"", "0", "0:0"} {
+		img.config.User = user
+		p, err := img.processWith(opts)
+		if err != nil || p.Identity.UID != 0 || p.Identity.GID != 0 || string(p.ELF) != "elf" {
+			t.Fatalf("image user %q: %+v, %v", user, p, err)
+		}
+	}
+	img.config.Cmd = []string{"./data"}
+	if _, err := img.processWith(opts); err == nil {
+		t.Fatal("executed non-executable image data")
+	}
+	img.config.Cmd, img.config.User = []string{"./app"}, "1000:1000"
+	if _, err := img.processWith(opts); err == nil {
+		t.Fatal("overrode explicit image user")
+	}
+}
+
 func TestImageWorkingDirectory(t *testing.T) {
 	img := image{layers: [][]byte{treeLayer(t,
 		tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0755},

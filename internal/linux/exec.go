@@ -16,7 +16,7 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if node == 0 || !t.Files[node-1].Executable {
+	if node == 0 || !t.Files[node-1].canExecute(t.Identity()) {
 		return eacces
 	}
 	remaining := maxExecArgs

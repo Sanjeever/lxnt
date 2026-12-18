@@ -20,20 +20,38 @@ type Process struct {
 	ELF        []byte
 	Files      []linux.File
 	CWD        linux.Directory
+	Identity   linux.Owner
 	VolumeDir  string
 }
 
 func Load(dir, pin string) (*Process, error) {
+	return Options{}.Load(dir, pin)
+}
+
+type Options struct {
+	ImageUser bool
+}
+
+func (opts Options) Load(dir, pin string) (*Process, error) {
 	img, err := resolve(dir, pin)
 	if err != nil {
 		return nil, err
 	}
-	return img.process()
+	return img.processWith(opts)
 }
 
 func (img *image) process() (*Process, error) {
+	return img.processWith(Options{})
+}
+
+func (img *image) processWith(opts Options) (*Process, error) {
 	c := img.config
-	if c.User != "" && c.User != "1000" && c.User != "1000:1000" {
+	user := linux.DefaultUser()
+	switch {
+	case opts.ImageUser && (c.User == "" || c.User == "0" || c.User == "0:0"):
+		user = linux.Owner{}
+	case c.User == "" || c.User == "1000" || c.User == "1000:1000":
+	default:
 		return nil, fmt.Errorf("unsupported image user %q", c.User)
 	}
 	if len(c.Volumes) > 1 {
@@ -47,11 +65,11 @@ func (img *image) process() (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	cwd, err := linux.WorkingDirectory(files, c.WorkingDir)
+	cwd, err := user.WorkingDirectory(files, c.WorkingDir)
 	if err != nil {
 		return nil, err
 	}
-	path, elf, err := findCommand(cwd, files, c.Env, argv[0])
+	path, elf, err := findCommand(user, cwd, files, c.Env, argv[0])
 	if err != nil {
 		return nil, err
 	}
@@ -60,12 +78,12 @@ func (img *image) process() (*Process, error) {
 		if err != nil {
 			return nil, err
 		}
-		elf, err = cwd.Executable(files, argv[0])
+		elf, err = user.Executable(cwd, files, argv[0])
 		if err != nil {
 			return nil, err
 		}
 	}
-	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd}
+	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd, Identity: user}
 	for target := range c.Volumes {
 		name, absolute := strings.CutPrefix(target, "/")
 		if !absolute || !validName(name) {
@@ -89,12 +107,12 @@ func (img *image) process() (*Process, error) {
 	return p, nil
 }
 
-func findCommand(cwd linux.Directory, files []linux.File, env []string, name string) (string, []byte, error) {
+func findCommand(user linux.Owner, cwd linux.Directory, files []linux.File, env []string, name string) (string, []byte, error) {
 	if strings.Contains(name, "/") {
 		if !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, "./") {
 			return "", nil, fmt.Errorf("unsupported image command path %q", name)
 		}
-		data, err := cwd.Executable(files, name)
+		data, err := user.Executable(cwd, files, name)
 		return name, data, err
 	}
 	for _, entry := range env {
@@ -107,7 +125,7 @@ func findCommand(cwd linux.Directory, files []linux.File, env []string, name str
 			if dir != "" {
 				candidate = strings.TrimSuffix(dir, "/") + "/" + name
 			}
-			if data, err := cwd.Executable(files, candidate); err == nil {
+			if data, err := user.Executable(cwd, files, candidate); err == nil {
 				return candidate, data, nil
 			}
 		}

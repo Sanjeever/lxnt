@@ -94,7 +94,7 @@ func apply(root map[string]linux.File, data []byte) error {
 		f := linux.File{Name: name, Mode: uint32(h.Mode), Owner: &linux.Owner{UID: uint32(h.Uid), GID: uint32(h.Gid)}}
 		switch h.Typeflag {
 		case tar.TypeReg:
-			f.Executable = f.Access()&1 != 0
+			f.Executable = f.Mode&0o111 != 0
 			f.Data = make([]byte, h.Size)
 			if _, err := io.ReadFull(tr, f.Data); err != nil {
 				return fmt.Errorf("read %q: %w", name, err)
