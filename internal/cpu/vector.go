@@ -163,6 +163,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint16(reg[i:], word)
 			}
+		case x86asm.PMULHUW, x86asm.PMULLW:
+			for i := 0; i < 16; i += 2 {
+				a := binary.LittleEndian.Uint16(reg[i:])
+				b := binary.LittleEndian.Uint16(value[i:])
+				product := uint32(a) * uint32(b)
+				if inst.Op == x86asm.PMULHUW {
+					product >>= 16
+				}
+				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
+			}
 		case x86asm.PCMPEQD:
 			for i := 0; i < 16; i += 4 {
 				var mask uint32

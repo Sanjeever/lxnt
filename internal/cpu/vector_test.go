@@ -142,6 +142,18 @@ func TestScalarComparisonMask(t *testing.T) {
 	}
 }
 
+func TestPackedWordProducts(t *testing.T) {
+	c := New(code{0x66, 0x44, 0x0f, 0xe4, 0xf7, 0x66, 0x44, 0x0f, 0xd5, 0xff, 0x0f, 5}, 0, 0, 3)
+	a := [16]byte{255, 255, 0, 128, 1, 0, 14: 255, 255}
+	b := [16]byte{255, 255, 2, 0, 255, 255, 14: 0, 128}
+	c.xmm[14], c.xmm[15], c.xmm[7] = a, a, b
+	high := [16]byte{254, 255, 1, 14: 255, 127}
+	low := [16]byte{1, 4: 255, 255, 15: 128}
+	if err := c.Run(); err != nil || c.xmm[14] != high || c.xmm[15] != low || c.xmm[7] != b || c.flags != 0x202 {
+		t.Fatalf("word products: high %x low %x source %x flags %x, %v", c.xmm[14], c.xmm[15], c.xmm[7], c.flags, err)
+	}
+}
+
 func TestPackedArithmetic(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code
