@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,21 +13,26 @@ import (
 
 type boundFile struct {
 	*os.File
-	limit int64
+	space *int64
+	size  int64
 }
 
-func (f boundFile) Size() (int64, error) {
+// 来宾任务依次执行，按每个文件最近观测到的大小共享导入配额。
+func (f *boundFile) Size() (int64, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return 0, err
 	}
-	if info.Size() > f.limit {
+	growth := info.Size() - f.size
+	if growth > *f.space {
 		return 0, fmt.Errorf("guest files exceed 16 MiB")
 	}
-	return info.Size(), nil
+	*f.space -= growth
+	f.size = info.Size()
+	return f.size, nil
 }
 
-func (f boundFile) ReadAt(dst []byte, offset int64) (int, error) {
+func (f *boundFile) ReadAt(dst []byte, offset int64) (int, error) {
 	size, err := f.Size()
 	if err != nil {
 		return 0, err
@@ -41,23 +47,59 @@ func (f boundFile) ReadAt(dst []byte, offset int64) (int, error) {
 	return n, err
 }
 
-func Bind(path string, files []linux.File) (linux.File, io.Closer, error) {
-	if len(files) >= 256 {
-		return linux.File{}, nil, fmt.Errorf("too many guest files (limit 256)")
+type boundFiles []*os.File
+
+func (files boundFiles) Close() error {
+	var err error
+	for _, f := range files {
+		err = errors.Join(err, f.Close())
 	}
-	f, err := openRegular(path, files)
+	return err
+}
+
+func Bind(path string, files []linux.File) ([]linux.File, io.Closer, error) {
+	info, err := os.Lstat(path)
 	if err != nil {
-		return linux.File{}, nil, err
+		return nil, nil, err
 	}
-	src := boundFile{f, 16 << 20}
+	paths := []string{path}
+	if info.IsDir() {
+		dir, err := os.Open(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries, err := dir.ReadDir(257)
+		dir.Close()
+		if err != nil && err != io.EOF {
+			return nil, nil, err
+		}
+		paths = make([]string, len(entries))
+		for i, entry := range entries {
+			paths[i] = filepath.Join(path, entry.Name())
+		}
+		slices.Sort(paths)
+	}
+	if len(files)+len(paths) > 256 {
+		return nil, nil, fmt.Errorf("too many guest files (limit 256)")
+	}
+	space := int64(16 << 20)
 	for _, file := range files {
-		src.limit -= int64(len(file.Data))
+		space -= int64(len(file.Data))
 	}
-	if _, err := src.Size(); err != nil {
-		f.Close()
-		return linux.File{}, nil, err
+	var handles boundFiles
+	for _, path := range paths {
+		f, err := openRegular(path, files)
+		if err != nil {
+			return nil, nil, errors.Join(err, handles.Close())
+		}
+		handles = append(handles, f)
+		src := &boundFile{File: f, space: &space}
+		if _, err := src.Size(); err != nil {
+			return nil, nil, errors.Join(err, handles.Close())
+		}
+		files = append(files, linux.File{Name: filepath.Base(path), Source: src})
 	}
-	return linux.File{Name: filepath.Base(path), Source: src}, f, nil
+	return files, handles, nil
 }
 
 func openRegular(path string, files []linux.File) (*os.File, error) {

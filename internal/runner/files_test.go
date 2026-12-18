@@ -14,11 +14,12 @@ func TestBindLiveFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	file, handle, err := Bind(path, nil)
+	files, handle, err := Bind(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer handle.Close()
+	file := files[0]
 	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -37,6 +38,37 @@ func TestBindLiveFile(t *testing.T) {
 			f.Close()
 			t.Fatal("accepted excessive mount")
 		}
+	}
+}
+
+func TestBindDirectory(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"b", "a"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := []linux.File{{Name: "app", Data: make([]byte, (16<<20)-2)}}
+	files, handles, err := Bind(dir, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handles.Close()
+	if len(files) != 3 || files[1].Name != "a" || files[2].Name != "b" {
+		t.Fatal("missing directory entries")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("ab"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files[1].Source.Size(); err == nil {
+		t.Fatal("exceeded shared quota")
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, closer, err := Bind(dir, nil); err == nil {
+		closer.Close()
+		t.Fatal("accepted nested directory")
 	}
 }
 

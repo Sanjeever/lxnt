@@ -120,11 +120,21 @@ func TestCLI(t *testing.T) {
 		layout := t.TempDir()
 		pin := testLayout(t, layout, dir, []string{"file"}, nil)
 		sample := filepath.Join(dir, "sample.bin")
-		out, errout, status, log := runCLI(t, cli, input("file"), "run", "--bind", sample, "--digest", pin, layout)
-		if len(log) != 0 {
-			t.Fatalf("bind: %s", log)
+		mount := t.TempDir()
+		data, err := os.ReadFile(sample)
+		if err != nil {
+			t.Fatal(err)
 		}
-		checkOutput(t, dir, "file", out, errout, status)
+		if err := os.WriteFile(filepath.Join(mount, "sample.bin"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{sample, mount} {
+			out, errout, status, log := runCLI(t, cli, input("file"), "run", "--bind", path, "--digest", pin, layout)
+			if len(log) != 0 {
+				t.Fatalf("bind: %s", log)
+			}
+			checkOutput(t, dir, "file", out, errout, status)
+		}
 		for _, path := range []string{dir, filepath.Join(dir, "file")} {
 			if _, _, status, log := runCLI(t, cli, input("file"), "run", "--bind", path, "--digest", pin, layout); status != 125 || len(log) == 0 {
 				t.Fatalf("accepted invalid mount %s", path)

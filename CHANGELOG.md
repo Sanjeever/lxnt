@@ -8,7 +8,7 @@
 
 - Reuse guest-created files across OCI runs with `--volume <dir>`. A failed or cancelled run preserves the previous volume.
 
-- Mount one live, read-only host file in the OCI guest root with `run --bind <file>`.
+- Mount a host file or flat directory read-only in the OCI guest root with `run --bind <path>`. In-place edits are visible during execution.
 
 - Manage a foreground OCI service with `run --state <dir>`, `inspect`, `logs`, `stop` and `rm`. Inspect the published port, instruction budget and outcome after exit.
 
