@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 20 个 ELF 用例，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 9 个静态 BusyBox 用例和 5 个 Alpine 用例。 |
+| `.\verify.ps1 -Full` | 加测 9 个静态 BusyBox 用例和 6 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
@@ -39,7 +39,7 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## Alpine 用户空间
 
-Linux 显式调用 Alpine 3.22.8 的 musl，记录两个 ELF 的摘要。Windows 核对摘要，比较三组 echo 和 `sh -c 'printf "LXNT\n" && exit 37'` 的标准输出、标准错误、退出状态和独立诊断。运行器单独检查 musl 的两次 RELRO 请求、只读页及各保护区后紧邻的可写字节。双子进程管道检查 `printf`、`read`、重定向到标准错误、恢复标准输出和退出状态 37。外部 cat 管道仍在 Linux 上单独验证，应将 `LXNT\n` 写入 `result.bin` 并退出 37。
+Linux 显式调用 Alpine 3.22.8 的 musl，记录两个 ELF 的摘要。Windows 核对摘要，比较三组 echo 和 `sh -c 'printf "LXNT\n" && exit 37'` 的标准输出、标准错误、退出状态和独立诊断。运行器单独检查 musl 的两次 RELRO 请求、只读页及各保护区后紧邻的可写字节。双子进程管道检查 `printf`、`read`、重定向到标准错误、恢复标准输出和退出状态 37。文件重定向用例由子进程截断文件，父进程追加内容并读回 `LXNT!\n`。外部 cat 管道仍在 Linux 上单独验证，应将 `LXNT\n` 写入 `result.bin` 并退出 37。
 
 ## 差分测试
 
