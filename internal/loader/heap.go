@@ -41,7 +41,7 @@ func (m *Memory) replacePages(first, end int, from, to uint64, flags elf.ProgFla
 	}
 	pages := make([]region, count)
 	for i := range pages {
-		pages[i] = region{from + uint64(i)*pageSize, flags, make([]byte, pageSize)}
+		pages[i] = region{base: from + uint64(i)*pageSize, flags: flags, data: make([]byte, pageSize)}
 	}
 	m.regions = slices.Replace(m.regions, first, end, pages...)
 	m.dynamicPages += delta
@@ -81,6 +81,28 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 	return addr, true
 }
 
+// MapFile 复制快照中的整页。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
+func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool) {
+	base, ok := m.MapAnonymous(addr, length, read, write, fixed)
+	if !ok {
+		return 0, false
+	}
+	first := m.pageIndex(base)
+	for i := first; i < first+int(pageEnd(length)/pageSize); i++ {
+		r := &m.regions[i]
+		if len(data) == 0 {
+			r.pastEOF = true
+			r.flags = 0
+			continue
+		}
+		if execute {
+			r.flags |= elf.PF_X
+		}
+		data = data[copy(r.data, data):]
+	}
+	return base, true
+}
+
 func dataFlags(read, write bool) elf.ProgFlag {
 	var flags elf.ProgFlag
 	if read {
@@ -98,7 +120,7 @@ func (m *Memory) splitAt(addr uint64) int {
 	if i > 0 {
 		r := &m.regions[i-1]
 		if offset := addr - r.base; offset < uint64(len(r.data)) {
-			tail := region{addr, r.flags, r.data[offset:]}
+			tail := region{base: addr, flags: r.flags, data: r.data[offset:]}
 			r.data = r.data[:offset:offset]
 			m.regions = slices.Insert(m.regions, i, tail)
 		}
@@ -119,7 +141,9 @@ func (m *Memory) Protect(addr, length uint64, read, write bool) bool {
 		if r.base&^(pageSize-1) > addr {
 			return false
 		}
-		r.flags = dataFlags(read, write)
+		if !r.pastEOF {
+			r.flags = dataFlags(read, write)
+		}
 		addr = pageEnd(r.base + uint64(len(r.data)))
 	}
 	return addr == end

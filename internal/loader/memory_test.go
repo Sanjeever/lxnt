@@ -82,7 +82,7 @@ func TestForkMemory(t *testing.T) {
 
 func TestAdjacentRegions(t *testing.T) {
 	rw := elf.PF_R | elf.PF_W
-	m := Memory{regions: []region{{10, rw, []byte{0, 1}}, {12, rw, []byte{2}}, {13, elf.PF_R, []byte{3}}}}
+	m := Memory{regions: []region{{base: 10, flags: rw, data: []byte{0, 1}}, {base: 12, flags: rw, data: []byte{2}}, {base: 13, flags: elf.PF_R, data: []byte{3}}}}
 	if err := m.Write(11, []byte{4, 5}); err != nil {
 		t.Fatal(err)
 	}

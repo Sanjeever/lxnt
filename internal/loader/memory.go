@@ -23,9 +23,10 @@ type Memory struct {
 }
 
 type region struct {
-	base  uint64
-	flags elf.ProgFlag
-	data  []byte
+	base    uint64
+	flags   elf.ProgFlag
+	data    []byte
+	pastEOF bool
 }
 
 func (img *Image) Map(argv ...string) (*Memory, error) {
@@ -72,7 +73,7 @@ func (img *Image) MapEnv(argv, envp []string) (*Memory, error) {
 	for _, s := range img.segments {
 		data := make([]byte, s.Memsz)
 		copy(data, s.data)
-		m.regions = append(m.regions, region{s.Vaddr, s.Flags, data})
+		m.regions = append(m.regions, region{base: s.Vaddr, flags: s.Flags, data: data})
 	}
 	stack := make([]byte, stackSize)
 	if _, err := rand.Read(stack[stackSize-randomSize:]); err != nil {
@@ -93,7 +94,7 @@ func (img *Image) MapEnv(argv, envp []string) (*Memory, error) {
 		binary.LittleEndian.PutUint64(stack[at+8*i:], word)
 	}
 	m.StackPointer = stackTop - stackSize + uint64(sp)
-	m.regions = append(m.regions, region{stackTop - stackSize, elf.PF_R | elf.PF_W, stack})
+	m.regions = append(m.regions, region{base: stackTop - stackSize, flags: elf.PF_R | elf.PF_W, data: stack})
 	return m, nil
 }
 

@@ -69,6 +69,7 @@ type Memory interface {
 	WritablePrefix(addr uint64, size int) int
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool)
 	Protect(addr, length uint64, read, write bool) bool
 	Unmap(addr, length uint64) bool
 	Read(addr uint64, dst []byte) error
@@ -245,7 +246,28 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		return einval
 	}
 	if flags&anonymous == 0 {
-		return ebadf
+		fd := uint32(args[4])
+		switch t.descriptor(fd) {
+		case closedFD:
+			return ebadf
+		case fileFD:
+		default:
+			return enodev
+		}
+		entry := t.fds[fd]
+		f := &t.Files[entry.node-1]
+		if entry.flags&3 == 1 || prot&4 != 0 && !f.Executable {
+			return eacces
+		}
+		if flags&^fixed != private || prot&^7 != 0 || f.created {
+			return enosys
+		}
+		data := f.Data[min(args[5], uint64(len(f.Data))):]
+		base, ok := t.Memory.MapFile(addr, size, prot&3 != 0, prot&2 != 0, prot&4 != 0, flags&fixed != 0, data)
+		if !ok {
+			return enomem
+		}
+		return int64(base)
 	}
 	if flags&^fixed != private|anonymous || prot&^3 != 0 {
 		return einval

@@ -5,6 +5,37 @@ import (
 	"testing"
 )
 
+func TestPrivateFilePages(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.Map("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := []byte{0x90, 0xc3}
+	addr, ok := m.MapFile(0, 2*pageSize, true, false, true, false, src)
+	var buf [3]byte
+	if !ok || m.dynamicPages != 2 || m.Write(addr, src) == nil {
+		t.Fatal("executable mapping")
+	}
+	if n, err := m.Fetch(addr, buf[:]); err != nil || n != 3 || buf != [3]byte{0x90, 0xc3, 0} {
+		t.Fatalf("fetch %x: %d %v", buf, n, err)
+	}
+	if !m.Protect(addr, 2*pageSize, true, true) || m.Read(addr+pageSize, buf[:]) == nil ||
+		m.Write(addr+pageSize, src) == nil || m.Write(addr, []byte{42}) != nil || src[0] != 0x90 {
+		t.Fatal("private write or access past EOF")
+	}
+	if got, ok := m.MapFile(addr+pageSize, 1, true, false, false, true, src); !ok ||
+		got != addr+pageSize || m.dynamicPages != 2 || m.Read(got, buf[:]) != nil || buf[1] != 0xc3 {
+		t.Fatal("fixed replacement lost file data")
+	}
+	if n, _ := m.Fetch(addr+pageSize, buf[:]); n != 0 {
+		t.Fatal("executed a data page")
+	}
+}
+
 func TestProgramBreak(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {

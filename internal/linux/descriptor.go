@@ -40,6 +40,7 @@ const (
 
 const (
 	eacces     = -13
+	enodev     = -19
 	eisdir     = -21
 	emfile     = -24
 	enotdir    = -20

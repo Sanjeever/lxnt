@@ -91,6 +91,9 @@ func TestWriteVectors(t *testing.T) {
 }
 
 func (data) Brk(uint64) uint64 { panic("unexpected brk on a fixed test buffer") }
+func (data) MapFile(uint64, uint64, bool, bool, bool, bool, []byte) (uint64, bool) {
+	panic("unexpected file mapping on a fixed test buffer")
+}
 func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")
 }
@@ -105,6 +108,25 @@ func (d data) Write(addr uint64, src []byte) error {
 	}
 	copy(d[addr:], src)
 	return nil
+}
+
+func TestFileMappingArguments(t *testing.T) {
+	task := NewTask(data("input\x00"), io.Discard, io.Discard)
+	task.Files = []File{{Name: "input"}}
+	if task.open(0, 0, 0) != 3 {
+		t.Fatal("open")
+	}
+	for _, tc := range []struct {
+		fd, prot, flags, offset uint64
+		want                    int64
+	}{
+		{4, 1, 2, 0, ebadf}, {1, 1, 2, 0, enodev}, {3, 1, 2, 1, einval},
+		{3, 5, 2, 0, eacces}, {3, 1, 1, 0, enosys},
+	} {
+		if got := task.mmap([6]uint64{0, 4096, tc.prot, tc.flags, tc.fd, tc.offset}); got != tc.want {
+			t.Errorf("%+v: got %d", tc, got)
+		}
+	}
 }
 
 func TestProtectArguments(t *testing.T) {
