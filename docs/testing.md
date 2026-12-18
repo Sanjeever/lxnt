@@ -114,19 +114,19 @@ A local Windows runner probe wrapped the real volume save callback and closed th
 
 ## Docker CLI
 
-Manual dispatch of `docker-pull.yml` also runs the [nginx comparison](../test/reference/official-nginx.sh) in the same pipe session with 100 million instructions per container. The workflow authorizes the downloaded test page for a read-only file mount. Docker CLI requests HUP and QUIT, checks logs and removes both containers. Each HTTP body must match Linux.
+Run `gh workflow run docker-pull.yml --ref main` for the [official image workflow](../.github/workflows/docker-pull.yml). Windows uses Docker CLI 27.5.1, Compose 2.40.1 and a new LXNT pipe with 100 million instructions per container. It downloads the Linux inputs and results without the OCI layouts. The API owner authorizes the three manifest references, one volume directory and the read-only test page.
 
-The [Redis comparison](../test/reference/official-redis.sh) follows Alpine on relevant pushes and manual dispatch. Docker CLI creates a volume, maps 127.0.0.1:16379 and compares both sets of client replies with Linux. The same pipe session must release the volume after the second container is removed.
-
-After pulling, the same client runs Alpine twice with `docker run --rm -i`. The workflow compares both streams and exit codes with the Linux shell and fresh-container runs and requires an empty container list. Windows downloads the stdin and Linux results without the OCI layout.
-
-Run `gh workflow run docker-pull.yml --ref main` for the [Windows registry check](../.github/workflows/docker-pull.yml). It passes the three official manifest references to `api --pipe --allow-pull`, checks the empty store, then uses Docker CLI 27.5.1 to pull all three and inspect each by digest in the same session.
+1. Check the empty image list. Pull all three images from Docker Hub and inspect each by digest.
+2. Run Alpine twice with `docker run --rm -i`. Compare both streams and exit codes with Linux and require an empty container list.
+3. [Run Redis](../test/reference/official-redis.sh) twice on 127.0.0.1:16379 with the same volume. Compare the host client's replies with Linux and verify removal and volume cleanup.
+4. [Run nginx](../test/reference/official-nginx.sh) twice on 127.0.0.1:18080, including the mounted page. Request HUP and QUIT, compare every HTTP body with Linux, check logs and remove both containers.
+5. [Start Redis and nginx with Compose](../test/reference/official-compose.sh) from the pulled images. Run Alpine's shell on the project network, use `nc redis 6379` for PING and QUIT and fetch `http://nginx/` with wget. Check both services' logs and require empty project container and network lists after `compose down -v`.
 
 Full verification downloads the [official Windows archive](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip) into `.tmp/docker-client`. The verifier checks SHA-256 for the archive and the extracted client. It runs Docker CLI 27.5.1 (9f9e405) with a temporary configuration. The [test](../internal/runner/docker_test.go) creates and selects a context, verifies `docker version` against the [API 1.47 schema](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) and rebinds the port after the API process exits. No Docker daemon or system installation is required.
 
 The verifier also checks the SHA-256 of the [Compose 2.40.1 Windows plugin](https://github.com/docker/compose/releases/tag/v2.40.1) on every run. The temporary Docker config points to this plugin. Compose parses [two services](../test/compose.yaml) pinned to the locally assembled Redis manifest. With an unrelated service selected, `ps --all --quiet` must be empty. The read-only endpoint must reject `up --no-build --pull never --detach` at network creation after discovery.
 
-With `api --pipe --image`, Compose creates the default network and two containers. Docker inspects both in the created state and filters networks by project label. After detached startup, the test checks the Redis ready message for each service. It discovers the two endpoints by service name with `compose port` and stores different values under the same key. It rejects removal while running, stops `cache` and verifies exit 137, retained logs and a successful GET from `queue`. After `compose down`, both resource lists must be empty and both ports reusable. This checks host-side discovery. Guest DNS and cross-container connections remain pending.
+With `api --pipe --image`, Compose creates the default network and two containers. Docker inspects both in the created state and filters networks by project label. After detached startup, the test checks the Redis ready message for each service. It discovers the two endpoints by service name with `compose port` and stores different values under the same key. It rejects removal while running, stops `cache` and verifies exit 137, retained logs and a successful GET from `queue`. After `compose down`, both resource lists must be empty and both ports reusable. This example checks host-side discovery.
 
 `docker ps` must show the running Redis service and its assigned host port, then omit it after stop. The exited `hello` service must appear with `-a` and disappear when a project label does not match. Unsupported filters fail explicitly.
 

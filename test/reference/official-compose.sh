@@ -30,6 +30,10 @@ done
 cat "$out/logs"
 grep -q 'Ready to accept connections' "$out/logs"
 grep -Eq 'start worker process [0-9]' "$out/logs"
+containers=$(docker ps -aq --filter label=com.docker.compose.project=lxnt-official)
+networks=$(docker network ls -q --filter label=com.docker.compose.project=lxnt-official)
+test "$(sort -u <<< "$containers" | grep -c .)" = 2
+test "$(grep -c . <<< "$networks")" = 1
 docker run --rm -i --network lxnt-official_default "$alpine" > "$out/redis" <<'EOF'
 set -e
 printf 'PING\r\nQUIT\r\n' | nc redis 6379
@@ -51,3 +55,4 @@ containers=$(docker ps -aq --filter label=com.docker.compose.project=lxnt-offici
 networks=$(docker network ls -q --filter label=com.docker.compose.project=lxnt-official)
 test -z "$containers"
 test -z "$networks"
+echo 'Compose cleanup verified: no project containers or networks remain'

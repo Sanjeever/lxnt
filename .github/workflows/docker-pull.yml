@@ -42,7 +42,6 @@ jobs:
       - name: Record the nginx pages before and after reload
         run: bash test/reference/official-nginx.sh linux full
       - name: Reach the Compose services from Alpine
-        if: github.event_name == 'workflow_dispatch'
         run: bash test/reference/official-compose.sh linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,7 +84,6 @@ jobs:
         shell: pwsh
         run: ./test/docker-client.ps1 -Directory .tmp/docker-client
       - name: Verify the Windows Compose plugin
-        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./test/docker-client.ps1 -Directory .tmp/docker-client -Compose
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -167,7 +165,5 @@ jobs:
           volumes=$(ls -A .tmp/volumes)
           test -z "$volumes"
           PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-nginx.sh docker full
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
-            jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$config/config.json"
-            PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-compose.sh docker
-          fi
+          jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$config/config.json"
+          PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-compose.sh docker

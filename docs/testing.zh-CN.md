@@ -114,19 +114,19 @@ $root = '.tmp/guests/alpine'
 
 ## Docker CLI
 
-手动触发 `docker-pull.yml` 还会在同一管道会话内运行 [nginx 对照](../test/reference/official-nginx.sh)，每容器一亿条指令。工作流授权只读挂载下载的测试页面。Docker CLI 请求发送 HUP 和 QUIT、核对日志并移除两个容器。每次 HTTP 响应正文均须与 Linux 一致。
+执行 `gh workflow run docker-pull.yml --ref main` 触发[官方镜像工作流](../.github/workflows/docker-pull.yml)。Windows 使用 Docker CLI 27.5.1、Compose 2.40.1 和新的 LXNT 管道，每容器一亿条指令。Windows 从 Linux 作业下载输入和对照结果，无需下载 OCI 布局。API 启动者授权三个清单引用、一个卷目录和只读测试页面。
 
-相关推送和手动触发都会在 Alpine 检查后运行 [Redis 对照](../test/reference/official-redis.sh)。Docker CLI 创建卷，映射 127.0.0.1:16379，并将两次运行的客户端回复与 Linux 比对。移除第二个容器后，同一管道会话还须释放卷。
-
-拉取后，同一客户端执行两次 Alpine `docker run --rm -i`。工作流将两路输出和退出码与 Linux 的 shell 运行和新容器检查逐一比较，要求最终容器列表为空。Windows 从 Linux 作业下载标准输入和对照结果，无需下载 OCI 布局。
-
-用 `gh workflow run docker-pull.yml --ref main` 触发 [Windows 仓库拉取检查](../.github/workflows/docker-pull.yml)。将三个官方镜像的清单引用传给 `api --pipe --allow-pull`，确认初始镜像列表为空，再用 Docker CLI 27.5.1 在同一会话拉取三个镜像并逐一按摘要检查。
+1. 确认初始镜像列表为空。从 Docker Hub 拉取三个镜像，逐一按摘要检查。
+2. 执行两次 Alpine `docker run --rm -i`。与 Linux 逐一比较两路输出和退出码，要求最终容器列表为空。
+3. 在 127.0.0.1:16379 上复用同一个卷[运行两次 Redis](../test/reference/official-redis.sh)。对比两端宿主客户端的回复，验证容器移除和卷清理。
+4. 在 127.0.0.1:18080 上[运行两次 nginx](../test/reference/official-nginx.sh)，包括挂载页面。发送 HUP 和 QUIT，逐次对照 Linux 的 HTTP 响应正文，核对日志并移除两个容器。
+5. 用已拉取的镜像[通过 Compose 启动 Redis 和 nginx](../test/reference/official-compose.sh)。在项目网络内运行 Alpine shell，用 `nc redis 6379` 发送 PING 和 QUIT，用 wget 获取 `http://nginx/`。核对两个服务的日志，要求 `compose down -v` 后项目容器和网络列表均为空。
 
 完整验证将[官方 Windows 压缩包](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip)下载到 `.tmp/docker-client`。验证器核对压缩包和解压出的客户端 SHA-256，使用临时配置运行 Docker CLI 27.5.1（9f9e405）。[测试](../internal/runner/docker_test.go)创建并选中上下文，按 [API 1.47 定义](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) 核对 `docker version`，再于 API 进程退出后重新绑定端口。无需安装 Docker 或运行 Docker 守护进程。
 
 验证器每次核对 [Compose 2.40.1 Windows 插件](https://github.com/docker/compose/releases/tag/v2.40.1)的 SHA-256。临时 Docker 配置指定此插件。Compose 解析[两个服务](../test/compose.yaml)，两者均固定到本地组装的 Redis 清单摘要。选中无关服务时，`ps --all --quiet` 应为空。只读接口应允许 `up --no-build --pull never --detach` 查询网络，在创建网络时拒绝请求。
 
-使用 `api --pipe --image` 时，Compose 创建默认网络和两个容器。Docker 查询两个容器的 created 状态，按项目标签筛选网络。后台启动后，测试分别检查两份 Redis 就绪日志，通过 `compose port` 按服务名查询地址，在同名键下写入不同值。测试拒绝移除运行中的服务，停止 `cache` 并核对退出码 137、保留的日志和 `queue` 的 GET 结果。执行 `compose down` 后，容器和网络列表都应为空，两个端口均可复用。这项测试验证宿主侧服务发现。来宾 DNS 和跨容器连接仍待验证。
+使用 `api --pipe --image` 时，Compose 创建默认网络和两个容器。Docker 查询两个容器的 created 状态，按项目标签筛选网络。后台启动后，测试分别检查两份 Redis 就绪日志，通过 `compose port` 按服务名查询地址，在同名键下写入不同值。测试拒绝移除运行中的服务，停止 `cache` 并核对退出码 137、保留的日志和 `queue` 的 GET 结果。执行 `compose down` 后，容器和网络列表都应为空，两个端口均可复用。这项示例验证宿主侧服务发现。
 
 `docker ps` 应列出运行中的 Redis 和分配的宿主端口，停止后不再显示。添加 `-a` 后应显示已退出的 `hello` 服务，按不匹配的项目标签筛选后应为空。未支持的筛选条件明确返回错误。
 
