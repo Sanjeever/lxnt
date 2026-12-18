@@ -5,17 +5,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
-func snapshot(paths []string) ([]linux.File, error) {
-	if len(paths) > 256 {
+func snapshot(paths, executables []string) ([]linux.File, error) {
+	if len(paths)+len(executables) > 256 {
 		return nil, fmt.Errorf("too many guest files (limit 256)")
 	}
 	var files []linux.File
 	remaining := int64(16 << 20)
-	for _, path := range paths {
+	for i, path := range slices.Concat(paths, executables) {
 		name := filepath.Base(path)
 		if name == "." || name == ".." || len(name) > 255 {
 			return nil, fmt.Errorf("invalid guest file name %q", name)
@@ -48,7 +49,7 @@ func snapshot(paths []string) ([]linux.File, error) {
 		if remaining < 0 {
 			return nil, fmt.Errorf("guest files exceed 16 MiB")
 		}
-		files = append(files, linux.File{Name: name, Data: data})
+		files = append(files, linux.File{Name: name, Data: data, Executable: i >= len(paths)})
 	}
 	return files, nil
 }

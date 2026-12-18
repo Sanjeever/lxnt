@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"io"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
@@ -13,6 +14,7 @@ const instructionLimit = 1_000_000
 type Program struct {
 	ELF, Interpreter io.Reader
 	Files            []string
+	Executables      []string
 }
 
 func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
@@ -26,13 +28,13 @@ func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Wri
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, instructionLimit)
 	task := linux.NewTask(m, stdout, stderr)
-	task.Files, err = snapshot(program.Files)
+	task.Files, err = snapshot(program.Files, program.Executables)
 	if err != nil {
 		return 0, err
 	}
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
-		mem := m.Fork()
+		mem := task.Memory.(*loader.Memory).Fork()
 		child.Memory = mem
 		childCPU := c.Fork(mem)
 		childCPU.Regs[cpu.RAX] = 0
@@ -42,6 +44,19 @@ func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Wri
 }
 
 func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
+	task.ReplaceImage = func(data []byte, argv, envp []string) error {
+		img, err := loader.Read(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		mem, err := img.MapEnv(argv, envp)
+		if err != nil {
+			return err
+		}
+		c.Replace(mem, img.Start, mem.StackPointer)
+		task.Memory = mem
+		return nil
+	}
 	for {
 		if err := c.Run(); err != nil {
 			return 0, err

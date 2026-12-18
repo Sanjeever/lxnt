@@ -1,0 +1,62 @@
+package linux
+
+import (
+	"bytes"
+	"encoding/binary"
+	"io"
+	"slices"
+	"testing"
+)
+
+func TestExecState(t *testing.T) {
+	mem := make(data, 128)
+	copy(mem, "./app\x00plain\x00.\x00missing\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Files = []File{{Name: "app", Data: []byte("program"), Executable: true}, {Name: "plain"}}
+	task.clearChildTID, task.blocked = 111, 42
+	if task.pipe(64) != 0 || task.fcntl(4, 2, 1) != 0 {
+		t.Fatal("setup")
+	}
+	task.ReplaceImage = func([]byte, []string, []string) error { return io.ErrUnexpectedEOF }
+	binary.LittleEndian.PutUint64(mem[32:], ^uint64(0))
+	for _, tc := range []struct {
+		path, args, env uint64
+		want            int64
+	}{
+		{0, 0, 0, enoexec}, {6, 0, 0, eacces}, {12, 0, 0, eacces}, {14, 0, 0, enoent},
+		{128, 0, 0, efault}, {0, 121, 0, efault}, {0, 32, 0, efault}, {0, 0, 32, efault},
+	} {
+		if got := task.execve(tc.path, tc.args, tc.env); got != tc.want {
+			t.Errorf("%+v: got %d", tc, got)
+		}
+		if task.clearChildTID != 111 || task.fcntl(4, 1, 0) != 1 {
+			t.Fatal("failed exec changed task state")
+		}
+	}
+	task.ReplaceImage = func(image []byte, args, env []string) error {
+		if string(image) != "program" || !slices.Equal(args, []string{""}) || len(env) != 0 {
+			t.Fatalf("image %q, args %q, env %q", image, args, env)
+		}
+		return nil
+	}
+	if task.execve(0, 0, 0) != 0 || task.clearChildTID != 0 || task.blocked != 42 || task.descriptor(4) != closedFD {
+		t.Fatal("incorrect state after exec")
+	}
+	if n, err := task.read(3, 64, 1); n != 0 || err != nil {
+		t.Fatalf("expected EOF: %d %v", n, err)
+	}
+}
+
+func TestExecVectorBudget(t *testing.T) {
+	mem := make(data, maxExecArgs+32)
+	binary.LittleEndian.PutUint64(mem[8:], 24)
+	copy(mem[24:], bytes.Repeat([]byte{'x'}, maxExecArgs-9))
+	task := NewTask(mem, io.Discard, io.Discard)
+	remaining := maxExecArgs
+	if args, errno := task.execVector(8, &remaining); errno != 0 || len(args) != 1 || remaining != 0 {
+		t.Fatal("exact fit rejected")
+	}
+	if _, errno := task.execVector(8, &remaining); errno != e2big {
+		t.Fatal("environment exceeded shared argument budget")
+	}
+}

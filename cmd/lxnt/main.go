@@ -23,9 +23,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... <elf> [args...]", "execution failed"
+	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... [--executable path]... <elf> [args...]", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... <elf> [参数...]", "执行失败"
+		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]", "执行失败"
 	}
 	if len(args) < 2 || args[0] != "exec" {
 		fmt.Fprintln(diag, usage)
@@ -33,10 +33,17 @@ func run(args []string) int {
 	}
 	args = args[1:]
 	var program runner.Program
-	for len(args) >= 2 && (args[0] == "--file" || args[0] == "--interpreter") {
-		if args[0] == "--file" {
+	for len(args) > 0 && (args[0] == "--file" || args[0] == "--executable" || args[0] == "--interpreter") {
+		if len(args) < 2 {
+			fmt.Fprintln(diag, usage)
+			return 125
+		}
+		switch args[0] {
+		case "--file":
 			program.Files = append(program.Files, args[1])
-		} else {
+		case "--executable":
+			program.Executables = append(program.Executables, args[1])
+		case "--interpreter":
 			if program.Interpreter != nil {
 				fmt.Fprintln(diag, usage)
 				return 125
@@ -51,7 +58,7 @@ func run(args []string) int {
 		}
 		args = args[2:]
 	}
-	if len(args) == 0 || args[0] == "--file" || args[0] == "--interpreter" {
+	if len(args) == 0 {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}

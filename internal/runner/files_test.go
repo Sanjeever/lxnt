@@ -12,7 +12,7 @@ func TestSnapshot(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	files, err := snapshot([]string{path})
+	files, err := snapshot([]string{path}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,8 +23,11 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal("snapshot changed")
 	}
 	for _, paths := range [][]string{{dir}, {path, path}, make([]string, 257)} {
-		if _, err := snapshot(paths); err == nil {
+		if _, err := snapshot(paths, nil); err == nil {
 			t.Fatal("accepted invalid file selection")
 		}
+	}
+	if _, err := snapshot([]string{path}, []string{path}); err == nil {
+		t.Fatal("duplicate executable name")
 	}
 }

@@ -27,6 +27,8 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 
 [Phase 0 实施计划](docs/phase-0.zh-CN.md)定义了测试程序和验收标准。
 
+使用 `--executable <路径>` 按文件名导入可信程序，供来宾调用 `execve`。该选项与 `--file` 共用快照配额。来宾路径不会触发宿主文件查找。
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

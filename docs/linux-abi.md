@@ -42,6 +42,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
 | `fork` | 57 | PID 1 can start up to 16 children per execution. Each runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Nested fork returns ENOSYS. |
+| [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
 | `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and file status flags. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |

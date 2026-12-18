@@ -6,6 +6,8 @@
 
 ## 已验证
 
+- **映像替换。** Windows 10.0.26100 x64 上的 Go 运行器和 CLI 均与 [Linux exec 用例](https://github.com/Sanjeever/lxnt/actions/runs/50205367459)一致。执行失败时保留 FD_CLOEXEC，成功后关闭该描述符，新程序收到传入的 argv 和 envp，退出 26。
+
 - **文件重定向。** Windows 10.0.26100 x64 上的 Alpine shell 完成文件创建、子进程截断、父进程追加和读回，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50203029095)一致。标准输出为 `LXNT!\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 覆盖 20 个 ELF、9 个静态 BusyBox 和 6 个 Alpine 用例。
 - **内建命令管道。** Windows x64 上的 Go 解释器运行两个 Alpine shell 子进程，结果与 [Linux 观测](https://github.com/Sanjeever/lxnt/actions/runs/50202331804)一致。`printf` 通过管道将 `LXNT\n` 交给 `read`，重定向到标准错误后恢复标准输出并写入 `done\n`，退出 37。[进程用例](test/fixtures/process.s)验证独立内存、描述符生命周期、EOF 和等待状态。
 - **Shell 与 RELRO。** Windows 10.0.26100 x64 上的 Go 解释器执行 Alpine `sh -c 'printf "LXNT\n" && exit 37'`，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50200979398)一致。标准输出为 `LXNT\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 检查 musl 两段只读区（4 KiB 和 16 KiB）和 ELF 用例，覆盖 mprotect、F_GETFL、getcwd 和 getppid。
@@ -18,7 +20,7 @@
 
 ## 下一步
 
-1. [外部 cat 管道](test/reference/alpine.sh)已创建 `result.bin`，但 `execve` 返回 ENOSYS，shell 退出 126。解析显式提供的来宾可执行文件，不查找宿主路径。验证替换映像时的 argv、envp 和 close-on-exec。
+1. 为 musl 实现私有文件映射。用参考提交 `77b1691` 的 Linux 产物验证管道和共享库。该分支的 Windows CI 缺少新增的 exec 测试。
 2. 对照 Linux 检查外部 cat 管道的文件字节和退出状态。单独验证额外共享对象加载。
 
 ## 待验证

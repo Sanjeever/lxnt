@@ -27,6 +27,8 @@ Arguments following the ELF path are passed to the guest in order. Expect `LXNT`
 
 The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 
+Use `--executable <path>` to import a trusted program for guest `execve` under its basename. It shares the snapshot limits with `--file`. Guest paths never trigger host file lookup.
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

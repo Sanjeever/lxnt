@@ -50,7 +50,14 @@ var ErrLimit = errors.New("instruction limit reached")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
-	return &CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: &limit}
+	c := &CPU{left: &limit}
+	c.Replace(mem, entry, stack)
+	return c
+}
+
+// Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
+func (c *CPU) Replace(mem Memory, entry, stack uint64) {
+	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: c.left}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。

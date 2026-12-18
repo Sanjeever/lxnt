@@ -5,10 +5,11 @@ import "encoding/binary"
 type descriptor uint8
 
 type File struct {
-	Name    string
-	Data    []byte
-	created bool
-	mode    uint32
+	Name       string
+	Data       []byte
+	Executable bool
+	created    bool
+	mode       uint32
 }
 
 type fdEntry struct {

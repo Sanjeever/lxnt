@@ -3,6 +3,9 @@ package linux
 const maxWritten = 16 << 20
 
 func (f *File) permissions() uint32 {
+	if f.Executable {
+		return 0o555
+	}
 	if !f.created {
 		return 0o444
 	}

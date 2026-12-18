@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process", "exec"}
 
 func guestFiles(dir, name string) []string {
 	if name == "file" {
@@ -49,6 +49,9 @@ func TestLinuxFixtures(t *testing.T) {
 			defer f.Close()
 			var stdout, stderr bytes.Buffer
 			program := Program{ELF: f, Files: guestFiles(dir, name)}
+			if name == "exec" {
+				program.Executables = []string{filepath.Join(dir, name)}
+			}
 			if name == "pie" {
 				ld, err := os.Open(filepath.Join(dir, "interpreter"))
 				if err != nil {
@@ -93,6 +96,9 @@ func TestCLI(t *testing.T) {
 	for _, name := range append(fixtures, "build.txt") {
 		t.Run(name, func(t *testing.T) {
 			args := []string{"exec"}
+			if name == "exec" {
+				args = append(args, "--executable", filepath.Join(dir, name))
+			}
 			if name == "pie" {
 				args = append(args, "--interpreter", filepath.Join(dir, "interpreter"))
 			}

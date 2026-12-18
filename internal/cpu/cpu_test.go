@@ -58,6 +58,24 @@ func TestResume(t *testing.T) {
 	}
 }
 
+func TestReplace(t *testing.T) {
+	c := New(code{0x0f, 5}, 0, 64, 2)
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	c.Regs[FSBase], c.xmm[3][5], c.flags = 1234, 42, 0
+	c.Replace(code{0, 0x0f, 5}, 1, 128)
+	if c.Regs != (Registers{RSP: 128}) || c.xmm != [16][16]byte{} || c.flags != 0x202 {
+		t.Fatal("stale registers")
+	}
+	if err := c.Run(); err != nil || c.IP != 3 {
+		t.Fatalf("new entry: %v", err)
+	}
+	if !errors.Is(c.Run(), ErrLimit) {
+		t.Fatal("budget reset")
+	}
+}
+
 func TestForkBudget(t *testing.T) {
 	parent := New(code{0x0f, 5, 0x0f, 5}, 0, 64, 3)
 	parent.Regs[FSBase], parent.xmm[3][5] = 1234, 42

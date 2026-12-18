@@ -6,6 +6,8 @@
 
 ## Verified
 
+- **Image replacement.** Windows 10.0.26100 x64 matched the [Linux exec fixture](https://github.com/Sanjeever/lxnt/actions/runs/50205367459) in both the Go runner and CLI. A failed exec preserved FD_CLOEXEC. A successful exec closed the descriptor and received the new argv and envp (exit 26).
+
 - **File redirection.** Windows 10.0.26100 x64 matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50203029095) for Alpine shell file creation, child truncation, parent append and readback (`LXNT!\n`, status 37, empty stderr and diagnostics). `./verify.ps1 -Full` covers 20 ELF, nine static BusyBox and six Alpine cases.
 - **Builtin pipeline.** The Go interpreter on Windows x64 matched the [Linux observations](https://github.com/Sanjeever/lxnt/actions/runs/50202331804) for two Alpine shell children. `printf` sent `LXNT\n` through a pipe to `read`. Redirection sent the line to stderr, then restored stdout for `done\n`. Status was 37. The [process fixture](test/fixtures/process.s) verified private memory, descriptor lifetime, EOF and wait status.
 - **Shell and RELRO.** Windows 10.0.26100 x64 matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50200979398) for Alpine `sh -c 'printf "LXNT\n" && exit 37'` with the Go interpreter. Stdout was `LXNT\n`, status 37, stderr and diagnostics empty. `./verify.ps1 -Full` checks both musl read-only ranges (4 KiB and 16 KiB) and ELF cases including mprotect, F_GETFL, getcwd and getppid.
@@ -18,7 +20,7 @@
 
 ## Next actions
 
-1. The [external cat pipeline](test/reference/alpine.sh) creates `result.bin` but `execve` returns ENOSYS (shell status 126). Resolve explicitly supplied guest executables without host path lookup. Check argv, envp and close-on-exec across image replacement.
+1. Implement private file mappings for musl. Use the Linux artifacts from reference commit `77b1691` for the pipeline and shared library checks. Windows CI on that branch lacked the new exec test.
 2. Verify the external cat pipeline's file bytes and exit status against Linux. Test loading an additional shared object separately.
 
 ## Pending verification

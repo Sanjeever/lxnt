@@ -31,6 +31,7 @@ const (
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysFork          = 57
+	sysExecve        = 59
 	sysExit          = 60
 	sysWait4         = 61
 	sysFcntl         = 72
@@ -87,6 +88,7 @@ type Task struct {
 	forks          int32
 	children       []childExit
 	RunChild       func(*Task) (uint8, error)
+	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
 	clearChildTID  uint64
 	blocked        uint64
@@ -132,6 +134,10 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, pid)
 	case sysWait4:
 		complete(r, t.wait4(int32(c.args[0]), c.args[1], uint32(c.args[2]), c.args[3]))
+	case sysExecve:
+		if errno := t.execve(c.args[0], c.args[1], c.args[2]); errno != 0 {
+			complete(r, errno)
+		}
 	case sysGetpid, sysGettid:
 		complete(r, int64(t.tid))
 	case sysGetppid:
