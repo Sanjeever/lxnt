@@ -24,6 +24,7 @@ const (
 	sysMprotect      = 10
 	sysMunmap        = 11
 	sysBrk           = 12
+	sysRtSigaction   = 13
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
 	sysPread64       = 17
@@ -136,6 +137,7 @@ type Task struct {
 	SpawnThread    func(tid int32, stack, tls uint64)
 	parent         int32
 	children       []childExit
+	actions        [64]signalAction
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
@@ -256,6 +258,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysArchPrctl:
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
+	case sysRtSigaction:
+		complete(r, t.sigaction(int32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysRtSigprocmask:
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat:

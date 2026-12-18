@@ -11,11 +11,16 @@ func TestForkAndWait(t *testing.T) {
 	mem := make(data, 32)
 	parent := NewTask(mem, io.Discard, io.Discard)
 	parent.blocked, parent.clearChildTID = 42, 123
+	parent.actions[0] = signalAction{handler: 0x1234}
 	if parent.pipe(0) != 0 || parent.fcntl(4, 2, 1) != 0 {
 		t.Fatal("setup")
 	}
 	parent.RunChild = func(child *Task) (uint8, error) {
 		child.Memory = data("LXNT")
+		if child.actions != parent.actions {
+			t.Fatal("fork lost signal actions")
+		}
+		child.actions[0] = signalAction{}
 		if child.parent != 1 || child.tid != 2 || child.blocked != 42 || child.clearChildTID != 0 ||
 			child.fcntl(4, 1, 0) != 1 || child.close(3) != 0 || child.dup2(4, 1) != 1 {
 			t.Fatal("child state")
@@ -26,6 +31,9 @@ func TestForkAndWait(t *testing.T) {
 		return 137, nil
 	}
 	pid, err := parent.fork()
+	if parent.actions[0].handler != 0x1234 {
+		t.Fatal("child changed parent signal action")
+	}
 	if err != nil || pid != 2 || parent.close(4) != 0 {
 		t.Fatalf("fork: %d %v", pid, err)
 	}

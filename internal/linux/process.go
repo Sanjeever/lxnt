@@ -24,7 +24,8 @@ func (t *Task) fork() (int64, error) {
 	t.forks++
 	t.lastID++
 	child := &Task{
-		pid: t.lastID, thread: &thread{tid: t.lastID, blocked: t.blocked}, parent: t.pid, uid: t.uid, gid: t.gid, nofile: t.nofile,
+		actions: t.actions,
+		pid:     t.lastID, thread: &thread{tid: t.lastID, blocked: t.blocked}, parent: t.pid, uid: t.uid, gid: t.gid, nofile: t.nofile,
 		guestRoot: t.guestRoot, CWD: t.CWD, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	}
 	for fd, entry := range t.fds {

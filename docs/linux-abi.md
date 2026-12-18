@@ -38,7 +38,8 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html), `munmap` | 9, 11 | Private and shared anonymous pages and immutable file snapshots. Private zero pages and full snapshot pages are copied on first write. Shared anonymous pages are allocated at map time and shared across fork with independent protections. PROT_EXEC requires an executable import. Whole pages past EOF fault on access. Fixed mappings can replace dynamic pages. All mapped pages count toward the 64 MiB budget shared with the heap. |
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
-| `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
+| `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Handler delivery is pending. |
+| `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. |
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |

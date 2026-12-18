@@ -38,7 +38,8 @@
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html)、`munmap` | 9、11 | 支持私有和共享匿名页以及不可变文件快照。私有零页和快照整页在首次写入时复制。共享匿名页在映射时分配，fork 后共享数据，权限独立。PROT_EXEC 要求导入时指定可执行权限。访问完全超出文件末尾的页会触发故障。固定地址映射可替换动态页。全部映射页均计入与堆共享的 64 MiB 配额。 |
 | `mprotect` | 10 | 设置来宾页的读写权限或禁止访问，覆盖 musl RELRO。遇到未映射页时返回 ENOMEM。请求执行权限时返回 ENOSYS。 |
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。动态页上限为 64 MiB。 |
-| `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。尚未实现信号投递。 |
+| `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。处理器投递尚未实现。 |
+| `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |

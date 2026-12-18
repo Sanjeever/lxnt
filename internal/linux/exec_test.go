@@ -14,6 +14,8 @@ func TestExecState(t *testing.T) {
 	task := NewTask(mem, io.Discard, io.Discard)
 	task.Files = []File{{Name: "app", Data: []byte("program"), Executable: true}, {Name: "plain"}}
 	task.clearChildTID, task.blocked = 111, 42
+	task.actions[0] = signalAction{handler: 0x1234, mask: 2}
+	task.actions[1] = signalAction{handler: 1, flags: 4}
 	if task.pipe(64) != 0 || task.fcntl(4, 2, 1) != 0 {
 		t.Fatal("setup")
 	}
@@ -29,7 +31,7 @@ func TestExecState(t *testing.T) {
 		if got := task.execve(tc.path, tc.args, tc.env); got != tc.want {
 			t.Errorf("%+v: got %d", tc, got)
 		}
-		if task.clearChildTID != 111 || task.fcntl(4, 1, 0) != 1 {
+		if task.clearChildTID != 111 || task.fcntl(4, 1, 0) != 1 || task.actions[0].handler != 0x1234 {
 			t.Fatal("failed exec changed task state")
 		}
 	}
@@ -41,6 +43,9 @@ func TestExecState(t *testing.T) {
 	}
 	if task.execve(0, 0, 0) != 0 || task.clearChildTID != 0 || task.blocked != 42 || task.descriptor(4) != closedFD {
 		t.Fatal("incorrect state after exec")
+	}
+	if task.actions[0] != (signalAction{}) || task.actions[1] != (signalAction{handler: 1}) {
+		t.Fatal("incorrect signal dispositions after exec")
 	}
 	if n, err := task.read(3, 64, 1); n != 0 || err != nil {
 		t.Fatalf("expected EOF: %d %v", n, err)
