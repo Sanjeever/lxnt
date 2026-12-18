@@ -8,7 +8,7 @@
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例和原版 Docker 客户端。
 
-- **Docker 客户端。** 本地[客户端测试](internal/runner/docker_test.go)使用 Docker CLI 27.5.1 在独立配置中选中 LXNT 上下文，协商 API 1.47，返回 LXNT linux/amd64。按名称和完整 ID 查询指定服务，核对镜像和退出状态 42。列出容器时明确返回错误。
+- **Docker 客户端。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50245349383/attempts/2) 使用 Docker CLI 27.5.1 在独立配置中选中 LXNT 上下文，协商 API 1.47，返回 LXNT linux/amd64。本地[客户端测试](internal/runner/docker_test.go)按名称和完整 ID 查询指定服务，核对退出状态 42，并通过 Docker logs 分别读回标准输出和标准错误。列出容器时明确返回错误。
 
 - **Phase 5。** [main 提交 a34986f 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) 验证了前台服务工作流、只读挂载、持久卷、日志和指令限制以及清理。[CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。
 - **持久卷。** [main 提交 3864f80 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) 验证移除服务、再次运行耗尽指令预算后，仍能读回与 Linux 管道一致的数据。[卷测试](internal/service/volume_test.go)覆盖独占访问、名称冲突和损坏的输入。
@@ -31,7 +31,7 @@
 
 ## 下一步
 
-1. 通过 Docker logs 读取两路来宾输出。在实现双服务工作流前，用固定版本的 Compose 客户端追踪实际请求。
+1. 在实现双服务工作流前，用固定版本的 Compose 客户端追踪实际请求。
 2. 单独测试 Redis 重启后的持久化。
 
 ## 限制

@@ -82,7 +82,7 @@ $LASTEXITCODE
 
 在前台运行 `.\.tmp\lxnt.exe api --listen 0`。另开终端，将输出的 `tcp://127.0.0.1:<端口>` 地址填入 `docker context create lxnt --docker host=<地址>`，再执行 `docker --context lxnt version`。在第一个终端按 Ctrl+C 关闭接口，执行 `docker context rm lxnt` 移除测试上下文。
 
-使用 `api --listen 0 --state .tmp/redis` 可通过 `docker --context lxnt container inspect redis` 查询指定服务。服务名称取状态目录名，复用目录后接口仍绑定原容器 ID。[已验证范围](docs/testing.zh-CN.md#docker-cli)包括 Docker CLI 27.5.1 的探测、版本查询和部分 inspect 字段。其他 API 请求会失败。回环接口没有身份验证，请在受控宿主上使用非敏感数据。
+使用 `api --listen 0 --state .tmp/redis` 后，可通过 `docker --context lxnt container inspect redis` 查询服务，通过 `docker --context lxnt logs redis` 读取日志。服务名称取状态目录名，复用目录后接口仍绑定原容器 ID。[已验证范围](docs/testing.zh-CN.md#docker-cli)包括 Docker CLI 27.5.1 的探测、版本查询、部分 inspect 字段和日志快照。其他 API 请求会失败。回环接口没有身份验证，请在受控宿主上使用非敏感数据。
 
 ## Coding Agent 任务提示词
 

@@ -137,7 +137,7 @@ function Invoke-LxntTests {
     Write-Host "PASS  $(@($passed -like 'TestLinuxFixtures/*').Count) ELF fixtures and CLI"
     if ($Full) {
         Write-Host "PASS  $(@($passed -like 'TestApplications/busybox/*').Count) BusyBox and $(@($passed -like 'TestApplications/alpine/*').Count) Alpine comparisons"
-        Write-Host 'PASS  Docker CLI 27.5.1 context and version'
+        Write-Host 'PASS  Docker CLI 27.5.1 context, version, inspect and logs'
     }
 }
 

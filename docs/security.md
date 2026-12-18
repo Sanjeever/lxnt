@@ -18,6 +18,10 @@
 
 Guest TCP streams live in one invocation by default. `--publish host_port:guest_port` authorizes a single mapping on 127.0.0.1 when the guest listens on the selected port. Host port 0 selects a free port. The guest cannot request an external address or dial out to host services. `--listen` and `--publish` are mutually exclusive. The process closes its listeners and connections on exit or execution failure. Readiness is signaled through bounded queues. Blocking host reads and writes have a 30-second deadline. This prototype does not emulate TCP congestion control or nonblocking host write backpressure.
 
+## Local Docker API
+
+`api --listen` serves unauthenticated HTTP on IPv4 loopback. Adding `--state` allows any local client to read that service's metadata, errors and both output streams. Use disposable public data in a private state directory. Request names are matched against the selected service and never resolved as host paths. Stop the API process when finished.
+
 ## Before accepting untrusted input
 
 Review the parser, image extraction, path resolution, guest code execution and every host operation as separate attack surfaces. Test that malformed inputs fail safely and that a guest cannot access unauthorized host resources. Include cleanup and resource exhaustion in the review.

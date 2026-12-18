@@ -82,7 +82,7 @@ Saved stdout and stderr share a 16 MiB budget. Set `--log-limit <bytes>` with `-
 
 Start `.\.tmp\lxnt.exe api --listen 0` in the foreground. Pass the printed `tcp://127.0.0.1:<port>` address to `docker context create lxnt --docker host=<address>` in another terminal. Run `docker --context lxnt version`. Press Ctrl+C in the first terminal to close the endpoint and use `docker context rm lxnt` to remove the test context.
 
-Use `api --listen 0 --state .tmp/redis` to expose one service to `docker --context lxnt container inspect redis`. The name is the state directory's basename. The endpoint stays bound to the selected container ID even if the directory is reused. The [verified subset](docs/testing.md#docker-cli) covers ping, version and selected inspect fields with Docker CLI 27.5.1. Other API requests fail. The loopback endpoint has no authentication. Use a controlled host and non-sensitive data.
+Use `api --listen 0 --state .tmp/redis` to expose one service to `docker --context lxnt container inspect redis` and `docker --context lxnt logs redis`. The name is the state directory's basename. The endpoint stays bound to the selected container ID even if the directory is reused. The [verified subset](docs/testing.md#docker-cli) covers ping, version, selected inspect fields and snapshot logs with Docker CLI 27.5.1. Other API requests fail. The loopback endpoint has no authentication. Use a controlled host and non-sensitive data.
 
 ## Coding agent prompts
 

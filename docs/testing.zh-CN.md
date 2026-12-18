@@ -74,6 +74,8 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 客户端按名称和完整 ID 查询 `hello` 服务，核对清单引用、配置摘要、退出状态 42 和运行标志。查询未知名称和复用同一目录的新服务均须失败。
 
+`docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。暂不支持还原两路时序、跟随、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
+
 ## 差分测试
 
 1. 构建一次 x86-64 测试程序，记录源码版本、构建命令、工具链和 Linux 宿主版本。

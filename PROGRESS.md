@@ -8,7 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases, plus a stock Docker client.
 
-- **Docker client.** The local [client check](internal/runner/docker_test.go) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47 and reported LXNT linux/amd64. Container inspect verified a selected service by name and full ID, including the image and exit status 42. Container listing returns an explicit error.
+- **Docker client.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50245349383/attempts/2) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47 and reported LXNT linux/amd64. The local [client check](internal/runner/docker_test.go) inspected a service by name and full ID, verified exit status 42 and retrieved stdout and stderr separately through Docker logs. Container listing returns an explicit error.
 
 - **Phase 5.** [Main CI at a34986f](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified the foreground service workflow, read-only mounts, volumes, log and instruction limits and cleanup. The [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions.
 - **Volumes.** [Main CI at 3864f80](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
@@ -31,7 +31,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Read both guest streams through Docker logs. Trace the requests from a pinned Compose client before implementing a two-service workflow.
+1. Trace the requests from a pinned Compose client before implementing a two-service workflow.
 2. Test Redis persistence across restarts separately.
 
 ## Limits

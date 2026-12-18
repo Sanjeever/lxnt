@@ -58,10 +58,13 @@ func checkDocker(t *testing.T, cli string) {
 		t.Fatalf("API address %q: %v", line, err)
 	}
 	config := t.TempDir()
-	client := func(args ...string) (string, error) {
+	command := func(args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, docker, append([]string{"--config", config}, args...)...)
 		cmd.Env = append(os.Environ(), "DOCKER_HOST=", "DOCKER_CONTEXT=", "DOCKER_API_VERSION=", "DOCKER_TLS_VERIFY=", "DOCKER_TLS=", "DOCKER_CERT_PATH=")
-		b, err := cmd.CombinedOutput()
+		return cmd
+	}
+	client := func(args ...string) (string, error) {
+		b, err := command(args...).CombinedOutput()
 		return strings.TrimSpace(string(b)), err
 	}
 	if out, err := client("context", "create", "lxnt", "--docker", "host="+endpoint); err != nil {
@@ -93,12 +96,24 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("container", "inspect", "unknown"); err == nil {
 		t.Fatalf("inspected an unknown container: %s", out)
 	}
+	logs := command("logs", "demo")
+	var out, errout bytes.Buffer
+	logs.Stdout, logs.Stderr = &out, &errout
+	if err := logs.Run(); err != nil || out.String() != "LXNT\n" || errout.String() != "ok\n" {
+		t.Fatalf("docker logs: stdout %q stderr %q %v", out.Bytes(), errout.Bytes(), err)
+	}
+	if out, err := client("logs", "--tail", "1", "demo"); err == nil || !strings.Contains(out, "tail=all") {
+		t.Fatalf("unsupported tail: %s %v", out, err)
+	}
 	controlCLI(t, cli, "rm", state)
 	if next := start(); next.ID == s.ID {
 		t.Fatal("reused container identity")
 	}
 	if out, err := client("container", "inspect", "demo"); err == nil {
 		t.Fatalf("exposed replacement container: %s", out)
+	}
+	if out, err := client("logs", "demo"); err == nil || strings.Contains(out, "LXNT\n") {
+		t.Fatalf("exposed replacement logs: %s", out)
 	}
 	if err := server.Process.Kill(); err != nil {
 		t.Fatal(err)

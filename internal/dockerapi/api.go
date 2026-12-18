@@ -37,6 +37,7 @@ func Handler(dir string) (http.Handler, error) {
 		mux.HandleFunc("GET "+prefix+"/version", version)
 		if dir != "" {
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
+			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", selected.logs)
 		}
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -56,19 +57,27 @@ type container struct {
 }
 
 // 请求中的标识符只用于比较。目录由启动 API 的用户指定，复用目录后不再暴露新实例。
-func (c container) inspect(w http.ResponseWriter, r *http.Request) {
+func (c container) lookup(w http.ResponseWriter, r *http.Request) (service.State, bool) {
 	id := r.PathValue("id")
 	if id != c.name && id != c.id {
 		failure(w, http.StatusNotFound, "No such container: "+id)
-		return
-	}
-	if r.URL.RawQuery != "" {
-		failure(w, http.StatusBadRequest, "unsupported inspect options")
-		return
+		return service.State{}, false
 	}
 	s, err := service.Inspect(c.path)
 	if err != nil || s.ID != c.id {
 		failure(w, http.StatusNotFound, "selected container unavailable")
+		return service.State{}, false
+	}
+	return s, true
+}
+
+func (c container) inspect(w http.ResponseWriter, r *http.Request) {
+	s, ok := c.lookup(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.RawQuery != "" {
+		failure(w, http.StatusBadRequest, "unsupported inspect options")
 		return
 	}
 	state := map[string]any{"Running": s.Status == "running", "Status": s.Status}

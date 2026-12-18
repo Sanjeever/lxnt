@@ -74,6 +74,8 @@ Full verification downloads the [official Windows archive](https://download.dock
 
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.
 
+`docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. Cross-stream timing, follow, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
+
 ## Differential tests
 
 1. Build an x86-64 fixture once. Record its source revision, build command, toolchain and Linux host version.

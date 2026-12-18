@@ -192,20 +192,45 @@ func Inspect(dir string) (State, error) {
 }
 
 func Logs(dir string, stdout, stderr io.Writer) error {
-	if _, err := Inspect(dir); err != nil {
+	s, err := Inspect(dir)
+	if err != nil {
 		return err
 	}
-	for name, dst := range map[string]io.Writer{"stdout": stdout, "stderr": stderr} {
-		f, err := os.Open(filepath.Join(dir, name))
+	return s.Logs(dir, stdout, stderr)
+}
+
+func (s State) Logs(dir string, stdout, stderr io.Writer) error {
+	// 先打开两个文件再核对实例，避免目录被复用时读取新服务的日志。
+	out, err := os.Open(filepath.Join(dir, "stdout"))
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	errout, err := os.Open(filepath.Join(dir, "stderr"))
+	if err != nil {
+		return err
+	}
+	defer errout.Close()
+	current, err := Inspect(dir)
+	if err != nil {
+		return err
+	}
+	if current.ID != s.ID {
+		return errors.New("service identity changed")
+	}
+	for _, stream := range []struct {
+		file *os.File
+		dst  io.Writer
+	}{{out, stdout}, {errout, stderr}} {
+		f, dst := stream.file, stream.dst
+		if dst == nil {
+			continue
+		}
+		info, err := f.Stat()
 		if err != nil {
 			return err
 		}
-		info, err := f.Stat()
-		if err == nil {
-			_, err = io.CopyN(dst, f, info.Size())
-		}
-		f.Close()
-		if err != nil {
+		if _, err := io.CopyN(dst, f, info.Size()); err != nil {
 			return err
 		}
 	}
