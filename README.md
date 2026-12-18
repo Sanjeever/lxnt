@@ -6,11 +6,11 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 6 complete for host-side discovery.** [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) verified Docker CLI 27.5.1, API 1.47 and Compose 2.40.1 with [two Redis services](#run-the-two-service-compose-example) on the Windows x64 Go interpreter. Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
+**Phase 8 in progress.** [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) verified [two Redis services](#run-the-two-service-compose-example) with Docker CLI 27.5.1 and Compose 2.40.1, cold and warm [external BuildKit exports](docs/testing.md#buildkit) and the [portable CLI](docs/testing.md#portable-cli). Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
 
 ## Run the reference
 
-On Windows x64 with Git and Go 1.23.12 or later, run the [local checks](docs/testing.md) in PowerShell. The repository includes the Linux fixtures. Use `-Quick` for unit tests or `-Full` to include BusyBox and Alpine.
+On Windows x64 with Git and Go 1.23.12 or later, run the [local checks](docs/testing.md) in PowerShell. The repository includes the Linux fixtures. Use `-Quick` for unit tests or `-Full` to include BusyBox, Alpine, Docker CLI and Compose. Add `-Portable` to produce `.tmp/lxnt-windows-amd64.zip`. Extract it to a new directory, run `lxnt.exe` directly and remove the directory after use.
 
 ```powershell
 .\verify.ps1

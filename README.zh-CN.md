@@ -6,11 +6,11 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
 
-**Phase 6 已通过宿主侧服务发现验收。** [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) 已验证 Docker CLI 27.5.1、API 1.47 和 Compose 2.40.1 在 Windows x64 的 Go 解释器上运行[两个 Redis 服务](#运行双服务-compose-示例)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。详见[开发进度](PROGRESS.zh-CN.md)。
+**Phase 8 进行中。** [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) 已验证 Docker CLI 27.5.1 和 Compose 2.40.1 运行[两个 Redis 服务](#运行双服务-compose-示例)、[外部 BuildKit 冷热构建产物](docs/testing.zh-CN.md#buildkit)和[便携 CLI](docs/testing.zh-CN.md#便携-cli)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。详见[开发进度](PROGRESS.zh-CN.md)。
 
 ## 运行基准程序
 
-在 Windows x64 上安装 Git 和 Go 1.23.12 或更高版本，即可用 PowerShell 执行[本地验证](docs/testing.zh-CN.md)。仓库已包含 Linux 测试程序。用 `-Quick` 运行单元测试，用 `-Full` 加测 BusyBox 和 Alpine。
+在 Windows x64 上安装 Git 和 Go 1.23.12 或更高版本，即可用 PowerShell 执行[本地验证](docs/testing.zh-CN.md)。仓库已包含 Linux 测试程序。用 `-Quick` 运行单元测试，用 `-Full` 加测 BusyBox、Alpine、Docker CLI 和 Compose。加 `-Portable` 生成 `.tmp/lxnt-windows-amd64.zip`。解压到新目录后直接运行 `lxnt.exe`，用完移除该目录。
 
 ```powershell
 .\verify.ps1
