@@ -118,7 +118,7 @@ func parseEvents(raw string) (eventOptions, bool) {
 				return opts, false
 			}
 			for name, flags := range opts.filters {
-				if flags == nil || name != "type" && name != "event" {
+				if flags == nil || name != "type" && name != "event" && name != "label" {
 					return opts, false
 				}
 				for _, set := range flags {
@@ -137,6 +137,7 @@ func parseEvents(raw string) (eventOptions, bool) {
 func (o eventOptions) matches(e event) bool {
 	types, actions := o.filters["type"], o.filters["event"]
 	return (len(types) == 0 || types[e.Type]) && (len(actions) == 0 || actions[e.Action]) &&
+		matches(e.Actor.Attributes, o.filters["label"]) &&
 		(o.since.IsZero() || e.TimeNano >= o.since.UnixNano())
 }
 

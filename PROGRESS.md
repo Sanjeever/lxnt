@@ -6,9 +6,9 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Main CI at baf3e97](https://github.com/Sanjeever/lxnt/actions/runs/50263456118) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
+Windows 10.0.26100 x64, Go interpreter. [Main CI at ae3baf8](https://github.com/Sanjeever/lxnt/actions/runs/50265753517) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
-- **Session events.** [Container Tools 2.5.3](docs/testing.md#ide-client-library) refreshed both Redis entries on create, start, exit and removal without manual refresh. Local full verification replayed all ten events through Docker CLI. [Stream tests](internal/dockerapi/events_test.go) cover disconnect, idle and slow readers.
+- **Session events.** [Container Tools 2.5.3](docs/testing.md#ide-client-library) refreshed both Redis entries on create, start, exit and removal without manual refresh. Docker CLI replayed all ten events. [Stream tests](internal/dockerapi/events_test.go) cover disconnect, idle and slow readers. Locally, [Compose 2.40.1](docs/testing.md#session-events) selected four queue events including Redis exit 0, then reported EOF and exited 1 on bounded replay.
 - **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. A blocked archive replacement returned `-ERR`. The previous snapshot survived host cancellation (137) and service removal. A [local interruption probe](docs/testing.md#interrupted-redis-save) also recovered the previous value after file sync but before rename.
 - **Vectored reads.** The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
 - **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) inspected the two-layer service and pinned Redis image over private pipes. IDs, exit 28, read-only bind and writable volume matched locally.
@@ -37,7 +37,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at baf3e97](https://github.com/
 
 ## Next actions
 
-1. Check project and service selection with `docker compose events` and a guest-initiated Redis shutdown.
+1. Check `docker wait` against both Redis exit paths, including client cancellation and removal.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits

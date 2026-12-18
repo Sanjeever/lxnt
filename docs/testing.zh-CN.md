@@ -100,7 +100,9 @@ $root = '.tmp/guests/alpine'
 
 使用 `api --pipe` 时，在创建网络前运行 `docker --context lxnt events --filter type=network`。应收到网络 ID 相同的 `create` 和 `destroy`。[事件流测试](../internal/dockerapi/events_test.go)覆盖空闲后的实时推送、客户端断连、回放和读取阻塞。支持 `type` 和 `event` 过滤器以及最多九位小数的 Unix 时间戳。指定时间范围时从本次会话最近 256 条事件中回放。读者落后超过此范围时连接断开。只读 `--state` 接口没有事件流。
 
-Compose 清理后，[Docker CLI 测试](../internal/runner/docker_test.go)通过私有管道回放本次会话。每个服务的 `create`、`start`、`die`（137）和 `destroy` 都应保留相同的 ID 和 Compose 标签。网络应各有一次 `create` 和 `destroy`。独立 API 测试检查执行失败（125）和立即移除。
+Compose 清理后，[Docker CLI 测试](../internal/runner/docker_test.go)通过私有管道回放本次会话。每个服务的 `create`、`start`、`die` 和 `destroy` 都应保留相同的 ID 和 Compose 标签。宿主取消 `cache` 时退出码为 137，向 `queue` 发送 Redis 命令 `SHUTDOWN NOSAVE` 时退出码为 0。网络应各有一次 `create` 和 `destroy`。独立 API 测试检查执行失败（125）和立即移除。
+
+`label` 过滤器匹配事件属性。[Compose 2.40.1](https://github.com/docker/compose/blob/v2.40.1/pkg/compose/events.go)按项目标签请求事件，在客户端筛选服务。使用 `compose events --json` 限时回放 `queue` 时，项目 `lxnt-demo` 返回四条记录，其他项目返回空结果。这两种情况下，客户端均在流结束时向标准错误输出 `EOF` 并以 1 退出。测试分别检查标准输出、标准错误和退出码。需要限时回放并正常退出时使用 `docker events`。
 
 ## Python 客户端
 

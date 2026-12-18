@@ -100,7 +100,9 @@ The client inspects the `hello` service by name and full ID. It checks the manif
 
 With `api --pipe`, open `docker --context lxnt events --filter type=network` before creating a network. Expect `create` and `destroy` with the same network ID. The [stream tests](../internal/dockerapi/events_test.go) cover live delivery after an idle period, client disconnect, replay and a blocked reader. Queries support `type` and `event` filters and Unix timestamps with up to nine fractional digits. A time bound requests replay from the last 256 events in this session. A reader that falls behind that window loses its connection. The read-only `--state` endpoint has no event stream.
 
-After Compose teardown, the [Docker CLI test](../internal/runner/docker_test.go) replays the session through the private pipe. Each service must retain its ID and Compose labels across `create`, `start`, `die` (137) and `destroy`. The network must have one `create` and one `destroy`. A separate API test checks execution failure (125) and immediate removal.
+After Compose teardown, the [Docker CLI test](../internal/runner/docker_test.go) replays the session through the private pipe. Each service must retain its ID and Compose labels across `create`, `start`, `die` and `destroy`. Host cancellation of `cache` reports 137. Redis `SHUTDOWN NOSAVE` on `queue` reports 0. The network must have one `create` and one `destroy`. A separate API test checks execution failure (125) and immediate removal.
+
+The `label` filter matches event attributes. [Compose 2.40.1](https://github.com/docker/compose/blob/v2.40.1/pkg/compose/events.go) requests the project label and selects services locally. A bounded `compose events --json` replay for `queue` returns four records for `lxnt-demo` and none for another project. This client propagates the end of the stream as `EOF` on stderr and exits 1 in both cases. The test checks stdout, stderr and status separately. Use `docker events` for bounded replay with a successful exit.
 
 ## Python client
 

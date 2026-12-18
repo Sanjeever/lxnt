@@ -218,11 +218,12 @@ func checkDocker(t *testing.T, cli string) {
 			t.Fatalf("remaining service: %s %v", out, err)
 		}
 		redisExchange(t, address["queue"], "GET lxnt-key", "$5\r\nqueue\r\n")
+		redisExchange(t, address["queue"], "SHUTDOWN NOSAVE", "")
 		out, err = command("compose", "-f", project, "down").CombinedOutput()
 		if err != nil {
 			t.Fatalf("Compose down: %s %v", out, err)
 		}
-		checkComposeEvents(t, command, ref)
+		checkComposeEvents(t, command, ref, project)
 		out, err = command("network", "ls", "-q").CombinedOutput()
 		if err != nil || len(out) != 0 {
 			t.Fatalf("remaining networks: %s %v", out, err)
@@ -359,7 +360,7 @@ func checkDocker(t *testing.T, cli string) {
 	}
 }
 
-func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref string) {
+func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref, project string) {
 	t.Helper()
 	now := time.Now()
 	until := fmt.Sprintf("%d.%09d", now.Unix(), now.Nanosecond())
@@ -395,8 +396,12 @@ func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref str
 		if e.Type == "network" && name == "lxnt-demo_default" {
 			continue
 		}
+		exitCode := "137"
+		if name == "lxnt-demo-queue-1" {
+			exitCode = "0"
+		}
 		if e.Type != "container" || a["image"] != ref || a["com.docker.compose.project"] != "lxnt-demo" ||
-			name != "lxnt-demo-"+a["com.docker.compose.service"]+"-1" || e.Action == "die" && a["exitCode"] != "137" {
+			name != "lxnt-demo-"+a["com.docker.compose.service"]+"-1" || e.Action == "die" && a["exitCode"] != exitCode {
 			t.Fatalf("Compose event: %+v", e)
 		}
 	}
@@ -404,5 +409,34 @@ func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref str
 	if len(actions) != 3 || !slices.Equal(actions["lxnt-demo_default"], []string{"create", "destroy"}) ||
 		!slices.Equal(actions["lxnt-demo-cache-1"], want) || !slices.Equal(actions["lxnt-demo-queue-1"], want) {
 		t.Fatalf("Compose lifecycle: %v", actions)
+	}
+	replay := func(name string) []byte {
+		t.Helper()
+		cmd := command("compose", "-f", project, "-p", name, "events", "--json", "--since", "0", "--until", until, "queue")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		// Compose 2.40.1 将限定时间的事件流正常结束也作为 EOF 错误返回。
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || strings.TrimSpace(stderr.String()) != "EOF" {
+			t.Fatalf("Compose events %s: stdout %s stderr %s %v", name, out, stderr.String(), err)
+		}
+		return out
+	}
+	if out := replay("other"); len(out) != 0 {
+		t.Fatalf("events from another project: %s", out)
+	}
+	dec = json.NewDecoder(bytes.NewReader(replay("lxnt-demo")))
+	for _, action := range want {
+		var e struct {
+			ID, Action, Service string
+			Attributes          map[string]string
+		}
+		if err := dec.Decode(&e); err != nil || e.ID != ids["lxnt-demo-queue-1"] || e.Service != "queue" ||
+			e.Action != action || action == "die" && e.Attributes["exitCode"] != "0" {
+			t.Fatalf("Compose queue event %s: %+v %v", action, e, err)
+		}
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		t.Fatalf("expected end of Compose events, got %v", err)
 	}
 }
