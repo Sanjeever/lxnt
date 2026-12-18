@@ -23,6 +23,8 @@ The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit 
 
 The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It identifies long mode without advertising optional host extensions.
 
+Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.

@@ -18,6 +18,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
 	switch src := inst.Args[1].(type) {
+	case x86asm.Imm:
+		switch inst.Op {
+		case x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLDQ:
+			value[0] = byte(src)
+		default:
+			return unsupported(c.IP, inst)
+		}
 	case x86asm.Reg:
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			copy(value[:width], c.xmm[src-x86asm.X0][:width])
@@ -55,12 +62,59 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				copy(reg[i:i+4], value[start:start+4])
 				control >>= 2
 			}
-		case x86asm.PUNPCKLDQ:
-			copy(reg[8:12], reg[4:8])
-			copy(reg[4:8], value[:4])
-			copy(reg[12:], value[4:8])
-		case x86asm.PUNPCKLQDQ:
-			copy(reg[8:], value[:8])
+		case x86asm.PUNPCKHBW, x86asm.PUNPCKLBW:
+			unpack(reg, value, 1, inst.Op == x86asm.PUNPCKHBW)
+		case x86asm.PUNPCKHWD, x86asm.PUNPCKLWD:
+			unpack(reg, value, 2, inst.Op == x86asm.PUNPCKHWD)
+		case x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ:
+			unpack(reg, value, 4, inst.Op == x86asm.PUNPCKHDQ)
+		case x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ:
+			unpack(reg, value, 8, inst.Op == x86asm.PUNPCKHQDQ)
+		case x86asm.PSRLW, x86asm.PSLLW:
+			count := min(binary.LittleEndian.Uint64(value[:8]), 16)
+			for i := 0; i < 16; i += 2 {
+				word := binary.LittleEndian.Uint16(reg[i:])
+				if inst.Op == x86asm.PSRLW {
+					word >>= count
+				} else {
+					word <<= count
+				}
+				binary.LittleEndian.PutUint16(reg[i:], word)
+			}
+		case x86asm.PADDD:
+			for i := 0; i < 16; i += 4 {
+				sum := binary.LittleEndian.Uint32(reg[i:]) + binary.LittleEndian.Uint32(value[i:])
+				binary.LittleEndian.PutUint32(reg[i:], sum)
+			}
+		case x86asm.PSRLDQ:
+			n := copy(reg[:], reg[min(value[0], 16):])
+			clear(reg[n:])
+		case x86asm.PSRLD, x86asm.PSLLD:
+			count := binary.LittleEndian.Uint64(value[:8])
+			for i := 0; i < 16; i += 4 {
+				word := binary.LittleEndian.Uint32(reg[i:])
+				if inst.Op == x86asm.PSRLD {
+					word >>= count
+				} else {
+					word <<= count
+				}
+				binary.LittleEndian.PutUint32(reg[i:], word)
+			}
+		case x86asm.PACKUSWB:
+			for half, words := range [2][16]byte{*reg, value} {
+				for i := 0; i < 8; i++ {
+					word := int16(binary.LittleEndian.Uint16(words[2*i:]))
+					reg[half*8+i] = byte(min(max(word, 0), 255))
+				}
+			}
+		case x86asm.POR:
+			for i, b := range value {
+				reg[i] |= b
+			}
+		case x86asm.PAND:
+			for i, b := range value {
+				reg[i] &= b
+			}
 		case x86asm.XORPS, x86asm.PXOR:
 			for i, b := range value {
 				reg[i] ^= b
@@ -80,4 +134,17 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+func unpack(dst *[16]byte, src [16]byte, width int, high bool) {
+	start := 0
+	if high {
+		start = 8
+	}
+	left := *dst
+	for i := 0; i < 8; i += width {
+		at := start + i
+		copy(dst[2*i:], left[at:at+width])
+		copy(dst[2*i+width:], src[at:at+width])
+	}
 }

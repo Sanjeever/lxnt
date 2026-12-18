@@ -8,6 +8,49 @@ import (
 	"testing"
 )
 
+func TestPackedUnpack(t *testing.T) {
+	for op, want := range map[byte]string{
+		0x60: "0a1b2c3d4e5f6g7h", 0x68: "8i9jAkBlCmDnEoFp",
+		0x61: "01ab23cd45ef67gh", 0x69: "89ijABklCDmnEFop",
+		0x62: "0123abcd4567efgh", 0x6a: "89ABijklCDEFmnop",
+		0x6c: "01234567abcdefgh", 0x6d: "89ABCDEFijklmnop",
+	} {
+		c := New(code{0x66, 0x0f, op, 0xc1, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[0][:], "0123456789ABCDEF")
+		copy(c.xmm[1][:], "abcdefghijklmnop")
+		if err := c.Run(); err != nil || string(c.xmm[0][:]) != want || c.flags != 0x202 {
+			t.Errorf("%x: %q, %v", op, c.xmm[0], err)
+		}
+	}
+}
+
+func TestPackedArithmetic(t *testing.T) {
+	for _, tc := range []struct {
+		insn       code
+		a, b, want [16]byte
+	}{
+		{code{0xdb, 0xc1}, [16]byte{0xab, 15: 0xff}, [16]byte{0xf0, 15: 7}, [16]byte{0xa0, 15: 7}},
+		{code{0xeb, 0xc1}, [16]byte{0x80}, [16]byte{7}, [16]byte{0x87}},
+		{code{0xfe, 0xc1}, [16]byte{255, 255, 255, 255, 4}, [16]byte{2, 0, 0, 0, 5}, [16]byte{1, 0, 0, 0, 9}},
+		{code{0x71, 0xd0, 8}, [16]byte{1, 2, 3, 4}, [16]byte{}, [16]byte{2, 0, 4}},
+		{code{0x71, 0xf0, 8}, [16]byte{1, 2, 3, 4}, [16]byte{}, [16]byte{0, 1, 0, 3}},
+		{code{0x72, 0xd0, 24}, [16]byte{3: 1, 7: 2}, [16]byte{}, [16]byte{1, 4: 2}},
+		{code{0x72, 0xf0, 24}, [16]byte{1, 4: 2}, [16]byte{}, [16]byte{3: 1, 7: 2}},
+		{code{0xd1, 0xc1}, [16]byte{0xff, 0xff}, [16]byte{16}, [16]byte{}},
+		{code{0xf2, 0xc1}, [16]byte{1}, [16]byte{4: 1}, [16]byte{}},
+		{code{0x73, 0xd8, 8}, [16]byte{8: 42, 15: 8}, [16]byte{}, [16]byte{42, 7: 8}},
+		{code{0x73, 0xd8, 255}, [16]byte{15: 1}, [16]byte{}, [16]byte{}},
+		{code{0x67, 0xc1}, [16]byte{255, 255, 255, 0, 0, 1}, [16]byte{1, 0, 0, 128, 255, 127}, [16]byte{0, 255, 255, 8: 1, 0, 255}},
+	} {
+		b := append(code{0x66, 0x0f}, tc.insn...)
+		c := New(append(b, 0x0f, 5), 0, 0, 2)
+		c.xmm[0], c.xmm[1] = tc.a, tc.b
+		if err := c.Run(); err != nil || c.xmm[0] != tc.want || c.xmm[1] != tc.b || c.flags != 0x202 {
+			t.Errorf("%x: %x, want %x, %v", b, c.xmm[0], tc.want, err)
+		}
+	}
+}
+
 func TestVectorTransfer(t *testing.T) {
 	b := make(code, 96)
 	copy(b, code{
