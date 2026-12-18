@@ -20,15 +20,16 @@ const (
 
 // 异步通知只保留所属进程的信号队列，避免延长整个地址空间的生命周期。
 type signalQueue struct {
-	pid     int32
-	pending uint64
-	info    [32]signalInfo
+	pid     int32          // 接收异步通知的来宾进程
+	pending uint64         // 尚未投递的信号位图
+	info    [32]signalInfo // 按信号编号减一保存首次排队的标准信号来源
 }
 
 type signalInfo struct {
-	code, pid int32
-	uid       uint32
-	status    int32
+	code   int32  // siginfo 的信号产生原因
+	pid    int32  // 发送者或已退出子进程的来宾 PID
+	uid    uint32 // 对应进程的来宾用户编号
+	status int32  // SIGCHLD 携带的退出码
 }
 
 func (t *Task) QueueSignal(sig int) {
@@ -100,10 +101,11 @@ func (t *Task) checkSignals() error {
 }
 
 type signalFrame struct {
-	active     *cpu.CPU
-	saved      cpu.CPU
-	mask, addr uint64
-	context    [304]byte
+	active  *cpu.CPU  // 执行处理器的线程上下文
+	saved   cpu.CPU   // 被中断的 CPU 状态，沿用共享指令预算
+	mask    uint64    // 处理器返回后恢复的信号掩码
+	addr    uint64    // 栈帧内 ucontext 的来宾地址
+	context [304]byte // 用于识别尚不支持的来宾上下文改写
 }
 
 // x86-64 rt_sigframe 依次包含返回地址、ucontext 和 siginfo。保留栈顶的 128 字节红区。
@@ -196,7 +198,10 @@ func (t *Task) sigpending(addr, size uint64) int64 {
 
 // x86-64 内核 ABI 中处理器和恢复入口均为来宾地址。
 type signalAction struct {
-	handler, flags, restorer, mask uint64
+	handler  uint64 // 来宾处理器入口，0 为默认处理，1 为忽略
+	flags    uint64 // rt_sigaction 保存的 SA_* 标志
+	restorer uint64 // 调用 rt_sigreturn 的来宾恢复入口
+	mask     uint64 // 处理器执行期间额外屏蔽的信号
 }
 
 func (t *Task) sigaction(sig int32, set, old, size uint64) int64 {

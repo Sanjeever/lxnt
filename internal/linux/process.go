@@ -15,15 +15,15 @@ const maxForks = 16
 var ErrChildRunning = errors.New("guest child scheduled")
 
 type childExit struct {
-	pid     int32
-	status  uint8
-	running bool
+	pid     int32 // 直接子进程的来宾 PID
+	status  uint8 // 子进程退出后供 wait4 回收的退出码
+	running bool  // 子进程仍由调度器持有，退出码尚不可用
 }
 
 type childWait struct {
-	pid  int32
-	addr uint64
-	regs *cpu.Registers
+	pid  int32          // 等待的子进程，-1 表示任意直接子进程
+	addr uint64         // 接收退出状态的来宾地址，0 表示忽略状态
+	regs *cpu.Registers // 唤醒时写回 wait4 结果的线程寄存器
 }
 
 func (t *Task) FinishChild(child *Task, status uint8) {

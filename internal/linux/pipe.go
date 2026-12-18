@@ -83,10 +83,11 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 }
 
 type pipe struct {
-	data             bytes.Buffer
-	readers, writers int
-	async            bool
-	owner            *signalQueue
+	data    bytes.Buffer // 尚未被读端消费的数据
+	readers int          // 仍持有读端的引用数
+	writers int          // 仍持有写端的引用数
+	async   bool         // 读端启用异步输入通知
+	owner   *signalQueue // F_SETOWN 选定的 SIGIO 接收队列
 }
 
 func (p *pipe) notifyInput() {

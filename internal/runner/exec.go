@@ -17,12 +17,12 @@ const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 
 type Options struct {
-	Instructions uint64
-	Publish      *PortMapping
-	Stop         <-chan struct{}
-	Signals      <-chan int
-	Save         func([]linux.File) error
-	volumeDir    string
+	Instructions uint64                   // 整棵来宾进程树共享的指令预算
+	Publish      *PortMapping             // 用户授权的端口映射
+	Stop         <-chan struct{}          // 取消本次运行的宿主通知
+	Signals      <-chan int               // 发给来宾初始进程的信号
+	Save         func([]linux.File) error // 写入持久卷的回调
+	volumeDir    string                   // 当前镜像内的卷根目录
 }
 
 type Program struct {
@@ -114,9 +114,10 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 }
 
 type process struct {
-	task, parent *linux.Task
-	pid          int32
-	step         func(int32) (uint8, bool, error)
+	task   *linux.Task                      // 进程的 Linux ABI 状态
+	parent *linux.Task                      // 接收退出状态的来宾父进程
+	pid    int32                            // 初始线程的编号，调度其他线程时保持不变
+	step   func(int32) (uint8, bool, error) // 运行指定线程直到下一个调度点
 }
 
 // 子进程优先。等待事件或子进程时，让其他进程继续使用同一解释器和指令预算。

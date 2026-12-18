@@ -12,16 +12,16 @@ import (
 )
 
 type Process struct {
-	v1.ImageConfig
-	ImageID    string
-	Created    time.Time
-	LayerBytes int64
-	Argv       []string
-	ELF        []byte
-	Files      []linux.File
-	CWD        linux.Directory
-	Identity   linux.Owner
-	VolumeDir  string
+	v1.ImageConfig                 // 原始 OCI 镜像配置
+	ImageID        string          // 镜像配置摘要
+	Created        time.Time       // 镜像创建时间
+	LayerBytes     int64           // 各层展开后的总字节数
+	Argv           []string        // 解析入口脚本后的来宾参数
+	ELF            []byte          // 入口程序或脚本解释器的可执行文件
+	Files          []linux.File    // 合并镜像层后的文件表
+	CWD            linux.Directory // 已解析的初始工作目录
+	Identity       linux.Owner     // 启动和权限检查使用的来宾身份
+	VolumeDir      string          // 镜像声明的持久卷目标目录
 }
 
 func Load(dir, pin string) (*Process, error) {
@@ -29,7 +29,7 @@ func Load(dir, pin string) (*Process, error) {
 }
 
 type Options struct {
-	ImageUser bool
+	ImageUser bool // 按镜像选择来宾身份，空用户对应 0:0
 }
 
 func (opts Options) Load(dir, pin string) (*Process, error) {

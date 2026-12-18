@@ -8,22 +8,23 @@ import (
 type descriptor uint8
 
 type File struct {
-	Name       string
-	Link       string
-	HardLink   *HardLink
-	Directory  bool
-	Owner      *Owner
-	Data       []byte
-	Source     ReadOnlyFile
-	Executable bool
-	Created    bool
-	Mode       uint32
-	nullDevice bool
-	tempDir    bool
+	Name       string       // 相对来宾根目录的名称，解除链接后为空
+	Link       string       // 符号链接的来宾目标路径
+	HardLink   *HardLink    // 同一 inode 的硬链接共享元数据
+	Directory  bool         // 节点是否为目录
+	Owner      *Owner       // 显式所有者，未指定时使用运行实例的默认身份
+	Data       []byte       // 镜像快照或来宾文件内容
+	Source     ReadOnlyFile // 只读绑定挂载的实时数据源
+	Executable bool         // 文件可作为执行候选，仍需检查当前身份权限
+	Created    bool         // 来宾创建或持久卷恢复的可写普通文件
+	Mode       uint32       // 来宾权限和特殊模式位
+	nullDevice bool         // 读到 EOF 并丢弃写入的空设备
+	tempDir    bool         // 由本次运行创建、可变更归属的临时目录
 }
 
 type Owner struct {
-	UID, GID uint32
+	UID uint32 // 来宾用户编号
+	GID uint32 // 来宾组编号
 }
 
 // 只读镜像的多个目录项共享同一个来宾 inode。

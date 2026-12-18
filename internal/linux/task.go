@@ -121,44 +121,46 @@ type Memory interface {
 }
 
 type guestRoot struct {
-	rootOwner    Owner
-	Ingress      *Ingress
-	Stop         <-chan struct{}
-	lastID       int32
-	processes    map[int32]*Task
-	forks        int32
-	Files        []File
-	fileRefs     [MaxFiles]uint16
-	FilesChanged bool
-	SyncVolume   func([]File) error
-	VolumeDir    string
-	ports        map[uint16][]*tcpStream
-	pending      int
-	rootCreated  time.Time
-	written      int
+	rootOwner    Owner                   // 根目录所有者，进程降权后保持不变
+	Ingress      *Ingress                // 本次运行授权的回环端口和就绪通知
+	Stop         <-chan struct{}         // 整棵进程树共享的宿主取消请求
+	lastID       int32                   // 最近分配的来宾 PID 或 TID
+	processes    map[int32]*Task         // 同一次运行内可接收信号的进程
+	forks        int32                   // 所有后代已消耗的 fork 次数
+	Files        []File                  // 进程树共享的文件表
+	fileRefs     [MaxFiles]uint16        // 各节点尚未关闭的文件描述符数量
+	FilesChanged bool                    // 有待提交的文件更改
+	SyncVolume   func([]File) error      // 提交持久卷当前内容的回调
+	VolumeDir    string                  // 持久卷在来宾文件表中的挂载目录
+	ports        map[uint16][]*tcpStream // 按来宾端口索引的绑定表
+	pending      int                     // 等待 accept 的连接总数
+	rootCreated  time.Time               // 本次运行的单调时钟原点
+	written      int                     // 已占用的可写文件字节配额
 }
 
 type Task struct {
-	*guestRoot
-	*thread
-	pid            int32
-	threads        []*thread
-	SpawnThread    func(tid int32, stack, tls uint64)
-	parent         int32
-	children       []childExit
-	actions        [64]signalAction
-	inbox          *signalQueue
-	Signals        <-chan int
-	RunChild       func(*Task) (uint8, error)
-	ReplaceImage   func([]byte, []string, []string) error
-	uid, gid       uint32
-	CWD            Directory
-	fds            [maxFDs]fdEntry
-	nofile         fileLimits
-	Memory         Memory
-	Stdin          io.Reader
-	Stdout, Stderr io.Writer
-	buf            [32 << 10]byte
+	*guestRoot                                          // 本进程所属的运行实例
+	*thread                                             // 当前调度的来宾线程
+	pid          int32                                  // 来宾进程号
+	threads      []*thread                              // 本进程可调度和等待中的线程
+	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
+	parent       int32                                  // 来宾父进程号
+	children     []childExit                            // 未回收的直接子进程及其状态
+	actions      [64]signalAction                       // 进程内共享的信号处理方式
+	inbox        *signalQueue                           // 本进程的待处理信号
+	Signals      <-chan int                             // 服务控制端向来宾 PID 1 提交的信号
+	RunChild     func(*Task) (uint8, error)             // 将子进程交给运行器
+	ReplaceImage func([]byte, []string, []string) error // 加载 execve 的新程序、参数和环境
+	uid          uint32                                 // 当前来宾用户编号
+	gid          uint32                                 // 当前来宾主组编号
+	CWD          Directory                              // 来宾工作目录
+	fds          [maxFDs]fdEntry                        // 本进程的文件描述符表
+	nofile       fileLimits                             // 文件描述符软硬上限
+	Memory       Memory                                 // 本进程的受检来宾地址空间
+	Stdin        io.Reader                              // 初始标准输入来源
+	Stdout       io.Writer                              // 来宾标准输出目标
+	Stderr       io.Writer                              // 来宾标准错误目标
+	buf          [32 << 10]byte                         // 串行系统调用复用的传输缓冲区
 }
 
 // 每次执行都有独立的来宾进程编号空间。

@@ -23,12 +23,12 @@ type Memory struct {
 }
 
 type region struct {
-	base        uint64
-	flags       elf.ProgFlag
-	data        []byte
-	pastEOF     bool
-	copyOnWrite bool
-	shared      bool
+	base        uint64       // 区域起始来宾地址
+	flags       elf.ProgFlag // 当前地址空间内的读写执行权限
+	data        []byte       // 区域对应的存储
+	pastEOF     bool         // 整页超出映射文件末尾，访问时触发故障
+	copyOnWrite bool         // 首次写入时脱离零页或不可变快照
+	shared      bool         // fork 后仍共享可写数据的 MAP_SHARED 区域
 }
 
 func (img *Image) Map(argv ...string) (*Memory, error) {

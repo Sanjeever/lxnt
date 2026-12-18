@@ -31,18 +31,19 @@ const (
 
 // 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
-	localPair bool
-	reuseAddr bool
-	wildcard  bool
-	port      uint16
-	refs      int
-	root      *guestRoot
-	peer      uint16
-	backlog   int
-	queue     []*tcpStream
-	rx, tx    *pipe
-	listener  Listener
-	host      Client
+	localPair bool         // 端点属于来宾 AF_UNIX 套接字对
+	reuseAddr bool         // SO_REUSEADDR 开关
+	wildcard  bool         // 绑定来宾通配地址
+	port      uint16       // 本地来宾端口
+	refs      int          // 当前端点的描述符引用数
+	root      *guestRoot   // 管理端口绑定和连接配额的运行实例
+	peer      uint16       // 对端端口
+	backlog   int          // 等待接收的连接数上限
+	queue     []*tcpStream // 尚未被 accept 取走的连接
+	rx        *pipe        // 来宾端点的接收队列
+	tx        *pipe        // 来宾端点的发送队列
+	listener  Listener     // 已发布端口对应的宿主监听器
+	host      Client       // 已接收的宿主客户端连接
 }
 
 func (s *tcpStream) ref(delta int) {

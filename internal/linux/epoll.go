@@ -23,12 +23,12 @@ type eventSet struct {
 }
 
 type watch struct {
-	file      *openFile
-	fd        uint32
-	events    uint16
-	data      uint64
-	edge      bool
-	delivered uint16
+	file      *openFile // 注册时引用的打开文件
+	fd        uint32    // 和打开文件一起标识注册项的来宾描述符
+	events    uint16    // 监听的就绪事件掩码
+	data      uint64    // 就绪时原样返回的来宾数据
+	edge      bool      // 是否采用边沿触发
+	delivered uint16    // 已交付且尚未重新就绪的事件
 }
 
 // 两次等待之间可能先耗尽再恢复就绪，按打开文件重置所有重复描述符的边沿。
