@@ -25,6 +25,7 @@ const (
 	sysBrk           = 12
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
+	sysPread64       = 17
 	sysReadv         = 19
 	sysWritev        = 20
 	sysPipe          = 22
@@ -157,6 +158,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	switch c.number {
 	case sysRead:
 		result, err := t.read(uint32(c.args[0]), c.args[1], c.args[2])
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, result)
+	case sysPread64:
+		result, err := t.pread(uint32(c.args[0]), c.args[1], c.args[2], c.args[3])
 		if err != nil {
 			return 0, false, err
 		}
@@ -467,7 +474,7 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
-	b, err := t.Files[entry.node-1].readAt(entry.cursor, count, t.buf[:])
+	b, err := t.Files[entry.node-1].readAt(uint64(entry.cursor), count, t.buf[:])
 	if err != nil || len(b) == 0 {
 		return 0, err
 	}
@@ -504,22 +511,11 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	}
 	if kind == fileFD {
 		entry := &t.fds[fd]
-		if entry.flags&3 == 1 {
-			return ebadf, nil
+		n, err := t.pread(fd, addr, count, uint64(entry.cursor))
+		if n > 0 {
+			entry.cursor += uint32(n)
 		}
-		data, err := t.Files[entry.node-1].readAt(entry.cursor, count, t.buf[:])
-		if err != nil || len(data) == 0 {
-			return 0, err
-		}
-		n := t.Memory.WritablePrefix(addr, len(data))
-		if n == 0 {
-			return efault, nil
-		}
-		if err := t.Memory.Write(addr, data[:n]); err != nil {
-			return 0, err
-		}
-		entry.cursor += uint32(n)
-		return int64(n), nil
+		return n, err
 	}
 	if kind == rootFD {
 		return eisdir, nil

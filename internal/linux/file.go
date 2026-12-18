@@ -168,9 +168,45 @@ func (f *File) Access() uint32 {
 	return mode & 7
 }
 
-func (f *File) readAt(cursor uint32, count uint64, buf []byte) ([]byte, error) {
+func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {
+	const espipe = -29
+	kind := t.descriptor(fd)
+	if kind == closedFD {
+		return ebadf, nil
+	}
+	if int64(offset) < 0 {
+		return einval, nil
+	}
+	switch kind {
+	case fileFD:
+	case rootFD:
+		return eisdir, nil
+	case pipeReadFD, pipeWriteFD, socketFD, stdinFD, stdoutFD, stderrFD:
+		return espipe, nil
+	default:
+		return enosys, nil
+	}
+	entry := t.fds[fd]
+	if entry.flags&3 == 1 {
+		return ebadf, nil
+	}
+	data, err := t.Files[entry.node-1].readAt(offset, count, t.buf[:])
+	if err != nil || len(data) == 0 {
+		return 0, err
+	}
+	n := t.Memory.WritablePrefix(addr, len(data))
+	if n == 0 {
+		return efault, nil
+	}
+	if err := t.Memory.Write(addr, data[:n]); err != nil {
+		return 0, err
+	}
+	return int64(n), nil
+}
+
+func (f *File) readAt(cursor, count uint64, buf []byte) ([]byte, error) {
 	if f.Source == nil {
-		b := f.Data[min(int(cursor), len(f.Data)):]
+		b := f.Data[min(cursor, uint64(len(f.Data))):]
 		return b[:min(count, uint64(len(b)))], nil
 	}
 	n, err := f.Source.ReadAt(buf[:min(count, uint64(len(buf)))], int64(cursor))

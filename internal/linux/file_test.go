@@ -11,6 +11,34 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestPositionedRead(t *testing.T) {
+	mem := make(data, 32)
+	copy(mem, "config\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "config", Data: []byte("abcdef")}})
+	if task.open(0, 0, 0) != 3 || task.dup2(3, 4) != 4 {
+		t.Fatal("open and duplicate")
+	}
+	if n, err := task.read(3, 8, 1); n != 1 || err != nil {
+		t.Fatalf("read: %d, %v", n, err)
+	}
+	for _, tc := range []struct {
+		fd, addr, offset uint64
+		want             int64
+	}{
+		{4, 9, 3, 3}, {3, 31, 1, 1}, {4, 32, 0, efault}, {4, 12, 1 << 32, 0},
+		{3, 12, ^uint64(0), einval}, {5, 12, 0, ebadf}, {0, 12, 0, -29},
+	} {
+		r := cpu.Registers{cpu.RAX: 17, cpu.RDI: tc.fd, cpu.RSI: tc.addr, cpu.RDX: 5, cpu.R10: tc.offset}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("pread %+v: %d, %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if n, err := task.read(4, 12, 1); n != 1 || err != nil || string(mem[8:13]) != "adefb" || mem[31] != 'b' {
+		t.Fatalf("shared offset or data: %q, %v", mem, err)
+	}
+}
+
 func TestOpenStandardOutputLinks(t *testing.T) {
 	var out, errout bytes.Buffer
 	task := NewTask(data("log\x00/dev/stdout\x00/dev/stderr\x00"), &out, &errout)
