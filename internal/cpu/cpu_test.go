@@ -867,6 +867,18 @@ func TestDoubleShift(t *testing.T) {
 	}
 }
 
+func TestBitComplement(t *testing.T) {
+	for _, tc := range []struct{ in, index, want, carry uint64 }{
+		{1 << 63, 63, 0, 1}, {2, 64, 3, 0}, {7, 65, 5, 1},
+	} {
+		c := New(code{0x48, 0x0f, 0xbb, 0xc3, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RBX], c.Regs[RAX] = tc.in, tc.index
+		if err := c.Run(); err != nil || c.Regs[RBX] != tc.want || c.flags&1 != tc.carry {
+			t.Errorf("btc %+v: %x flags %x, %v", tc, c.Regs[RBX], c.flags, err)
+		}
+	}
+}
+
 func TestBitReset(t *testing.T) {
 	b := make(code, 32)
 	copy(b, code{0xf0, 0x48, 0x0f, 0xba, 0x37, 32, 0x0f, 5})
