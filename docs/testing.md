@@ -94,7 +94,13 @@ With `api --pipe --image`, Compose creates the default network and two container
 
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.
 
-`docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. Cross-stream timing, follow, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
+`docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. The read-only `--state` endpoint rejects `--follow`. Cross-stream timing, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
+
+### Following logs
+
+In the [Compose test](../internal/runner/docker_test.go), `docker logs --follow lxnt-demo-queue-1` reads the saved Redis ready message over the private pipe. The test issues `SAVE` and waits for its error log before sending `SHUTDOWN NOSAVE`. Image sessions have no volume, so file synchronization fails and Redis returns `-ERR`. The client must receive the shutdown message, reach EOF and exit 0 with empty stderr. Its stdout must match a new snapshot byte for byte.
+
+[HTTP tests](../internal/dockerapi/logs_test.go) check binary frames for both streams after an idle period and handler exit on disconnect. [Service tests](../internal/service/execution_test.go) check independent readers, blocked output, cancellation and the final bytes written during exit. Each reader tracks a position in each selected stream within the existing shared 16 MiB log budget.
 
 ### Session events
 

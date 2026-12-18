@@ -76,8 +76,9 @@ func TestLogSelection(t *testing.T) {
 		"stdout=1": true, "stdout=0&stderr=1": true, "stdout=1&stderr=1&tail=all": true,
 		"stderr=1&stdout=1&timestamps=0&follow=0&tail=all": true,
 		"stderr=1&timestamps=0&timestamps=0":               false, "stdout=1&follow=2": false,
-		"": false, "stdout=0": false, "stderr=1&follow=1": false, "stdout=1&tail=2": false,
-		"stdout=1&stdout=0": false, "stderr=1&timestamps=1": false, "stdout=2": false,
+		"": false, "stdout=0": false, "stderr=1&follow=1": true, "stdout=1&tail=2": false,
+		"stdout=1&follow=1&follow=0": false,
+		"stdout=1&stdout=0":          false, "stderr=1&timestamps=1": false, "stdout=2": false,
 	} {
 		q, err := url.ParseQuery(raw)
 		if err != nil || supportedLogs(q) != want {

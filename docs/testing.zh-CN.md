@@ -94,7 +94,13 @@ $root = '.tmp/guests/alpine'
 
 客户端按名称和完整 ID 查询 `hello` 服务，核对清单引用、配置摘要、退出状态 42 和运行标志。查询未知名称和复用同一目录的新服务均须失败。
 
-`docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。暂不支持还原两路时序、跟随、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
+`docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。只读 `--state` 接口拒绝 `--follow`。暂不支持还原两路时序、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
+
+### 跟随日志
+
+[Compose 测试](../internal/runner/docker_test.go)通过私有管道运行 `docker logs --follow lxnt-demo-queue-1`，读取已保存的 Redis 就绪消息。测试发出 `SAVE`，收到错误日志后再发送 `SHUTDOWN NOSAVE`。镜像会话未挂载卷，文件同步失败，Redis 返回 `-ERR`。客户端应收到关机消息，读到 EOF 并以 0 退出，标准错误为空。标准输出须与重新读取的快照逐字节一致。
+
+[HTTP 测试](../internal/dockerapi/logs_test.go)检查空闲后两路二进制帧和断连后的处理函数退出。[服务测试](../internal/service/execution_test.go)覆盖独立读者、输出阻塞、取消和退出时写入的最后一段数据。每个读者分别记录所选流的读取位置，两路日志共用原有的 16 MiB 配额。
 
 ### 会话事件
 

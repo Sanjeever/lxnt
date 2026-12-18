@@ -230,7 +230,7 @@ func checkDocker(t *testing.T, cli string) {
 			t.Fatalf("remaining service: %s %v", out, err)
 		}
 		redisExchange(t, address["queue"], "GET lxnt-key", "$5\r\nqueue\r\n")
-		redisExchange(t, address["queue"], "SHUTDOWN NOSAVE", "")
+		checkFollowLogs(t, command, address["queue"])
 		if err := wait.Wait(); err != nil || statuses.String() != "137\n0\n" || waitErrors.Len() != 0 {
 			t.Fatalf("Docker wait: stdout %q stderr %q %v", statuses.String(), waitErrors.String(), err)
 		}
@@ -360,6 +360,9 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("logs", "--tail", "1", "demo"); err == nil || !strings.Contains(out, "tail=all") {
 		t.Fatalf("unsupported tail: %s %v", out, err)
 	}
+	if out, err := client("logs", "--follow", "demo"); err == nil || !strings.Contains(out, "follow requires an image session") {
+		t.Fatalf("follow on a saved service: %s %v", out, err)
+	}
 	controlCLI(t, cli, "rm", state)
 	if next := start(); next.ID == s.ID {
 		t.Fatal("reused container identity")
@@ -372,6 +375,52 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	if out, err := client("logs", "demo"); err == nil || strings.Contains(out, "LXNT\n") {
 		t.Fatalf("exposed replacement logs: %s", out)
+	}
+}
+
+func checkFollowLogs(t *testing.T, command func(...string) *exec.Cmd, addr string) {
+	t.Helper()
+	const name = "lxnt-demo-queue-1"
+	cmd := command("logs", "--follow", name)
+	var stderr, got bytes.Buffer
+	cmd.Stderr = &stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}()
+	lines := bufio.NewScanner(io.TeeReader(stdout, &got))
+	until := func(text string) {
+		t.Helper()
+		for lines.Scan() {
+			if strings.Contains(lines.Text(), text) {
+				return
+			}
+		}
+		t.Fatalf("missing %q in followed logs %q: %v", text, got.Bytes(), lines.Err())
+	}
+	until("Ready to accept connections")
+	// 会话没有持久卷，SAVE 的同步失败会在退出前写入日志。
+	redisExchange(t, addr, "SAVE", "-ERR\r\n")
+	until("Write error while saving DB")
+	redisExchange(t, addr, "SHUTDOWN NOSAVE", "")
+	until("ready to exit, bye bye")
+	for lines.Scan() {
+	}
+	if err := cmd.Wait(); err != nil || lines.Err() != nil || stderr.Len() != 0 {
+		t.Fatalf("follow: stdout %q stderr %q %v %v", got.Bytes(), stderr.Bytes(), err, lines.Err())
+	}
+	saved, err := command("logs", name).Output()
+	if err != nil || !bytes.Equal(saved, got.Bytes()) {
+		t.Fatalf("saved %q followed %q: %v", saved, got.Bytes(), err)
 	}
 }
 

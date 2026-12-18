@@ -6,6 +6,8 @@
 
 ### Added
 
+- Follow saved and live output with `docker logs --follow` in a Windows pipe image session. The stream ends when the container exits.
+
 - Wait for container exit or removal in a pipe session. `docker wait` prints each exit code in argument order.
 
 - Stream container and network lifecycle changes with `docker events` or Docker SDK for Python in a Windows pipe session. Filter by event type, action, label and Unix time range.
