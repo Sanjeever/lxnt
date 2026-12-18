@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process"}
 
 func guestFiles(dir, name string) []string {
 	if name == "file" {

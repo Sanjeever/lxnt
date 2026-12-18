@@ -23,7 +23,11 @@ observe() {
   printf '%s\n' "$status" >"../results/$name.status"
   echo "$name exited with $status"
   test "$status" -eq "$expected"
-  test ! -s "../results/$name.err"
+  if [[ "$name" == builtins ]]; then
+    printf 'LXNT\n' | cmp - "../results/$name.err"
+  else
+    test ! -s "../results/$name.err"
+  fi
 }
 observe echo 0 echo LXNT
 printf 'LXNT\n' | cmp - ../results/echo.out
@@ -33,6 +37,8 @@ observe utf8 0 echo -n 'Hello, LXNT' '你好'
 printf 'Hello, LXNT 你好' | cmp - ../results/utf8.out
 observe shell 37 sh -c 'printf "LXNT\n" && exit 37'
 printf 'LXNT\n' | cmp - ../results/shell.out
+observe builtins 37 sh -c 'printf "LXNT\n" | { read line && echo "$line" >&2 && echo done && exit 37; }'
+printf 'done\n' | cmp - ../results/builtins.out
 observe pipeline 37 sh -c 'printf "LXNT\n" | ./lib/ld-musl-x86_64.so.1 ./bin/busybox cat >result.bin && exit 37'
 test ! -s ../results/pipeline.out
 printf 'LXNT\n' | cmp - result.bin
