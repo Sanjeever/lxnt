@@ -360,6 +360,21 @@ func TestComplementAndPadding(t *testing.T) {
 	}
 }
 
+func TestMemoryFence(t *testing.T) {
+	mem := make(code, 16)
+	copy(mem, code{0x89, 0x07, 0x0f, 0xae, 0xf0, 0x8b, 0x17}) // mov [rdi],eax; mfence; mov edx,[rdi]
+	c := New(mem, 0, 0, 3)
+	c.Regs[RDI], c.Regs[RAX], c.flags = 12, 42, 0x247
+	want := c.Regs
+	want[RDX] = 42
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 7 || c.Regs != want || c.flags != 0x247 {
+		t.Fatalf("mfence: registers %x, ip %d, flags %x, %v", c.Regs, c.IP, c.flags, err)
+	}
+	if err := New(code{0xf0, 0x0f, 0xae, 0xf0, 0x0f, 5}, 0, 0, 2).Run(); err == nil {
+		t.Fatal("accepted LOCK MFENCE")
+	}
+}
+
 func TestPause(t *testing.T) {
 	c := New(code{0xf3, 0x90, 0x0f, 5}, 0, 32, 1)
 	c.Regs[RAX], c.flags = 42, 0x247

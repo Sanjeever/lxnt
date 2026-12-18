@@ -190,6 +190,8 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
+		case x86asm.MFENCE:
+			// 来宾线程串行执行，每次访存都在下一条指令前完成，已满足屏障顺序。
 		case x86asm.CLD, x86asm.STD:
 			c.backward = inst.Op == x86asm.STD
 		case x86asm.CPUID:
