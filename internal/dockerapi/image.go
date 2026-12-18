@@ -28,7 +28,7 @@ func Session(reference, layout string) (http.Handler, error) {
 		}
 		image = &localImage{reference, p}
 	}
-	return routes(container{}, &networks{}, image), nil
+	return routes(container{}, &session{image: image}), nil
 }
 
 func (img *localImage) inspect(w http.ResponseWriter, r *http.Request) {

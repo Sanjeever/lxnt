@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,9 +124,22 @@ func checkDocker(t *testing.T, cli string) {
 			t.Fatalf("exposed image through another name: %s", out)
 		}
 		project := filepath.Join("..", "..", "test", "compose.yaml")
-		out, err := command("compose", "-f", project, "up", "--no-build", "--pull", "never", "--detach").CombinedOutput()
-		if err == nil || !bytes.Contains(out, []byte("POST /v1.47/containers/create")) {
-			t.Fatalf("Compose up: %s %v", out, err)
+		out, err := command("compose", "-f", project, "create", "--no-build", "--pull", "never").CombinedOutput()
+		if err != nil {
+			t.Fatalf("Compose create: %s %v", out, err)
+		}
+		out, err = command("compose", "-f", project, "ps", "--all", "--services").CombinedOutput()
+		names := strings.Fields(string(out))
+		slices.Sort(names)
+		if err != nil || !slices.Equal(names, []string{"cache", "queue"}) {
+			t.Fatalf("Compose services: %s %v", out, err)
+		}
+		for _, name := range []string{"cache", "queue"} {
+			format := "{{.State.Status}} {{.Image}} {{index .Config.Labels \"com.docker.compose.service\"}}"
+			out, err = command("container", "inspect", "--format", format, "lxnt-demo-"+name+"-1").CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != "created "+imageID+" "+name {
+				t.Fatalf("created container: %s %v", out, err)
+			}
 		}
 		out, err = command("network", "ls", "--filter", "label=com.docker.compose.project=lxnt-demo", "--format", "{{.Name}} {{.Driver}}").CombinedOutput()
 		if err != nil || strings.TrimSpace(string(out)) != "lxnt-demo_default lxnt" {
@@ -138,6 +152,10 @@ func checkDocker(t *testing.T, cli string) {
 		out, err = command("network", "ls", "-q").CombinedOutput()
 		if err != nil || len(out) != 0 {
 			t.Fatalf("remaining networks: %s %v", out, err)
+		}
+		out, err = command("ps", "-aq").CombinedOutput()
+		if err != nil || len(out) != 0 {
+			t.Fatalf("remaining containers: %s %v", out, err)
 		}
 	})
 	t.Run("pipe", func(t *testing.T) {

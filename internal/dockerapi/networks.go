@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"sync"
 	"time"
 )
 
@@ -19,13 +18,7 @@ type network struct {
 	Labels              map[string]string
 }
 
-// 每个管道会话管理一个私有网络。前台服务的查询接口没有会话。
-type networks struct {
-	mu      sync.Mutex
-	current *network
-}
-
-func (n *networks) snapshot() *network {
+func (n *session) snapshot() *network {
 	if n == nil {
 		return nil
 	}
@@ -34,7 +27,7 @@ func (n *networks) snapshot() *network {
 	return n.current
 }
 
-func (n *networks) list(w http.ResponseWriter, r *http.Request) {
+func (n *session) listNetworks(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q) != 0 && (len(q) != 1 || len(q["filters"]) != 1) {
 		failure(w, http.StatusBadRequest, "invalid network query")
@@ -77,7 +70,7 @@ func (net *network) matches(id string) bool {
 	return net != nil && (net.ID == id || net.Name == id)
 }
 
-func (n *networks) inspect(w http.ResponseWriter, r *http.Request) {
+func (n *session) inspectNetwork(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		failure(w, http.StatusBadRequest, "unsupported network inspect options")
 		return
@@ -94,7 +87,7 @@ func (n *networks) inspect(w http.ResponseWriter, r *http.Request) {
 
 var networkName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
-func (n *networks) create(w http.ResponseWriter, r *http.Request) {
+func (n *session) createNetwork(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name, Driver, Scope                                   string
 		Labels, Options                                       map[string]string
@@ -140,7 +133,7 @@ func (n *networks) create(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"Id": net.ID})
 }
 
-func (n *networks) remove(w http.ResponseWriter, r *http.Request) {
+func (n *session) removeNetwork(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		failure(w, http.StatusBadRequest, "unsupported network removal options")
 		return
@@ -150,6 +143,11 @@ func (n *networks) remove(w http.ResponseWriter, r *http.Request) {
 	if !n.current.matches(id) {
 		n.mu.Unlock()
 		failure(w, http.StatusNotFound, "network "+id+" not found")
+		return
+	}
+	if len(n.containers) != 0 {
+		n.mu.Unlock()
+		failure(w, http.StatusConflict, "network is in use")
 		return
 	}
 	n.current = nil

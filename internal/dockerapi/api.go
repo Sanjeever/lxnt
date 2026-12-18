@@ -31,27 +31,30 @@ func Handler(dir string) (http.Handler, error) {
 		}
 		selected = container{path, filepath.Base(path), s.ID}
 	}
-	return routes(selected, nil, nil), nil
+	return routes(selected, nil), nil
 }
 
-func routes(selected container, nets *networks, image *localImage) http.Handler {
+func routes(selected container, s *session) http.Handler {
 	mux := http.NewServeMux()
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
-		if image != nil {
-			mux.HandleFunc("GET "+prefix+"/images/{path...}", image.inspect)
+		if s != nil && s.image != nil {
+			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.image.inspect)
+			mux.HandleFunc("POST "+prefix+"/containers/create", s.createContainer)
+			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", s.inspectContainer)
+			mux.HandleFunc("POST "+prefix+"/containers/{id}/stop", s.stopContainer)
+			mux.HandleFunc("DELETE "+prefix+"/containers/{id}", s.removeContainer)
 		}
-		mux.HandleFunc("GET "+prefix+"/networks", nets.list)
-		mux.HandleFunc("GET "+prefix+"/networks/{id}", nets.inspect)
-		if nets != nil {
-			mux.HandleFunc("POST "+prefix+"/networks/create", nets.create)
-			mux.HandleFunc("DELETE "+prefix+"/networks/{id}", nets.remove)
-		}
-		if selected.id != "" || nets != nil {
-			mux.HandleFunc("GET "+prefix+"/containers/json", selected.list)
+		mux.HandleFunc("GET "+prefix+"/networks", s.listNetworks)
+		mux.HandleFunc("GET "+prefix+"/networks/{id}", s.inspectNetwork)
+		if s != nil {
+			mux.HandleFunc("POST "+prefix+"/networks/create", s.createNetwork)
+			mux.HandleFunc("DELETE "+prefix+"/networks/{id}", s.removeNetwork)
+			mux.HandleFunc("GET "+prefix+"/containers/json", s.listContainers)
 		}
 		if selected.id != "" {
+			mux.HandleFunc("GET "+prefix+"/containers/json", selected.list)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", selected.logs)
 		}
@@ -92,6 +95,10 @@ func (c container) inspect(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	writeInspect(w, r, c.name, s, nil)
+}
+
+func writeInspect(w http.ResponseWriter, r *http.Request, name string, s service.State, networks map[string]any) {
 	if r.URL.RawQuery != "" {
 		failure(w, http.StatusBadRequest, "unsupported inspect options")
 		return
@@ -112,9 +119,10 @@ func (c container) inspect(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"Id": s.ID, "Name": "/" + c.name, "Created": s.Created, "Image": s.ImageID, "State": state,
+		"Id": s.ID, "Name": "/" + name, "Created": s.Created, "Image": s.ImageID, "State": state,
+		"HostConfig":      map[string]any{},
 		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels},
-		"NetworkSettings": map[string]any{"Ports": ports},
+		"NetworkSettings": map[string]any{"Ports": ports, "Networks": networks},
 	})
 }
 

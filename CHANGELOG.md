@@ -6,6 +6,8 @@
 
 ### Added
 
+- Create, list, inspect and remove up to two containers on one session network with Compose. Each uses the selected image's original command.
+
 - Inspect one verified local OCI image by pinned reference or config digest with `api --pipe --image <name>@sha256:<hash> <layout>`.
 
 - Use `lxnt api --pipe` for a Windows Docker context restricted to the current account. A session can create, inspect and remove one local network. Selecting a foreground service with `--state <dir>` keeps the endpoint read-only.

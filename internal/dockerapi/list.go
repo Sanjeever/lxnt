@@ -27,6 +27,15 @@ func outcome(s service.State) (string, *uint8) {
 }
 
 func (c container) list(w http.ResponseWriter, r *http.Request) {
+	s, err := service.Inspect(c.path)
+	if err != nil || s.ID != c.id {
+		failure(w, http.StatusNotFound, "selected container unavailable")
+		return
+	}
+	writeList(w, r, []containerView{{name: c.name, state: s}})
+}
+
+func writeList(w http.ResponseWriter, r *http.Request, containers []containerView) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		failure(w, http.StatusBadRequest, "invalid container query")
@@ -37,21 +46,24 @@ func (c container) list(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if c.id == "" {
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, "[]")
-		return
-	}
-	s, err := service.Inspect(c.path)
-	if err != nil || s.ID != c.id {
-		failure(w, http.StatusNotFound, "selected container unavailable")
-		return
+	result := []map[string]any{}
+	for _, c := range containers {
+		if !all && c.state.Status != "running" || !matches(c.state.Labels, labels) {
+			continue
+		}
+		item, err := c.summary()
+		if err != nil {
+			failure(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		result = append(result, item)
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if !all && s.Status != "running" || !matches(s.Labels, labels) {
-		fmt.Fprint(w, "[]")
-		return
-	}
+	json.NewEncoder(w).Encode(result)
+}
+
+func (c containerView) summary() (map[string]any, error) {
+	s := c.state
 	status, code := outcome(s)
 	description := status
 	if code != nil {
@@ -61,18 +73,18 @@ func (c container) list(w http.ResponseWriter, r *http.Request) {
 	if status == "running" && s.Address != "" {
 		addr, err := netip.ParseAddrPort(s.Address)
 		if err != nil {
-			failure(w, http.StatusInternalServerError, "invalid published address")
-			return
+			return nil, fmt.Errorf("invalid published address")
 		}
 		ports = append(ports, map[string]any{
 			"IP": addr.Addr().String(), "PrivatePort": s.GuestPort, "PublicPort": addr.Port(), "Type": "tcp",
 		})
 	}
-	json.NewEncoder(w).Encode([]map[string]any{{
+	return map[string]any{
 		"Id": s.ID, "Names": []string{"/" + c.name}, "Image": s.Digest, "ImageID": s.ImageID,
 		"Command": strings.Join(s.Command, " "), "Created": s.Created.Unix(), "Labels": s.Labels,
 		"State": status, "Status": description, "Ports": ports,
-	}})
+		"NetworkSettings": map[string]any{"Networks": c.networks},
+	}, nil
 }
 
 func listOptions(query url.Values) (bool, map[string]bool, error) {
