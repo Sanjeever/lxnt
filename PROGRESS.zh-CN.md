@@ -2,14 +2,18 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Alpine 和 Redis 已在 Windows x64 通过验收。[里程碑 3 · 官方 nginx](docs/roadmap.zh-CN.md#官方镜像) 待首次对照。** 仍需验证原始主进程和工作进程、重复 HTTP 响应、日志、重载、优雅停止、移除、端口复用和只读挂载页面。后续验收 Docker 工作流。
+**Alpine 和 Redis 已在 Windows x64 通过验收。[里程碑 3 · 官方 nginx](docs/roadmap.zh-CN.md#官方镜像) 已能提供欢迎页。** 重载、优雅停止、移除、端口复用和只读挂载页面仍待验证。
 
 ## 从这里接续
 
-1. 固定官方 `nginx:alpine` 版本及其 `linux/amd64` 清单摘要。参照 [Redis 对照工作流](.github/workflows/official-redis.yml)保留原始配置和镜像层。
-2. 在 Linux 和 Windows 上对照原始入口与主进程、工作进程配置。发布回环端口，记录首条启动诊断或 HTTP 结果。
+1. [复现 nginx](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)。对照主进程接收 HUP、工作进程替换及后续请求。信号处理器已能注册，运行器仍需将信号投递到来宾处理器。
+2. 验证 QUIT 和退出码 0，将保存的日志与两个输出流比对，然后移除服务。在相同端口用只读挂载页面重复验证。
 
 ## 已验证
+
+提交 `8f9afd1` 的[官方 nginx 1.28.0 Alpine 启动对照](https://github.com/Sanjeever/lxnt/actions/runs/50345703241)使用[固定的 linux/amd64 清单](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309592492) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309816842) 保留原入口、命令和自动工作进程配置。两端在 127.0.0.1:18080 上各返回两次 HTTP 200，615 字节欢迎页逐字节相同，访问日志各两条。[上一次响应](https://github.com/Sanjeever/lxnt/actions/runs/50345382541)有响应头但没有正文，原因是 sendfile 拒绝向套接字发送文件。
+
+Linux 启动四个工作进程，收到 QUIT 后退出 0。Windows 使用 Go 解释器、`--image-user` 和 1 亿条指令预算。启动一个工作进程，日志记录了尚未支持的 initgroups、PR_SET_DUMPABLE 和 eventfd 调用。清理时取消解释器，退出码 137。Windows 使用可信输入和 LXNT CLI。
 
 提交 `9248561` 的[官方 Redis 7.2.11 Alpine 对照](https://github.com/Sanjeever/lxnt/actions/runs/50332521617)使用 `linux/amd64` 清单 `sha256:1cd18c9774579b583415e2a1ce464f183e5ed15203c5d8195dcfc6b9dc710cd1` 和原始启动命令 `docker-entrypoint.sh redis-server`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263671472) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263837738) 的 SET、GET、SAVE 和 SHUTDOWN NOSAVE 结果一致。两端各执行两次，均核对日志、退出码 0 和移除结果。替代容器复用 `127.0.0.1:16379` 和 `/data` 卷，加载一个键，读回覆盖前已保存的 `LXNT`。
 

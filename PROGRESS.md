@@ -2,14 +2,18 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Alpine and Redis passed on Windows x64. [Milestone 3 · Official nginx](docs/roadmap.md#official-images) needs its first comparison.** The original master and workers, repeated HTTP responses, logs, reload, graceful stop, removal, port reuse and a read-only mounted page remain unverified. Docker workflows follow nginx.
+**Alpine and Redis passed on Windows x64. [Milestone 3 · Official nginx](docs/roadmap.md#official-images) serves the welcome page.** Reload, graceful stop, removal, port reuse and a read-only mounted page remain open.
 
 ## Resume here
 
-1. Pin an official `nginx:alpine` version and its `linux/amd64` manifest digest. Preserve the original config and layers like the [Redis comparison](.github/workflows/official-redis.yml).
-2. Compare the original entrypoint and master/worker configuration on Linux and Windows. Publish a loopback port and record the first startup diagnostic or HTTP result.
+1. [Reproduce nginx](docs/testing.md#official-nginx-on-windows). Compare HUP on the running master, worker replacement and a subsequent request. Signal registration works. The runner still needs to deliver signals to guest handlers.
+2. Verify QUIT and exit 0, compare saved logs with both streams and remove the service. Repeat on the same port with a read-only page.
 
 ## Verified
+
+The [nginx 1.28.0 Alpine startup comparison](https://github.com/Sanjeever/lxnt/actions/runs/50345703241) at `8f9afd1` used the [pinned linux/amd64 manifest](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`. [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309592492) and [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309816842) ran the original entrypoint, command and automatic worker configuration. Both served two HTTP 200 responses on 127.0.0.1:18080 with byte-identical 615-byte pages and two matching access log entries. The [previous response](https://github.com/Sanjeever/lxnt/actions/runs/50345382541) had headers and no body because sendfile rejected a socket destination.
+
+Linux started four workers and exited 0 on QUIT. Windows used the Go interpreter, `--image-user` and 100 million instructions. It started one worker and logged unsupported initgroups, PR_SET_DUMPABLE and eventfd calls. Cleanup cancelled the interpreter (137). The check uses trusted inputs and the LXNT CLI on Windows.
 
 The [official Redis 7.2.11 Alpine comparison](https://github.com/Sanjeever/lxnt/actions/runs/50332521617) at `9248561` used `linux/amd64` manifest `sha256:1cd18c9774579b583415e2a1ce464f183e5ed15203c5d8195dcfc6b9dc710cd1` with the original `docker-entrypoint.sh redis-server`. [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263671472) and [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263837738) matched on SET, GET, SAVE and SHUTDOWN NOSAVE. Both checked logs, exit 0 and removal twice. A replacement reused `127.0.0.1:16379` and the volume at `/data`, loaded one key and returned `LXNT` after an unsaved overwrite.
 
