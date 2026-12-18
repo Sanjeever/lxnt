@@ -166,6 +166,12 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		}
 	case 2: // F_SETFD
 		t.fds[fd].cloexec = arg&1 != 0
+	case 4: // F_SETFL
+		entry := t.fds[fd].openFile
+		if entry.stream == nil || uint32(arg)&^(sockNonblock|3) != 0 {
+			return enosys
+		}
+		entry.flags = entry.flags&^sockNonblock | uint32(arg)&sockNonblock
 	case 3: // F_GETFL
 		return int64(t.fds[fd].flags)
 	default:

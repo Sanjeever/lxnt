@@ -6,9 +6,9 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 27 ELF, ten static BusyBox and nine Alpine cases.
+Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 28 ELF, ten static BusyBox and nine Alpine cases.
 
-- **TCP streams.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50215709217) verified descriptor flags, the initial address and shared socket options. The local runner and CLI also matched the [Linux bind fixture](https://github.com/Sanjeever/lxnt/actions/runs/50216357919) for ephemeral ports, EADDRINUSE after a duplicate survives close, and successful rebinding after final close (exit 33). Guest bindings stay private to the invocation.
+- **Guest TCP streams.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50216776798) verified guest binding, duplicate lifetime and port reuse. The [loopback fixture](test/fixtures/connect.s) matched the [Linux ELF job](https://github.com/Sanjeever/lxnt/actions/runs/50216930116) for listen, connect, poll, accept4, EAGAIN, bidirectional transfers and EOF after SHUT_WR (exit 34). Guest connections stay private to the invocation.
 
 - **Redis startup.** [Redis 7.2.11](https://github.com/Sanjeever/lxnt/actions/runs/50211639369) reported build `d6aa7105286907c6` and exited 0 for `--version`. The runner and CLI matched Linux for [descriptor limits and monotonic time](https://github.com/Sanjeever/lxnt/actions/runs/50212226710), [epoll pipe events](https://github.com/Sanjeever/lxnt/actions/runs/50213013915), [90 bytes of x87 conversions](https://github.com/Sanjeever/lxnt/actions/runs/50213109469) and [extended arithmetic](https://github.com/Sanjeever/lxnt/actions/runs/50213607327). Redis reaches standalone startup and fails to create its TCP listener.
 - **Linux service baseline.** [Redis on Ubuntu x86-64](https://github.com/Sanjeever/lxnt/actions/runs/50213013915) completed SET, GET and SHUTDOWN NOSAVE and released port 16379. The trace shows epoll_create1, pipe and socket registration and three thread clones.
@@ -19,8 +19,8 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis binds the guest port, reports `listen: Function not implemented` and exits 1. Implement guest listening and acceptance with opt-in host ingress. The existing `--listen` attaches a connection to standard streams.
-2. Verify socket readiness, thread creation, SET, GET, shutdown and port cleanup on Windows. Test persistence separately.
+1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis passes listen and stops in musl at `0x400000034789` on memory BTR.
+2. Verify thread creation and explicitly mapped host ingress, then SET, GET, shutdown and port cleanup on Windows. Test persistence separately.
 
 ## Limits
 

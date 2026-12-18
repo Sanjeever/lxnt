@@ -42,9 +42,11 @@
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建未绑定的 IPv4 TCP 流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。 |
+| `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 连接同一次执行中已绑定的监听端。来宾根目录共限 128 个待接收连接，每个方向缓冲 64 KiB。尚不支持非阻塞连接和阻塞等待。 |
+| `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。fork 和 dup 共享绑定，最后一次关闭时释放。此操作不占用宿主端口。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
-| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL。尚未支持监听。 |
+| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
 | `fork` | 57 | 每次执行允许 PID 1 创建至多 16 个子进程。子进程独享内存，共享打开的文件和指令预算。子进程退出后父进程恢复。嵌套 fork 返回 ENOSYS。 |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
@@ -58,7 +60,7 @@
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 单线程任务的线程号与进程号相同。 |
-| [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 支持水平触发的来宾管道事件，每条记录 12 字节，每个事件集最多注册 1024 项。复制的描述符共享事件集。需要阻塞的等待、非空信号掩码和边沿触发返回 ENOSYS。 |
+| [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 支持水平触发的管道和流套接字事件，每条记录 12 字节，每个事件集最多注册 1024 项。复制的描述符共享事件集。需要阻塞的等待、非空信号掩码和边沿触发返回 ENOSYS。 |
 | `getdents64` | 217 | 每次打开根目录时创建独立游标，依次返回 `.`、`..` 和目录结束。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。注册时不访问该地址。当前没有共享地址空间的其他任务或 futex 等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |

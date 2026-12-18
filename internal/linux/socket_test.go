@@ -23,7 +23,7 @@ func TestLoopbackBind(t *testing.T) {
 		t.Fatal("bind validation")
 	}
 	mem[32] = 16
-	if task.socketInfo(call{sysGetsockname, [6]uint64{3, 40, 32}}) != 0 || string(mem[40:56]) != string(mem[:16]) {
+	if task.socketCall(call{sysGetsockname, [6]uint64{3, 40, 32}}) != 0 || string(mem[40:56]) != string(mem[:16]) {
 		t.Fatalf("address: %x", mem[40:56])
 	}
 	task.RunChild = func(child *Task) (uint8, error) {
@@ -80,7 +80,7 @@ func TestStreamOptions(t *testing.T) {
 		{sysSetsockopt, [6]uint64{3, 1, 2, 61, 4}, efault},
 		{sysGetsockopt, [6]uint64{3, 1, 44, 8, 32}, enosys},
 	} {
-		if got := task.socketInfo(call{tc.num, tc.args}); got != tc.want {
+		if got := task.socketCall(call{tc.num, tc.args}); got != tc.want {
 			t.Errorf("%+v: %d", tc, got)
 		}
 	}
@@ -99,7 +99,7 @@ func TestStreamOptions(t *testing.T) {
 		if tc.num == sysGetsockname {
 			args = [6]uint64{3, 8, 32}
 		}
-		if task.socketInfo(call{tc.num, args}) != 0 || mem[8] != tc.value || mem[9] != 255 || binary.LittleEndian.Uint32(mem[32:]) != uint32(tc.size) {
+		if task.socketCall(call{tc.num, args}) != 0 || mem[8] != tc.value || mem[9] != 255 || binary.LittleEndian.Uint32(mem[32:]) != uint32(tc.size) {
 			t.Fatalf("short result %+v: %x", tc, mem)
 		}
 	}

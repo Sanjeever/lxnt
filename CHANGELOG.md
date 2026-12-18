@@ -6,7 +6,7 @@
 
 ### Added
 
-- Create IPv4 TCP streams, inspect their options and bind loopback ports inside the guest. Guest binds do not open host listeners.
+- Bind, listen, connect and exchange data over IPv4 loopback streams within a guest invocation. Guest sockets do not open host listeners.
 - Monitor guest pipe readiness and hangup through level-triggered epoll.
 - Query a monotonic clock and adjust the current process's file descriptor limits within its initial hard limit of 1024.
 - Set the shared guest instruction budget with `exec --instructions <count>`. The default remains one million.

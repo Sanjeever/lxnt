@@ -29,14 +29,14 @@ type watch struct {
 func (f *openFile) ref(delta int) {
 	if f.stream != nil {
 		f.stream.ref(delta)
+		if f.stream.refs == 0 {
+			f.unwatch()
+		}
 	}
 	if p := f.pipe; p != nil {
 		p.ref(f.kind, delta)
 		if f.kind == pipeReadFD && p.readers == 0 || f.kind == pipeWriteFD && p.writers == 0 {
-			for set := range f.watchedBy {
-				set.watches = slices.DeleteFunc(set.watches, func(w watch) bool { return w.file == f })
-			}
-			f.watchedBy = nil
+			f.unwatch()
 		}
 	}
 	if set := f.epoll; set != nil {
@@ -47,6 +47,13 @@ func (f *openFile) ref(delta int) {
 			}
 		}
 	}
+}
+
+func (f *openFile) unwatch() {
+	for set := range f.watchedBy {
+		set.watches = slices.DeleteFunc(set.watches, func(w watch) bool { return w.file == f })
+	}
+	f.watchedBy = nil
 }
 
 func (t *Task) epollCreate(flags uint32) int64 {
@@ -69,7 +76,7 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 	if file.kind == fileFD || file.kind == rootFD {
 		return eperm
 	}
-	if file.pipe == nil {
+	if file.pipe == nil && file.stream == nil {
 		return enosys
 	}
 	var raw [eventSize]byte
@@ -77,7 +84,7 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 		return efault
 	}
 	events := binary.LittleEndian.Uint32(raw[:])
-	if events&^(in|out|pollErr|hup) != 0 {
+	if events&^(in|out|pollErr|hup|0x2000) != 0 {
 		return enosys
 	}
 	i := slices.IndexFunc(set.watches, func(w watch) bool { return w.fd == fd && w.file == file })
@@ -124,7 +131,7 @@ func (t *Task) epollWait(fd uint32, addr uint64, maxEvents, timeout int32) int64
 	for j := 0; j < n && count < maxEvents; j++ {
 		i := (start + j) % n
 		w := set.watches[i]
-		ready := w.file.pipeEvents(w.events)
+		ready := w.file.events(w.events)
 		if ready == 0 {
 			continue
 		}

@@ -16,7 +16,7 @@ import (
 
 const imagePin = "sha256:d68a82180f2cba5d3c92c67a16555defb24a863cca4e54450855f44f6c5676b1"
 
-var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process", "exec", "limits", "epoll", "extended", "float", "stream"}
+var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process", "exec", "limits", "epoll", "extended", "float", "stream", "connect"}
 
 func guestFiles(dir, name string) []string {
 	if name == "file" {

@@ -31,7 +31,11 @@ const (
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysSocket        = 41
+	sysConnect       = 42
+	sysAccept        = 43
+	sysShutdown      = 48
 	sysBind          = 49
+	sysListen        = 50
 	sysGetsockname   = 51
 	sysGetpeername   = 52
 	sysSetsockopt    = 54
@@ -62,6 +66,7 @@ const (
 	sysEpollWait     = 232
 	sysEpollCtl      = 233
 	sysEpollPwait    = 281
+	sysAccept4       = 288
 	sysEpollCreate1  = 291
 	sysPrlimit64     = 302
 
@@ -94,6 +99,7 @@ type Memory interface {
 type guestRoot struct {
 	Files       []File
 	ports       map[uint16][]*tcpStream
+	pending     int
 	rootCreated time.Time
 	written     int
 }
@@ -144,8 +150,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, result)
 	case sysSocket:
 		complete(r, t.socket(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
-	case sysBind, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
-		complete(r, t.socketInfo(c))
+	case sysBind, sysListen, sysConnect, sysAccept, sysAccept4, sysShutdown, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
+		complete(r, t.socketCall(c))
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
 	case sysFork:
@@ -414,6 +420,17 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
+	if kind == socketFD {
+		f := t.fds[fd]
+		if f.stream.rx == nil {
+			return enotconn, nil
+		}
+		p := f.stream.rx
+		if count != 0 && p.data.Len() == 0 && p.writers != 0 && f.flags&sockNonblock != 0 {
+			return eagain, nil
+		}
+		return t.readPipe(p, addr, count)
+	}
 	if kind == pipeReadFD {
 		return t.readPipe(t.fds[fd].pipe, addr, count)
 	}
@@ -477,7 +494,7 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 		if t.fds[fd].flags&3 == 0 {
 			return ebadf, nil
 		}
-	case stdoutFD, stderrFD, pipeWriteFD:
+	case stdoutFD, stderrFD, pipeWriteFD, socketFD:
 	default:
 		return ebadf, nil
 	}
@@ -508,6 +525,8 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
+	case socketFD:
+		return t.writeStream(t.fds[fd].openFile, vectors)
 	case fileFD:
 		return t.writeFile(t.fds[fd].openFile, vectors), nil
 	case pipeWriteFD:
