@@ -278,6 +278,26 @@ func TestTaskIdentity(t *testing.T) {
 	}
 }
 
+func TestGetrandom(t *testing.T) {
+	mem := make(data, 98)
+	task := NewTask(mem, io.Discard, io.Discard)
+	for _, tc := range []struct {
+		addr, size, flags uint64
+		want              int64
+	}{
+		{1, 48, 0, 48}, {49, 48, 1, 48}, {98, 1, 0, efault}, {98, 0, 0, 0},
+		{0, 1, 8, einval}, {0, 1, 2, enosys},
+	} {
+		r := cpu.Registers{cpu.RAX: 318, cpu.RDI: tc.addr, cpu.RSI: tc.size, cpu.RDX: tc.flags}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("getrandom %+v: %d, %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if mem[0] != 0 || mem[97] != 0 || bytes.Equal(mem[1:49], mem[49:97]) {
+		t.Fatal("expected independent results within the requested ranges")
+	}
+}
+
 func TestGuestUname(t *testing.T) {
 	mem := data(bytes.Repeat([]byte{0xff}, 6*65+1))
 	task := NewTask(mem, io.Discard, io.Discard)

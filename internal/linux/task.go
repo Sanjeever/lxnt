@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -80,6 +81,7 @@ const (
 	sysEpollCreate1  = 291
 	sysPipe2         = 293
 	sysPrlimit64     = 302
+	sysGetrandom     = 318
 
 	archSetFS    = 0x1002
 	archGetFS    = 0x1003
@@ -217,6 +219,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.parent))
 	case sysUname:
 		complete(r, t.uname(c.args[0]))
+	case sysGetrandom:
+		result, err := t.getrandom(c.args[0], c.args[1], uint32(c.args[2]))
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, result)
 	case sysGetuid, sysGeteuid:
 		complete(r, int64(t.uid))
 	case sysGetgid, sysGetegid:
@@ -359,6 +367,34 @@ func checkID(current, requested uint32) int64 {
 		return eperm
 	}
 	return 0
+}
+
+func (t *Task) getrandom(addr, count uint64, flags uint32) (int64, error) {
+	const (
+		nonblock = 1
+		random   = 2
+		insecure = 4
+	)
+	if flags&^(nonblock|random|insecure) != 0 || flags&(random|insecure) == random|insecure {
+		return einval, nil
+	}
+	if flags&(random|insecure) != 0 {
+		return enosys, nil
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	n := t.Memory.WritablePrefix(addr, int(min(count, uint64(len(t.buf)))))
+	if n == 0 {
+		return efault, nil
+	}
+	if _, err := rand.Read(t.buf[:n]); err != nil {
+		return 0, fmt.Errorf("guest getrandom: %w", err)
+	}
+	if err := t.Memory.Write(addr, t.buf[:n]); err != nil {
+		return 0, err
+	}
+	return int64(n), nil
 }
 
 func (t *Task) mmap(args [6]uint64) int64 {

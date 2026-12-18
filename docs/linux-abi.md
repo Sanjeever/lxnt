@@ -77,6 +77,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
+| [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | Fill up to 32 KiB of writable guest memory from Go's `crypto/rand` per call. Accept flags 0 or GRND_NONBLOCK. GRND_RANDOM and GRND_INSECURE remain unsupported. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.
 
