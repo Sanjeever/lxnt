@@ -6,7 +6,7 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 5 in progress.** The Go interpreter on Windows x64 runs a pinned local Redis 7.2.11 OCI image. [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) verified loopback HTTP, Redis reads and writes, shutdown and port reuse. Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
+**Phase 5 complete.** The Go interpreter on Windows x64 runs a pinned local Redis 7.2.11 OCI image. [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified foreground service management, logs, read-only mounts, persistent volumes, resource limits and port reuse. Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
 
 ## Run the reference
 

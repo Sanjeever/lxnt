@@ -2,16 +2,16 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 5 容器工作流进行中。**
+**Phase 5 容器工作流已完成。** 下一阶段为 Phase 6 Docker 客户端。
 
 ## 已验证
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 13 个 Alpine 用例。
 
-- **资源限制。** 本地 [CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。Phase 5 验收待 main CI 确认。
+- **Phase 5。** [main 提交 a34986f 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) 验证了前台服务工作流、只读挂载、持久卷、日志和指令限制以及清理。[CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。
 - **持久卷。** [main 提交 3864f80 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) 验证移除服务、再次运行耗尽指令预算后，仍能读回与 Linux 管道一致的数据。[卷测试](internal/service/volume_test.go)覆盖独占访问、名称冲突和损坏的输入。
 
-- **只读挂载。** 本地 OCI [CLI 测试](internal/runner/exec_test.go)使用 Linux 的 `file` ELF 读取单独挂载和通过单层目录挂载的 `sample.bin`。单元测试覆盖原地修改、读取偏移、拒绝写入和共享导入配额。
+- **只读挂载。** OCI [CLI 测试](internal/runner/exec_test.go)使用 Linux 的 `file` ELF 读取单独挂载和通过单层目录挂载的 `sample.bin`。单元测试覆盖原地修改、读取偏移、拒绝写入和共享导入配额。
 - **服务生命周期。** [main 提交 a6a1e2a 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243022279) 验证了[前台服务管理](README.zh-CN.md#管理前台服务)、Redis 运行中和退出后的日志、运行中拒绝移除、宿主取消执行、移除与端口复用。退出后无常驻守护进程。双层镜像用例区分退出 28 与指令耗尽。
 
 - **Phase 4。** [main 提交 1254713 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) 验证了 Redis 7.2.11 通过 `lxnt exec` 和 `lxnt run` 两种方式启动，后者使用[固定摘要的本地 OCI 镜像](README.zh-CN.md#运行本地-oci-示例)。[Windows CLI 用例](internal/runner/redis_test.go)通过三个独立回环连接执行 SET、GET 和 SHUTDOWN NOSAVE，读回 `LXNT`，确认 EOF 和退出状态 0，再重新绑定宿主端口。持久化已禁用。
@@ -29,7 +29,7 @@
 
 ## 下一步
 
-1. 确认 Phase 5 CI，随后验证 Docker CLI 上下文选择和 API 协商。
+1. 从 Docker CLI 上下文选择和 API 协商开始 Phase 6。
 2. 单独测试 Redis 重启后的持久化。
 
 ## 限制
