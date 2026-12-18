@@ -80,7 +80,8 @@ function Install-TestGuests($directory, $reference) {
 }
 
 function Invoke-LxntTests {
-    $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI')
+    $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI',
+                  'TestCLI/state', 'TestCLI/bind', 'TestCLI/log-limit', 'TestCLI/port-limit')
     $options = @()
     if ($Full) { $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image', 'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume' } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()

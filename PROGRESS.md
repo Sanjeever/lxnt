@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases.
 
+- **Resource limits.** Local [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions. Phase 5 acceptance awaits main CI.
 - **Volumes.** [Main CI at 3864f80](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
 
 - **Read-only mounts.** The local OCI [CLI test](internal/runner/exec_test.go) runs the Linux `file` ELF with `sample.bin` mounted individually and through a flat directory. Unit tests cover in-place edits, read offsets, write denial and the shared import quota.
@@ -28,7 +29,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Exercise resource limits and port cleanup under service failure.
+1. Confirm Phase 5 CI, then check Docker CLI context selection and API negotiation.
 2. Test Redis persistence across restarts separately.
 
 ## Limits

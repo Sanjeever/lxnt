@@ -86,7 +86,7 @@ func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
 		exchange("SHUTDOWN NOSAVE", "")
 	} else {
 		s := inspectCLI(t, cli, state)
-		if s.Status != "running" || s.Digest != pin || s.GuestPort != 16379 || s.Address != addr || s.ExitCode != nil || s.Instructions != 20000000 {
+		if s.Status != "running" || s.Digest != pin || s.GuestPort != 16379 || s.Address != addr || s.ExitCode != nil || s.Instructions != 20000000 || s.LogLimit != 16<<20 {
 			t.Fatalf("running state: %+v", s)
 		}
 		out, errout := controlCLI(t, cli, "logs", state)

@@ -28,9 +28,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir [--log-limit bytes]] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录 [--log-limit 字节数]] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
 	}
 	if len(args) == 2 && args[0] != "run" && args[0] != "exec" {
 		var err error
@@ -63,6 +63,7 @@ func run(args []string) int {
 	}
 	image := args[0] == "run"
 	var digest, state, bind, volume string
+	var logLimit uint64
 	args = args[1:]
 	var program runner.Program
 	port := -1
@@ -70,7 +71,7 @@ options:
 	for len(args) > 0 {
 		switch args[0] {
 		case "--instructions", "--publish":
-		case "--state", "--digest", "--bind", "--volume":
+		case "--state", "--digest", "--bind", "--volume", "--log-limit":
 			if !image {
 				fmt.Fprintln(diag, usage)
 				return 125
@@ -94,6 +95,13 @@ options:
 				return 125
 			}
 			state = args[1]
+		case "--log-limit":
+			n, err := strconv.ParseUint(args[1], 10, 64)
+			if err != nil || n == 0 || logLimit != 0 {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			logLimit = n
 		case "--bind":
 			if bind != "" {
 				fmt.Fprintln(diag, usage)
@@ -154,7 +162,7 @@ options:
 		}
 		args = args[2:]
 	}
-	if len(args) == 0 || image && (len(args) != 1 || digest == "") {
+	if len(args) == 0 || image && (len(args) != 1 || digest == "" || logLimit != 0 && state == "") {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
@@ -184,7 +192,7 @@ options:
 		}
 		var status uint8
 		if state != "" {
-			status, err = service.Run(state, digest, p, program.Options, os.Stdout, os.Stderr)
+			status, err = service.Run(state, digest, p, program.Options, logLimit, os.Stdout, os.Stderr)
 		} else {
 			status, err = program.Options.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
 		}

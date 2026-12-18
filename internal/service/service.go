@@ -20,11 +20,28 @@ import (
 type State struct {
 	Digest       string `json:"digest"`
 	Instructions uint64 `json:"instructions"`
+	LogLimit     uint64 `json:"log_limit"`
 	GuestPort    uint16 `json:"guest_port,omitempty"`
 	Address      string `json:"address,omitempty"`
 	Status       string `json:"status"`
 	ExitCode     *uint8 `json:"exit_code,omitempty"`
 	Error        string `json:"error,omitempty"`
+}
+
+const DefaultLogLimit = 16 << 20
+
+type logStream struct {
+	dst       io.Writer
+	remaining *uint64
+}
+
+func (s logStream) Write(p []byte) (int, error) {
+	if uint64(len(p)) > *s.remaining {
+		return 0, linux.ErrLogLimit
+	}
+	n, err := s.dst.Write(p)
+	*s.remaining -= uint64(n)
+	return n, err
 }
 
 func writeState(path string, s State) error {
@@ -36,7 +53,7 @@ func writeState(path string, s State) error {
 }
 
 // 每次运行独占一个新目录。先关闭日志并写入最终结果，再释放 owner。
-func Run(dir, digest string, p *oci.Process, opts runner.Options, stdout, stderr io.Writer) (uint8, error) {
+func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint64, stdout, stderr io.Writer) (uint8, error) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return 0, err
 	}
@@ -45,14 +62,17 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, stdout, stderr
 		return 0, err
 	}
 	defer owner.Close()
-	s := State{Digest: digest, Instructions: opts.Budget(), Status: "running"}
+	if logLimit == 0 {
+		logLimit = DefaultLogLimit
+	}
+	s := State{Digest: digest, Instructions: opts.Budget(), LogLimit: logLimit, Status: "running"}
 	if opts.Publish != nil {
 		s.GuestPort = opts.Publish.Guest
 	}
 	if err := writeState(filepath.Join(dir, "lxnt.json"), s); err != nil {
 		return 0, err
 	}
-	code, err := execute(dir, owner, p, opts, stdout, stderr)
+	code, err := execute(dir, owner, p, opts, logLimit, stdout, stderr)
 	switch {
 	case errors.Is(err, linux.ErrStopped):
 		s.Status = "stopped"
@@ -69,7 +89,7 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, stdout, stderr
 	return code, errors.Join(err, os.Rename(tmp, filepath.Join(dir, "result.json")))
 }
 
-func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, stdout, stderr io.Writer) (uint8, error) {
+func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, logLimit uint64, stdout, stderr io.Writer) (uint8, error) {
 	out, err := os.OpenFile(filepath.Join(dir, "stdout"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return 0, err
@@ -110,7 +130,8 @@ func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, st
 		}
 	}()
 	opts.Stop = stop
-	code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil), io.MultiWriter(out, stdout), io.MultiWriter(errout, stderr))
+	code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil),
+		logStream{io.MultiWriter(out, stdout), &logLimit}, logStream{io.MultiWriter(errout, stderr), &logLimit})
 	close(done)
 	if watchErr := <-watched; watchErr != nil {
 		return 0, watchErr

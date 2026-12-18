@@ -76,6 +76,8 @@ Add `--state .tmp/redis` immediately after `run` in the Redis example. Choose a 
 
 The foreground process owns the guest and the port. Guest stdin is empty. Logs retain stdout and stderr separately on disk until removal. `stop` cancels execution and waits for cleanup. The foreground CLI returns 137 with state `stopped`. For an application shutdown use `SHUTDOWN NOSAVE` instead. A normal guest exit records `exited` and its exit code. No daemon remains.
 
+Saved stdout and stderr share a 16 MiB budget. Set `--log-limit <bytes>` with `--state` to choose a positive limit. A write chunk that would exceed the budget stops execution with status 125. Earlier chunks remain available through `logs`. Use `inspect` to see both the instruction and log budgets and any execution error.
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

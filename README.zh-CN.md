@@ -76,6 +76,8 @@ $LASTEXITCODE
 
 前台进程管理来宾和端口。来宾标准输入为空，标准输出和标准错误分别保存在磁盘上，直到移除状态目录。`stop` 取消执行并等待清理，前台 CLI 返回 137，状态为 `stopped`。要让 Redis 自行关闭，可改用 `SHUTDOWN NOSAVE`。来宾正常退出时记录 `exited` 和退出码。退出后没有常驻守护进程。
 
+两路日志默认共享 16 MiB 配额。使用 `--state` 时可通过 `--log-limit <字节数>` 设置正整数上限。写入下一块数据会超限时停止执行，返回 125。此前的内容可通过 `logs` 读取。`inspect` 显示指令和日志预算以及执行错误。
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

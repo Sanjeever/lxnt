@@ -6,6 +6,8 @@
 
 ### Added
 
+- Bound saved service logs to 16 MiB by default. Configure their combined size with `--log-limit <bytes>`.
+
 - Reuse guest-created files across OCI runs with `--volume <dir>`. A failed or cancelled run preserves the previous volume.
 
 - Mount a host file or flat directory read-only in the OCI guest root with `run --bind <path>`. In-place edits are visible during execution.

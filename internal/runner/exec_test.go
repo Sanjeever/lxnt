@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,6 +143,49 @@ func TestCLI(t *testing.T) {
 			}
 		}
 	})
+	t.Run("log-limit", func(t *testing.T) {
+		layout := t.TempDir()
+		pin := testLayout(t, layout, dir, []string{"hello"}, nil)
+		for _, limit := range []string{"7", "8"} {
+			state := filepath.Join(t.TempDir(), "logs")
+			out, errout, status, log := runCLI(t, cli, input("hello"), "run", "--digest", pin, "--log-limit", limit, "--state", state, layout)
+			s := inspectCLI(t, cli, state)
+			if limit == "7" {
+				if status != 125 || string(out) != "LXNT\n" || len(errout) != 0 || !bytes.Contains(log, []byte("log limit reached")) ||
+					s.Status != "failed" || s.LogLimit != 7 || s.ExitCode != nil {
+					t.Fatalf("log limit: %d %q %q %q %+v", status, out, errout, log, s)
+				}
+			} else {
+				checkOutput(t, dir, "hello", out, errout, status)
+				if len(log) != 0 || s.Status != "exited" || s.LogLimit != 8 {
+					t.Fatalf("exact limit: %s %+v", log, s)
+				}
+			}
+			saved, savedErr := controlCLI(t, cli, "logs", state)
+			if !bytes.Equal(out, saved) || !bytes.Equal(errout, savedErr) {
+				t.Fatalf("saved logs: %q %q", saved, savedErr)
+			}
+		}
+	})
+	t.Run("port-limit", func(t *testing.T) {
+		layout := t.TempDir()
+		pin := testLayout(t, layout, dir, []string{"connect"}, nil)
+		state := filepath.Join(t.TempDir(), "state")
+		// connect 的第一个临时端口为 32768。让预算在 listen 之后耗尽。
+		out, errout, status, log := runCLI(t, cli, input("connect"), "run", "--digest", pin, "--state", state, "--publish", "0:32768", "--instructions", "40", layout)
+		s := inspectCLI(t, cli, state)
+		if status != 125 || len(out)+len(errout) != 0 || !bytes.HasPrefix(log, []byte(s.Address+"\n")) ||
+			s.Status != "failed" || s.Address == "" || !strings.HasPrefix(s.Error, "instruction limit reached at 0x") ||
+			!bytes.Contains(log, []byte(s.Error)) || s.Instructions != 40 {
+			t.Fatalf("port limit: %d %q %+v", status, log, s)
+		}
+		ln, err := net.Listen("tcp4", s.Address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln.Close()
+		controlCLI(t, cli, "rm", state)
+	})
 	t.Run("state", func(t *testing.T) {
 		for _, limit := range []string{"1", "1000000"} {
 			state := filepath.Join(t.TempDir(), "service")
@@ -183,6 +228,8 @@ func TestCLI(t *testing.T) {
 			{"run", layout},
 			{"run", "--digest", imagePin, "--digest", imagePin, layout},
 			{"run", "--digest", imagePin, "--publish", "0:0", layout},
+			{"run", "--digest", imagePin, "--log-limit", "1", layout},
+			{"run", "--digest", imagePin, "--state", filepath.Join(t.TempDir(), "unused"), "--log-limit", "0", layout},
 			{"run", "--digest", imagePin, "--publish", "127.0.0.1:6379:6379", layout},
 			{"run", "--digest", imagePin, "--file", filepath.Join(dir, "sample.bin"), layout},
 			{"run", "--digest", imagePin, "--instructions", "1", layout},
@@ -252,6 +299,7 @@ type serviceInfo struct {
 	GuestPort                      uint16 `json:"guest_port"`
 	ExitCode                       *uint8 `json:"exit_code"`
 	Instructions                   uint64
+	LogLimit                       uint64 `json:"log_limit"`
 }
 
 func inspectCLI(t *testing.T, cli, state string) serviceInfo {

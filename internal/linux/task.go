@@ -2,6 +2,7 @@ package linux
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -597,12 +598,14 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	return t.flush(fd, dst, used, done)
 }
 
+var ErrLogLimit = errors.New("service log limit reached")
+
 func (t *Task) flush(fd uint32, dst io.Writer, used int, done int64) (int64, error) {
 	if used == 0 {
 		return done, nil
 	}
 	n, err := dst.Write(t.buf[:used])
-	if err != nil && done == 0 && n == 0 {
+	if err != nil && (done == 0 && n == 0 || errors.Is(err, ErrLogLimit)) {
 		return 0, fmt.Errorf("write guest fd %d: %w", fd, err)
 	}
 	return done + int64(n), nil
