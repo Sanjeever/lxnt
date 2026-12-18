@@ -28,9 +28,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir] [--bind file] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录] [--bind 文件] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
 	}
 	if len(args) == 2 && args[0] != "run" && args[0] != "exec" {
 		var err error
@@ -62,7 +62,7 @@ func run(args []string) int {
 		return 125
 	}
 	image := args[0] == "run"
-	var digest, state string
+	var digest, state, bind string
 	args = args[1:]
 	var program runner.Program
 	port := -1
@@ -70,13 +70,8 @@ options:
 	for len(args) > 0 {
 		switch args[0] {
 		case "--instructions", "--publish":
-		case "--state":
-			if !image || state != "" {
-				fmt.Fprintln(diag, usage)
-				return 125
-			}
-		case "--digest":
-			if !image || digest != "" {
+		case "--state", "--digest", "--bind":
+			if !image {
 				fmt.Fprintln(diag, usage)
 				return 125
 			}
@@ -88,19 +83,25 @@ options:
 		default:
 			break options
 		}
-		if len(args) < 2 {
+		if len(args) < 2 || args[1] == "" {
 			fmt.Fprintln(diag, usage)
 			return 125
 		}
 		switch args[0] {
 		case "--state":
-			if args[1] == "" {
+			if state != "" {
 				fmt.Fprintln(diag, usage)
 				return 125
 			}
 			state = args[1]
+		case "--bind":
+			if bind != "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			bind = args[1]
 		case "--digest":
-			if args[1] == "" {
+			if digest != "" {
 				fmt.Fprintln(diag, usage)
 				return 125
 			}
@@ -156,6 +157,15 @@ options:
 		if err != nil {
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 			return 125
+		}
+		if bind != "" {
+			file, handle, err := runner.Bind(bind, p.Files)
+			if err != nil {
+				fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+				return 125
+			}
+			defer handle.Close()
+			p.Files = append(p.Files, file)
 		}
 		var status uint8
 		if state != "" {

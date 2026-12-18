@@ -116,6 +116,21 @@ func TestCLI(t *testing.T) {
 	if dir == "" || cli == "" {
 		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
 	}
+	t.Run("bind", func(t *testing.T) {
+		layout := t.TempDir()
+		pin := testLayout(t, layout, dir, []string{"file"}, nil)
+		sample := filepath.Join(dir, "sample.bin")
+		out, errout, status, log := runCLI(t, cli, input("file"), "run", "--bind", sample, "--digest", pin, layout)
+		if len(log) != 0 {
+			t.Fatalf("bind: %s", log)
+		}
+		checkOutput(t, dir, "file", out, errout, status)
+		for _, path := range []string{dir, filepath.Join(dir, "file")} {
+			if _, _, status, log := runCLI(t, cli, input("file"), "run", "--bind", path, "--digest", pin, layout); status != 125 || len(log) == 0 {
+				t.Fatalf("accepted invalid mount %s", path)
+			}
+		}
+	})
 	t.Run("state", func(t *testing.T) {
 		for _, limit := range []string{"1", "1000000"} {
 			state := filepath.Join(t.TempDir(), "service")

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Mount one live, read-only host file in the OCI guest root with `run --bind <file>`.
+
 - Manage a foreground OCI service with `run --state <dir>`, `inspect`, `logs`, `stop` and `rm`. Inspect the published port, instruction budget and outcome after exit.
 
 - Run the pinned Redis OCI example with `lxnt run --instructions 20000000 --publish 0:16379 --digest <digest> <layout>`. Full verification prepares the layout in the local cache.

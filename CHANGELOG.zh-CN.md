@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `run --bind <文件>` 在 OCI 来宾根目录只读挂载一个宿主文件，可读取宿主原地修改的内容。
+
 - 使用 `run --state <目录>`、`inspect`、`logs`、`stop` 和 `rm` 管理前台 OCI 服务。退出后仍可查看端口映射、指令预算和执行结果。
 
 - 通过 `lxnt run --instructions 20000000 --publish 0:16379 --digest <摘要> <镜像目录>` 运行固定摘要的 Redis OCI 示例。完整验证会在本地缓存中生成镜像。

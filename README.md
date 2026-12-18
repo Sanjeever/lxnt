@@ -58,6 +58,8 @@ Full verification creates a pinned Redis 7.2.11 OCI layout locally. The followin
 .\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
 ```
 
+Use `run --bind <file>` to mount one trusted regular file read-only at its basename in the guest root. In-place edits are visible through the open handle. The mount shares the image's 16 MiB and 256-name limits. Duplicate names, directory mounts, execution and memory mapping of the bound file are unsupported.
+
 ## Manage a foreground service
 
 Add `--state .tmp/redis` immediately after `run` in the Redis example. Choose a new directory under a trusted, private parent. Keep that terminal open. In a second terminal at the repository root, run the following commands.

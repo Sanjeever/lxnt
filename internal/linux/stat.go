@@ -98,11 +98,20 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		le.PutUint64(buf[16:], 2)
 		le.PutUint32(buf[24:], 0o040755)
 	} else {
-		size := uint64(len(t.Files[node-1].Data))
+		file := &t.Files[node-1]
+		size := int64(len(file.Data))
+		if file.Source != nil {
+			var err error
+			size, err = file.Source.Size()
+			if err != nil {
+				const eio = -5
+				return eio
+			}
+		}
 		le.PutUint64(buf[16:], 1)
 		le.PutUint32(buf[24:], 0o100000|t.Files[node-1].permissions())
-		le.PutUint64(buf[48:], size)
-		le.PutUint64(buf[64:], (size+511)/512)
+		le.PutUint64(buf[48:], uint64(size))
+		le.PutUint64(buf[64:], uint64(size+511)/512)
 	}
 	le.PutUint32(buf[28:], t.uid)
 	le.PutUint32(buf[32:], t.gid)

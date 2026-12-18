@@ -1,5 +1,13 @@
 package linux
 
+import "io"
+
+// 绑定文件由宿主预先打开。多个来宾描述符各自维护偏移，不共享宿主游标。
+type ReadOnlyFile interface {
+	io.ReaderAt
+	Size() (int64, error)
+}
+
 const maxWritten = 16 << 20
 
 func (f *File) permissions() uint32 {
@@ -12,8 +20,16 @@ func (f *File) permissions() uint32 {
 	return f.mode
 }
 
-func (f *File) remaining(cursor uint32) []byte {
-	return f.Data[min(int(cursor), len(f.Data)):]
+func (f *File) readAt(cursor uint32, count uint64, buf []byte) ([]byte, error) {
+	if f.Source == nil {
+		b := f.Data[min(int(cursor), len(f.Data)):]
+		return b[:min(count, uint64(len(b)))], nil
+	}
+	n, err := f.Source.ReadAt(buf[:min(count, uint64(len(buf)))], int64(cursor))
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	return buf[:n], nil
 }
 
 func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {

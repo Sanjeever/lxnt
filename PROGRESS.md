@@ -8,7 +8,8 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and twelve Alpine cases.
 
-- **Service lifecycle.** Local [Redis tests](internal/runner/redis_test.go) verified [foreground service management](README.md#manage-a-foreground-service), live and saved logs, refusal to remove a running service, host cancellation, removal and port reuse. No idle daemon. The two-layer image distinguishes exit 28 from instruction exhaustion. Main CI pending.
+- **Read-only file mount.** The local OCI [CLI test](internal/runner/exec_test.go) runs the Linux `file` ELF against a bound `sample.bin`. Unit tests cover in-place edits, read offsets, write denial and the import quota.
+- **Service lifecycle.** [Main CI at a6a1e2a](https://github.com/Sanjeever/lxnt/actions/runs/50243022279) verified [foreground service management](README.md#manage-a-foreground-service), live and saved Redis logs, refusal to remove a running service, host cancellation, removal and port reuse. No idle daemon. The two-layer image distinguishes exit 28 from instruction exhaustion.
 
 - **Phase 4.** [Main CI at 1254713](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) verified Redis 7.2.11 via both `lxnt exec` and `lxnt run` with the [pinned local OCI layout](README.md#run-the-local-oci-example). The [Windows CLI test](internal/runner/redis_test.go) used three separate loopback connections for SET, GET and SHUTDOWN NOSAVE. It read back `LXNT`, observed EOF and status 0, then rebound the host port. Persistence was disabled.
 
@@ -25,7 +26,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Check read-only file mounts and persistent volumes against the flat OCI root.
+1. Check persistent volumes against the flat OCI root.
 2. Exercise resource limits and cleanup under failure. Test Redis persistence across restarts separately.
 
 ## Limits

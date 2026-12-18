@@ -58,6 +58,8 @@ $LASTEXITCODE
 .\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
 ```
 
+使用 `run --bind <文件>` 将一个可信普通文件按文件名只读挂载到来宾根目录。宿主原地修改后，来宾通过已打开的句柄读取新内容。挂载与镜像共享 16 MiB 和 256 个文件名的上限。暂不支持同名覆盖、目录挂载、执行或内存映射挂载文件。
+
 ## 管理前台服务
 
 在 Redis 示例的 `run` 后加上 `--state .tmp/redis`。请在可信的私有目录下指定一个新目录。保持该终端打开，在仓库根目录另开终端执行以下命令。

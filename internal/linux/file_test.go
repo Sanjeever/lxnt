@@ -1,10 +1,40 @@
 package linux
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"testing"
 )
+
+type liveFile struct{ *bytes.Reader }
+
+func (f liveFile) Size() (int64, error) { return f.Reader.Size(), nil }
+
+func TestReadOnlyMount(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "file\x00")
+	var out bytes.Buffer
+	task := NewTask(mem, &out, io.Discard)
+	src := liveFile{bytes.NewReader([]byte("first"))}
+	task.Files = []File{{Name: "file", Source: src}}
+	if task.open(0, 1, 0) != eacces || task.open(0, 0x200, 0) != eacces || task.open(0, 0, 0) != 3 {
+		t.Fatal("mount permissions")
+	}
+	if n, err := task.read(3, 8, 2); n != 2 || err != nil || string(mem[8:10]) != "fi" {
+		t.Fatalf("initial read: %d %v", n, err)
+	}
+	src.Reset([]byte("changed"))
+	if task.stat(0, 64) != 0 || binary.LittleEndian.Uint64(mem[112:]) != 7 {
+		t.Fatal("stale file size")
+	}
+	if n, err := task.sendfile(1, 3, 0, 8); n != 5 || err != nil || out.String() != "anged" {
+		t.Fatalf("sendfile: %d %q %v", n, out.String(), err)
+	}
+	if task.mmap([6]uint64{0, 4096, 1, 2, 3}) != enosys {
+		t.Fatal("mapped an unsupported live file")
+	}
+}
 
 func TestGuestFileRedirection(t *testing.T) {
 	mem := make(data, 256)

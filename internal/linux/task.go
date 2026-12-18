@@ -341,7 +341,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		if entry.flags&3 == 1 || prot&4 != 0 && !f.Executable {
 			return eacces
 		}
-		if flags&^fixed != private || prot&^7 != 0 || f.created {
+		if flags&^fixed != private || prot&^7 != 0 || f.created || f.Source != nil {
 			return enosys
 		}
 		data := f.Data[min(args[5], uint64(len(f.Data))):]
@@ -427,12 +427,11 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
-	b := t.Files[entry.node-1].remaining(entry.cursor)
-	n := min(uint64(len(b)), count)
-	if n == 0 {
-		return 0, nil
+	b, err := t.Files[entry.node-1].readAt(entry.cursor, count, t.buf[:])
+	if err != nil || len(b) == 0 {
+		return 0, err
 	}
-	written, err := dst.Write(b[:n])
+	written, err := dst.Write(b)
 	if written == 0 && err != nil {
 		return 0, fmt.Errorf("sendfile to guest fd %d: %w", out, err)
 	}
@@ -468,12 +467,11 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 		if entry.flags&3 == 1 {
 			return ebadf, nil
 		}
-		data := t.Files[entry.node-1].remaining(entry.cursor)
-		length := min(count, uint64(len(data)))
-		if length == 0 {
-			return 0, nil
+		data, err := t.Files[entry.node-1].readAt(entry.cursor, count, t.buf[:])
+		if err != nil || len(data) == 0 {
+			return 0, err
 		}
-		n := t.Memory.WritablePrefix(addr, int(length))
+		n := t.Memory.WritablePrefix(addr, len(data))
 		if n == 0 {
 			return efault, nil
 		}

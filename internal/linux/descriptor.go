@@ -7,6 +7,7 @@ type descriptor uint8
 type File struct {
 	Name       string
 	Data       []byte
+	Source     ReadOnlyFile
 	Executable bool
 	created    bool
 	mode       uint32

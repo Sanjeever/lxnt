@@ -18,6 +18,16 @@ func redisLayout(t *testing.T, guests string) (string, string) {
 	t.Helper()
 	const pin = "sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89"
 	dir := filepath.Join(guests, "redis-oci")
+	files := []string{"lib/ld-musl-x86_64.so.1", "usr/lib/libcrypto.so.3", "usr/lib/libssl.so.3", "usr/bin/redis-server"}
+	got := testLayout(t, dir, filepath.Join(guests, "alpine"), files, redisCommand)
+	if got != pin {
+		t.Fatalf("Redis image digest %s, want %s", got, pin)
+	}
+	return dir, pin
+}
+
+func testLayout(t *testing.T, dir, root string, files, args []string) string {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "blobs", "sha256"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +52,8 @@ func redisLayout(t *testing.T, guests string) (string, string) {
 	}
 	var layer bytes.Buffer
 	tw := tar.NewWriter(&layer)
-	for _, file := range []string{"lib/ld-musl-x86_64.so.1", "usr/lib/libcrypto.so.3", "usr/lib/libssl.so.3", "usr/bin/redis-server"} {
-		data, err := os.ReadFile(filepath.Join(guests, "alpine", file))
+	for _, file := range files {
+		data, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,15 +71,12 @@ func redisLayout(t *testing.T, guests string) (string, string) {
 	fs := blob(v1.MediaTypeImageLayer, layer.Bytes())
 	config := blob(v1.MediaTypeImageConfig, encode(v1.Image{
 		Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
-		Config:   v1.ImageConfig{User: "1000:1000", WorkingDir: "/", Entrypoint: []string{"./ld-musl-x86_64.so.1"}, Cmd: redisCommand},
+		Config:   v1.ImageConfig{User: "1000:1000", WorkingDir: "/", Entrypoint: []string{"./" + filepath.Base(files[0])}, Cmd: args},
 		RootFS:   v1.RootFS{Type: "layers", DiffIDs: []digest.Digest{fs.Digest}},
 	}))
 	version := specs.Versioned{SchemaVersion: 2}
 	manifest := blob(v1.MediaTypeImageManifest, encode(v1.Manifest{Versioned: version, Config: config, Layers: []v1.Descriptor{fs}}))
-	if manifest.Digest.String() != pin {
-		t.Fatalf("Redis image digest %s, want %s", manifest.Digest, pin)
-	}
 	write("index.json", encode(v1.Index{Versioned: version, Manifests: []v1.Descriptor{manifest}}))
 	write("oci-layout", encode(v1.ImageLayout{Version: v1.ImageLayoutVersion}))
-	return dir, pin
+	return manifest.Digest.String()
 }
