@@ -6,8 +6,9 @@
 
 ### Added
 
+- Publish one guest listener on host loopback with `--publish host_port:guest_port`. Redis 7.2.11 accepts SET, GET and SHUTDOWN NOSAVE over separate connections.
 - Run up to 16 guest threads per process with separate TLS, a shared descriptor table and untimed futex waits.
-- Bind, listen, connect and exchange data over IPv4 loopback streams within a guest invocation. Guest sockets do not open host listeners.
+- Bind, listen, connect and exchange data over IPv4 loopback streams within a guest invocation. Host listeners require explicit opt-in.
 - Monitor guest pipe readiness and hangup through level-triggered epoll.
 - Query a monotonic clock and adjust the current process's file descriptor limits within its initial hard limit of 1024.
 - Set the shared guest instruction budget with `exec --instructions <count>`. The default remains one million.

@@ -39,6 +39,10 @@ After `.\verify.ps1 -Full`, run the pinned BusyBox HTTP server in inetd mode. Th
 .\.tmp\lxnt.exe exec --listen 0 --file README.md .tmp/guests/busybox httpd -i -h .
 ```
 
+## Publish a guest listener
+
+Use `exec --publish 0:16379` to map guest port 16379 to a free host port on 127.0.0.1. The CLI reports the address on the diagnostic stream when the guest listens. Use a controlled host and disposable data. Other local clients can connect. The [Redis check](docs/testing.md#alpine-user-space) verifies a write, read, shutdown and port reuse.
+
 ## Run the local OCI example
 
 After extracting the reference above, run this trusted two-layer Linux amd64 image. Each invocation prints `OK` and exits 28. See [layout limits](docs/architecture.md#local-oci-images).

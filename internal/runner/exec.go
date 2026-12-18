@@ -19,6 +19,7 @@ type Program struct {
 	Files            []string
 	Executables      []string
 	Instructions     uint64
+	Publish          *PortMapping
 }
 
 func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
@@ -42,7 +43,7 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	return start(img, argv, nil, files, limit, stdin, stdout, stderr)
+	return start(img, argv, nil, files, limit, program.Publish, stdin, stdout, stderr)
 }
 
 // ExecRoot 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
@@ -51,17 +52,21 @@ func ExecRoot(elf []byte, argv, env []string, files []linux.File, stdin io.Reade
 	if err != nil {
 		return 0, err
 	}
-	status, _, err := start(img, argv, env, slices.Clone(files), instructionLimit, stdin, stdout, stderr)
+	status, _, err := start(img, argv, env, slices.Clone(files), instructionLimit, nil, stdin, stdout, stderr)
 	return status, err
 }
 
-func start(img *loader.Image, argv, env []string, files []linux.File, limit uint64, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func start(img *loader.Image, argv, env []string, files []linux.File, limit uint64, publish *PortMapping, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	m, err := img.MapEnv(argv, env)
 	if err != nil {
 		return 0, nil, err
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	task := linux.NewTask(m, stdout, stderr)
+	if publish != nil {
+		task.Ingress = publish.ingress()
+		defer task.CloseDescriptors()
+	}
 	task.Files = files
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {

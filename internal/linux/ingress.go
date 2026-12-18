@@ -1,0 +1,102 @@
+package linux
+
+import (
+	"fmt"
+	"io"
+)
+
+// Ingress 由宿主显式授权。来宾仅选择自己的监听端口，无法指定宿主地址。
+type Ingress struct {
+	GuestPort uint16
+	Listen    func() (Listener, error)
+	Notify    <-chan struct{}
+}
+
+type Listener interface {
+	Ready() bool
+	Accept() (Client, uint16, error)
+	Close() error
+}
+
+type Client interface {
+	io.ReadWriteCloser
+	Ready() bool
+	CloseWrite() error
+	SetNoDelay(bool) error
+}
+
+func (t *Task) handleSocket(c call) (int64, error) {
+	fd := uint32(c.args[0])
+	if t.descriptor(fd) != socketFD {
+		return t.socketCall(c), nil
+	}
+	s := t.fds[fd].stream
+	switch c.number {
+	case sysListen:
+		result := t.socketCall(c)
+		if result == 0 && t.Ingress != nil && s.port == t.Ingress.GuestPort && s.listener == nil {
+			ln, err := t.Ingress.Listen()
+			if err != nil {
+				return 0, fmt.Errorf("publish guest port %d: %w", s.port, err)
+			}
+			s.listener = ln
+		}
+		return result, nil
+	case sysAccept, sysAccept4:
+		if len(s.queue) == 0 && s.listener != nil && s.listener.Ready() && t.pending < maxPending {
+			conn, peer, err := s.listener.Accept()
+			if err != nil {
+				return 0, fmt.Errorf("accept on guest port %d: %w", s.port, err)
+			}
+			s.queue = append(s.queue, &tcpStream{port: s.port, peer: peer, host: conn, reuseAddr: s.reuseAddr})
+			t.pending++
+		}
+	case sysShutdown:
+		if s.host != nil && uint32(c.args[1]) == 1 {
+			return 0, s.host.CloseWrite()
+		}
+	case sysSetsockopt:
+		if s.host != nil && uint32(c.args[1]) == ipprotoTCP && uint32(c.args[2]) == 1 {
+			if int32(c.args[4]) < 4 {
+				return einval, nil
+			}
+			var raw [4]byte
+			if t.Memory.Read(c.args[3], raw[:]) != nil {
+				return efault, nil
+			}
+			return 0, s.host.SetNoDelay(raw != [4]byte{})
+		}
+	}
+	return t.socketCall(c), nil
+}
+
+func (t *Task) readHost(f *openFile, addr, count uint64) (int64, error) {
+	if count == 0 {
+		return 0, nil
+	}
+	conn := f.stream.host
+	if !conn.Ready() && f.flags&nonblockFlag != 0 {
+		return eagain, nil
+	}
+	size := t.Memory.WritablePrefix(addr, int(min(count, uint64(len(t.buf)))))
+	if size == 0 {
+		return efault, nil
+	}
+	n, err := conn.Read(t.buf[:size])
+	if err != nil && err != io.EOF {
+		return 0, fmt.Errorf("read published connection: %w", err)
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return int64(n), t.Memory.Write(addr, t.buf[:n])
+}
+
+// 进程退出或发生执行故障时回收仍打开的宿主资源。
+func (t *Task) CloseDescriptors() {
+	for fd, entry := range t.fds {
+		if entry.openFile != nil {
+			t.close(uint32(fd))
+		}
+	}
+}

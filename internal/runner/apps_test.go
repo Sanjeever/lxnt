@@ -83,6 +83,7 @@ func TestApplications(t *testing.T) {
 					options = append(options, "--executable", filepath.Join(guests, "alpine", file))
 				}
 				compare("redis", "", "--library-path", ".", "./redis-server", "--version")
+				t.Run("service", func(t *testing.T) { checkRedis(t, cli, guest, options) })
 			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")

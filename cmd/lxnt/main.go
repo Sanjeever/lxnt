@@ -26,9 +26,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
 	}
 	if len(args) == 4 && args[0] == "run" && args[1] == "--digest" {
 		p, err := oci.Load(args[3], args[2])
@@ -53,7 +53,7 @@ func run(args []string) int {
 options:
 	for len(args) > 0 {
 		switch args[0] {
-		case "--file", "--executable", "--interpreter", "--listen", "--instructions":
+		case "--file", "--executable", "--interpreter", "--listen", "--instructions", "--publish":
 		default:
 			break options
 		}
@@ -69,9 +69,18 @@ options:
 				return 125
 			}
 			program.Instructions = n
+		case "--publish":
+			host, guest, ok := strings.Cut(args[1], ":")
+			h, herr := strconv.ParseUint(host, 10, 16)
+			g, gerr := strconv.ParseUint(guest, 10, 16)
+			if !ok || herr != nil || gerr != nil || g == 0 || port >= 0 || program.Publish != nil {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			program.Publish = &runner.PortMapping{Host: uint16(h), Guest: uint16(g), Ready: diag}
 		case "--listen":
 			n, err := strconv.ParseUint(args[1], 10, 16)
-			if err != nil || port >= 0 {
+			if err != nil || port >= 0 || program.Publish != nil {
 				fmt.Fprintln(diag, usage)
 				return 125
 			}

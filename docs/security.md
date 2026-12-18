@@ -14,6 +14,10 @@
 
 `exec --listen <port>` opts into one IPv4 connection on `127.0.0.1`. Port 0 lets the host select a free port. The CLI prints the address on stdout, waits up to 30 seconds, closes the listener after accept and gives the connection a 30-second I/O deadline. Only guest stdin and stdout use that stream. The guest cannot open host sockets. Any local client can send the first request, so use trusted clients and public data on a controlled host.
 
+## Published guest sockets
+
+Guest TCP streams live in one invocation by default. `--publish host_port:guest_port` authorizes a single mapping on 127.0.0.1 when the guest listens on the selected port. Host port 0 selects a free port. The guest cannot request an external address or dial out to host services. `--listen` and `--publish` are mutually exclusive. The process closes its listeners and connections on exit or execution failure. Readiness is signaled through bounded queues. Blocking host reads and writes have a 30-second deadline. This prototype does not emulate TCP congestion control or nonblocking host write backpressure.
+
 ## Before accepting untrusted input
 
 Review the parser, image extraction, path resolution, guest code execution and every host operation as separate attack surfaces. Test that malformed inputs fail safely and that a guest cannot access unauthorized host resources. Include cleanup and resource exhaustion in the review.

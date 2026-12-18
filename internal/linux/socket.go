@@ -37,12 +37,20 @@ type tcpStream struct {
 	backlog   int
 	queue     []*tcpStream
 	rx, tx    *pipe
+	listener  Listener
+	host      Client
 }
 
 func (s *tcpStream) ref(delta int) {
 	s.refs += delta
 	if s.refs != 0 {
 		return
+	}
+	if s.listener != nil {
+		s.listener.Close()
+	}
+	if s.host != nil {
+		s.host.Close()
 	}
 	if s.rx != nil {
 		s.rx.readers = 0
@@ -52,6 +60,10 @@ func (s *tcpStream) ref(delta int) {
 		return
 	}
 	for _, pending := range s.queue {
+		if pending.host != nil {
+			pending.host.Close()
+			continue
+		}
 		pending.rx.readers = 0
 		pending.tx.writers = 0
 	}

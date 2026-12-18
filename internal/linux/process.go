@@ -33,11 +33,7 @@ func (t *Task) fork() (int64, error) {
 		}
 	}
 	status, err := t.RunChild(child)
-	for fd, entry := range child.fds {
-		if entry.openFile != nil {
-			child.close(uint32(fd))
-		}
-	}
+	child.CloseDescriptors()
 	if err != nil {
 		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}

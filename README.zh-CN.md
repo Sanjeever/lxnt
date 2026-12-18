@@ -39,6 +39,10 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 .\.tmp\lxnt.exe exec --listen 0 --file README.md .tmp/guests/busybox httpd -i -h .
 ```
 
+## 映射来宾监听端口
+
+使用 `exec --publish 0:16379` 将来宾端口 16379 映射到宿主 127.0.0.1 的空闲端口。来宾开始监听时，CLI 在诊断流输出地址。其他本机客户端也能连接，请使用受控宿主和临时数据。[Redis 用例](docs/testing.zh-CN.md#alpine-用户空间)验证写入、读取、关闭和端口复用。
+
 ## 运行本地 OCI 示例
 
 按上文解压参考文件后，运行这份可信的双层 Linux amd64 镜像。每次运行输出 `OK`，退出 28。详见[镜像限制](docs/architecture.zh-CN.md#本地-oci-镜像)。

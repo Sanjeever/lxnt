@@ -2,17 +2,19 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 4 · 网络服务。** 让 Redis 在显式授权的回环地址和端口上启动。
+**Phase 4 · 网络服务。** 在回环地址验证固定摘要的 Redis OCI 镜像。
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 10 个 Alpine 用例。
+
+- **Redis 服务。** [Windows CLI 用例](internal/runner/redis_test.go)在 127.0.0.1 上分配空闲端口，通过三个连接分别发送 SET、GET 和 SHUTDOWN NOSAVE，核对读回的 `LXNT`、退出状态 0、EOF 和端口复用。持久化已禁用。
 
 - **线程。** [线程用例](test/fixtures/thread.s)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50218545459) 一致，覆盖共享描述符和内存、独立 TLS 和线程号、futex 唤醒以及通过 clear_child_tid 等待线程退出，退出 35。
 
 - **来宾 TCP 流套接字。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50216776798) 验证了绑定、描述符副本生命周期和端口复用。[回环用例](test/fixtures/connect.s)与 [Linux ELF 作业](https://github.com/Sanjeever/lxnt/actions/runs/50216930116)一致，覆盖 listen、connect、poll、accept4、EAGAIN、双向传输和 SHUT_WR 后的 EOF，退出 34。来宾连接归本次执行所有。
 
-- **Redis 启动。** [Redis 7.2.11](https://github.com/Sanjeever/lxnt/actions/runs/50211639369) 执行 `--version` 返回构建标识 `d6aa7105286907c6`，退出 0。运行器和 CLI 与 Linux 的[描述符上限和单调时钟](https://github.com/Sanjeever/lxnt/actions/runs/50212226710)、[epoll 管道事件](https://github.com/Sanjeever/lxnt/actions/runs/50213013915)、[90 字节 x87 转换结果](https://github.com/Sanjeever/lxnt/actions/runs/50213109469)和[扩展精度算术](https://github.com/Sanjeever/lxnt/actions/runs/50213607327)一致。Redis 进入独立运行模式后，创建 TCP 监听套接字失败。
+- **Redis 启动。** [Redis 7.2.11](https://github.com/Sanjeever/lxnt/actions/runs/50211639369) 执行 `--version` 返回构建标识 `d6aa7105286907c6`，退出 0。运行器和 CLI 与 Linux 的[描述符上限和单调时钟](https://github.com/Sanjeever/lxnt/actions/runs/50212226710)、[epoll 管道事件](https://github.com/Sanjeever/lxnt/actions/runs/50213013915)、[90 字节 x87 转换结果](https://github.com/Sanjeever/lxnt/actions/runs/50213109469)和[扩展精度算术](https://github.com/Sanjeever/lxnt/actions/runs/50213607327)一致。
 - **Linux 服务基准。** [Ubuntu x86-64 上的 Redis](https://github.com/Sanjeever/lxnt/actions/runs/50213013915) 完成 SET、GET 和 SHUTDOWN NOSAVE，释放端口 16379。跟踪记录显示 epoll_create1、管道和套接字注册，以及三次线程创建。
 - **回环 HTTP。** [BusyBox 1.35.0](https://github.com/Sanjeever/lxnt/actions/runs/50209188161) 通过宿主提供的单次连接运行 `httpd -i`。GET 返回 200 和 `second\n`，进程退出 0，端口可重新绑定。
 - **Phase 3。** [双层 OCI 示例](README.zh-CN.md#运行本地-oci-示例)验证清单、配置、镜像层和 whiteout。复用同一份已加载镜像运行两次，通过 CLI 运行两次，均[输出 OK、退出 28](https://github.com/Sanjeever/lxnt/actions/runs/50208078622)。
@@ -21,8 +23,8 @@
 
 ## 下一步
 
-1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 报告就绪，首次阻塞等待 epoll 事件时收到 ENOSYS。
-2. 在 Windows 上验证有超时的等待和显式回环端口映射，再检查 SET、GET、关闭和端口释放。单独检查持久化。
+1. 核对 main CI 的[服务验证](docs/testing.zh-CN.md#alpine-用户空间)，通过 `lxnt run` 运行固定摘要的 OCI 镜像并重复检查。
+2. 单独验证持久化。
 
 ## 限制
 

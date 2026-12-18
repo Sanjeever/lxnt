@@ -100,6 +100,7 @@ type Memory interface {
 }
 
 type guestRoot struct {
+	Ingress     *Ingress
 	lastID      int32
 	Files       []File
 	ports       map[uint16][]*tcpStream
@@ -156,7 +157,11 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysSocket:
 		complete(r, t.socket(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
 	case sysBind, sysListen, sysConnect, sysAccept, sysAccept4, sysShutdown, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
-		complete(r, t.socketCall(c))
+		result, err := t.handleSocket(c)
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, result)
 	case sysExit, sysExitGroup:
 		if c.number == sysExit && len(t.threads) > 1 {
 			return 0, false, t.exitThread()
@@ -438,6 +443,9 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
 	if kind == socketFD {
 		f := t.fds[fd]
+		if f.stream.host != nil {
+			return t.readHost(f.openFile, addr, count)
+		}
 		if f.stream.rx == nil {
 			return enotconn, nil
 		}
@@ -546,7 +554,11 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
 	case socketFD:
-		return t.writeStream(t.fds[fd].openFile, vectors)
+		if conn := t.fds[fd].stream.host; conn != nil {
+			dst = conn
+		} else {
+			return t.writeStream(t.fds[fd].openFile, vectors)
+		}
 	case fileFD:
 		return t.writeFile(t.fds[fd].openFile, vectors), nil
 	case pipeWriteFD:

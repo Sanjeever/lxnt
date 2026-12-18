@@ -129,10 +129,17 @@ func (t *Task) writeStream(f *openFile, vectors []buffer) (int64, error) {
 
 func (s *tcpStream) events(events uint16) uint16 {
 	if s.backlog != 0 {
-		if len(s.queue) > 0 {
+		if len(s.queue) > 0 || s.listener != nil && s.listener.Ready() {
 			return events & in
 		}
 		return 0
+	}
+	if s.host != nil {
+		ready := events & out
+		if s.host.Ready() {
+			ready |= events & in
+		}
+		return ready
 	}
 	if s.rx == nil {
 		return events&out | hup

@@ -102,7 +102,16 @@ func (t *Task) NextThread() (int32, error) {
 		if until.IsZero() {
 			return 0, errors.New("all guest threads are waiting on futexes")
 		}
-		time.Sleep(time.Until(until))
+		if t.Ingress == nil {
+			time.Sleep(time.Until(until))
+			continue
+		}
+		timer := time.NewTimer(time.Until(until))
+		select {
+		case <-t.Ingress.Notify:
+			timer.Stop()
+		case <-timer.C:
+		}
 	}
 }
 
