@@ -54,6 +54,17 @@ func (t *Task) lookup(addr uint64) (uint16, int64) {
 	return 0, 0
 }
 
+func (t *Task) getcwd(addr, size uint64) int64 {
+	const cwd = "/\x00"
+	if size < uint64(len(cwd)) {
+		return erange
+	}
+	if err := t.Memory.Write(addr, []byte(cwd)); err != nil {
+		return efault
+	}
+	return int64(len(cwd))
+}
+
 func (t *Task) stat(addr, out uint64) int64 {
 	node, errno := t.lookup(addr)
 	if errno != 0 {

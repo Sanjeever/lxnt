@@ -194,8 +194,31 @@ func TestExitAndUnknown(t *testing.T) {
 	}
 }
 
+func TestGuestWorkingDirectory(t *testing.T) {
+	mem := data("abcd")
+	task := NewTask(mem, io.Discard, io.Discard)
+	for _, tc := range []struct {
+		addr, size uint64
+		want       int64
+	}{
+		{4, 0, erange}, {1, 1, erange}, {3, 2, efault}, {1, 4096, 2},
+	} {
+		r := cpu.Registers{cpu.RAX: 79, cpu.RDI: tc.addr, cpu.RSI: tc.size}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("getcwd %+v = %d, %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if string(mem) != "a/\x00d" {
+		t.Fatalf("cwd buffer %q", mem)
+	}
+}
+
 func TestTaskIdentity(t *testing.T) {
 	task := NewTask(nil, io.Discard, io.Discard)
+	r := cpu.Registers{cpu.RAX: 110}
+	if _, exit, err := task.Handle(&r); err != nil || exit || r[cpu.RAX] != 0 {
+		t.Fatalf("getppid = %d, %v", r[cpu.RAX], err)
+	}
 	other := NewTask(nil, io.Discard, io.Discard)
 	for _, addr := range []uint64{0x401000, ^uint64(0), 0} {
 		for _, nr := range []uint64{218, 186, 39} {

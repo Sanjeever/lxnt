@@ -38,8 +38,10 @@ Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the progra
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and file status flags. |
+| `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
+| `getppid` | 110 | Return 0 for PID 1, whose parent is outside the guest PID namespace. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `gettid` | 186 | The sole guest thread has the same ID as its process. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |

@@ -28,12 +28,14 @@ const (
 	sysSendfile      = 40
 	sysExit          = 60
 	sysFcntl         = 72
+	sysGetcwd        = 79
 	sysGetuid        = 102
 	sysGetgid        = 104
 	sysSetuid        = 105
 	sysSetgid        = 106
 	sysGeteuid       = 107
 	sysGetegid       = 108
+	sysGetppid       = 110
 	sysArchPrctl     = 158
 	sysGettid        = 186
 	sysGetdents64    = 217
@@ -50,6 +52,7 @@ const (
 	enomem       = -12
 	efault       = -14
 	einval       = -22
+	erange       = -34
 	enosys       = -38
 )
 
@@ -103,6 +106,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		return uint8(c.args[0]), true, nil
 	case sysGetpid, sysGettid:
 		complete(r, int64(t.tid))
+	case sysGetppid:
+		// 来宾 PID 1 的父进程在当前 PID 命名空间之外。
+		complete(r, 0)
 	case sysGetuid, sysGeteuid:
 		complete(r, int64(t.uid))
 	case sysGetgid, sysGetegid:
@@ -134,6 +140,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
 	case sysGetdents64:
 		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
+	case sysGetcwd:
+		complete(r, t.getcwd(c.args[0], c.args[1]))
 	case sysFcntl:
 		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysIoctl:
