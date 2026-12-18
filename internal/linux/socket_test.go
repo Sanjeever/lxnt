@@ -6,6 +6,60 @@ import (
 	"testing"
 )
 
+func TestLoopbackBind(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	mem[0] = afInet
+	binary.BigEndian.PutUint16(mem[2:], 16379)
+	binary.BigEndian.PutUint32(mem[4:], loopback)
+	for range 2 {
+		if task.socket(afInet, sockStream, ipprotoTCP) < 0 {
+			t.Fatal("socket")
+		}
+	}
+	a, b := task.fds[3].stream, task.fds[4].stream
+	if task.bind(a, 0, 15) != einval || task.bind(a, 49, 16) != efault || task.bind(a, 0, 16) != 0 ||
+		task.bind(a, 0, 16) != einval || task.bind(b, 0, 16) != eaddrinuse {
+		t.Fatal("bind validation")
+	}
+	mem[32] = 16
+	if task.socketInfo(call{sysGetsockname, [6]uint64{3, 40, 32}}) != 0 || string(mem[40:56]) != string(mem[:16]) {
+		t.Fatalf("address: %x", mem[40:56])
+	}
+	task.RunChild = func(child *Task) (uint8, error) {
+		child.Memory = mem
+		if child.close(3) != 0 || child.bind(b, 0, 16) != eaddrinuse {
+			t.Fatal("child released parent's port")
+		}
+		return 0, nil
+	}
+	if _, err := task.fork(); err != nil || task.close(3) != 0 || task.bind(b, 0, 16) != 0 || task.close(4) != 0 || len(task.ports) != 0 {
+		t.Fatal("last close did not release port")
+	}
+}
+
+func TestBindAddressScope(t *testing.T) {
+	mem := make(data, 16)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socket(afInet, sockStream, 0) != 3 || task.socket(afInet, sockStream, 0) != 4 {
+		t.Fatal("setup")
+	}
+	a, b := task.fds[3].stream, task.fds[4].stream
+	mem[0] = afInet
+	binary.BigEndian.PutUint16(mem[2:], 16379)
+	for _, ip := range []uint32{0, 0x7f000002, 0xc0000201} {
+		binary.BigEndian.PutUint32(mem[4:], ip)
+		if task.bind(a, 0, 16) != eaddrnotavail || len(task.ports) != 0 {
+			t.Fatalf("accepted address %x", ip)
+		}
+	}
+	binary.BigEndian.PutUint32(mem[4:], loopback)
+	a.reuseAddr, b.reuseAddr = true, true
+	if task.bind(a, 0, 16) != 0 || task.bind(b, 0, 16) != 0 || task.close(3) != 0 || len(task.ports[16379]) != 1 {
+		t.Fatal("shared binding")
+	}
+}
+
 func TestStreamOptions(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)

@@ -31,6 +31,7 @@ const (
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysSocket        = 41
+	sysBind          = 49
 	sysGetsockname   = 51
 	sysGetpeername   = 52
 	sysSetsockopt    = 54
@@ -92,6 +93,7 @@ type Memory interface {
 
 type guestRoot struct {
 	Files       []File
+	ports       map[uint16][]*tcpStream
 	rootCreated time.Time
 	written     int
 }
@@ -142,7 +144,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, result)
 	case sysSocket:
 		complete(r, t.socket(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
-	case sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
+	case sysBind, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
 		complete(r, t.socketInfo(c))
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil

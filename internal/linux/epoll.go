@@ -27,6 +27,9 @@ type watch struct {
 
 // 同一打开文件的最后一个引用关闭时，移除所有关联注册。
 func (f *openFile) ref(delta int) {
+	if f.stream != nil {
+		f.stream.ref(delta)
+	}
 	if p := f.pipe; p != nil {
 		p.ref(f.kind, delta)
 		if f.kind == pipeReadFD && p.readers == 0 || f.kind == pipeWriteFD && p.writers == 0 {

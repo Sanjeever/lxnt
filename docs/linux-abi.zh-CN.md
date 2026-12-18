@@ -42,8 +42,9 @@
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建未绑定的 IPv4 TCP 流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。 |
-| `getsockname`、`getpeername` | 51、52 | 未绑定时地址为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
-| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL。尚未支持绑定和监听。 |
+| `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。fork 和 dup 共享绑定，最后一次关闭时释放。此操作不占用宿主端口。 |
+| `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
+| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL。尚未支持监听。 |
 | `fork` | 57 | 每次执行允许 PID 1 创建至多 16 个子进程。子进程独享内存，共享打开的文件和指令预算。子进程退出后父进程恢复。嵌套 fork 返回 ENOSYS。 |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |

@@ -1,25 +1,90 @@
 package linux
 
-import "encoding/binary"
-
-const (
-	afInet       = 2
-	sockStream   = 1
-	ipprotoTCP   = 6
-	sockNonblock = 0x800
-	sockCloexec  = 0x80000
-	solSocket    = 1
-	soReuseAddr  = 2
-	soType       = 3
-	soProtocol   = 38
-	soDomain     = 39
-	enotsock     = -88
-	enotconn     = -107
+import (
+	"encoding/binary"
+	"slices"
 )
 
-// 尚未绑定的来宾套接字只持有协议状态，不分配宿主端口。
+const (
+	afInet        = 2
+	sockStream    = 1
+	ipprotoTCP    = 6
+	sockNonblock  = 0x800
+	sockCloexec   = 0x80000
+	solSocket     = 1
+	soReuseAddr   = 2
+	soType        = 3
+	soProtocol    = 38
+	soDomain      = 39
+	enotsock      = -88
+	eafnosupport  = -97
+	eaddrinuse    = -98
+	eaddrnotavail = -99
+	enotconn      = -107
+	loopback      = 0x7f000001
+)
+
+// 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
 	reuseAddr bool
+	port      uint16
+	refs      int
+	ports     map[uint16][]*tcpStream
+}
+
+func (s *tcpStream) ref(delta int) {
+	s.refs += delta
+	if s.refs != 0 || s.port == 0 {
+		return
+	}
+	group := slices.DeleteFunc(s.ports[s.port], func(peer *tcpStream) bool { return peer == s })
+	if len(group) == 0 {
+		delete(s.ports, s.port)
+	} else {
+		s.ports[s.port] = group
+	}
+}
+
+func (t *Task) bind(s *tcpStream, addr uint64, size int32) int64 {
+	if size < 16 || size > 128 {
+		return einval
+	}
+	var raw [128]byte
+	if err := t.Memory.Read(addr, raw[:size]); err != nil {
+		return efault
+	}
+	if binary.LittleEndian.Uint16(raw[:]) != afInet {
+		return eafnosupport
+	}
+	if binary.BigEndian.Uint32(raw[4:]) != loopback {
+		return eaddrnotavail
+	}
+	if s.port != 0 {
+		return einval
+	}
+	port := binary.BigEndian.Uint16(raw[2:])
+	if port == 0 {
+		for candidate := uint16(32768); candidate <= 60999; candidate++ {
+			if len(t.ports[candidate]) == 0 {
+				port = candidate
+				break
+			}
+		}
+		if port == 0 {
+			return eaddrinuse
+		}
+	}
+	for _, existing := range t.ports[port] {
+		if !s.reuseAddr || !existing.reuseAddr {
+			return eaddrinuse
+		}
+	}
+	if t.ports == nil {
+		t.ports = make(map[uint16][]*tcpStream)
+	}
+	s.port, s.ports = port, t.ports
+	t.ports[port] = append(t.ports[port], s)
+	return 0
 }
 
 func (t *Task) socket(domain, kind, protocol uint32) int64 {
@@ -44,11 +109,17 @@ func (t *Task) socketInfo(c call) int64 {
 	}
 	s := t.fds[fd].stream
 	switch c.number {
+	case sysBind:
+		return t.bind(s, c.args[1], int32(c.args[2]))
 	case sysGetpeername:
 		return enotconn
 	case sysGetsockname:
 		var addr [16]byte
 		binary.LittleEndian.PutUint16(addr[:], afInet)
+		if s.port != 0 {
+			binary.BigEndian.PutUint16(addr[2:], s.port)
+			binary.BigEndian.PutUint32(addr[4:], loopback)
+		}
 		return t.socketResult(c.args[1], c.args[2], addr[:], true)
 	}
 	if uint32(c.args[1]) != solSocket {
