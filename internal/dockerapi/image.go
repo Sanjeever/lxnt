@@ -21,8 +21,8 @@ type localImage struct {
 }
 
 // Session 在开放管道前加载本地镜像或验证允许拉取的引用。
-func Session(reference, layout string, allowed ...string) (http.Handler, error) {
-	s := &session{}
+func Session(reference, layout, volumeRoot string, allowed ...string) (http.Handler, error) {
+	s := &session{volumeRoot: volumeRoot}
 	if reference != "" || layout != "" {
 		name, digest, ok := strings.Cut(reference, "@")
 		if !ok || name == "" || layout == "" || len(allowed) != 0 {

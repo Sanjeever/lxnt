@@ -21,10 +21,10 @@ type attachment struct {
 
 func (s *session) attachContainer(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q) != 4 || q.Get("stream") != "1" || q.Get("stdin") != "1" ||
+	if err != nil || len(q) < 3 || len(q) > 4 || q.Get("stream") != "1" || len(q) == 4 && q.Get("stdin") != "1" ||
 		q.Get("stdout") != "1" || q.Get("stderr") != "1" || r.ContentLength != 0 ||
 		!strings.EqualFold(r.Header.Get("Upgrade"), "tcp") || !strings.EqualFold(r.Header.Get("Connection"), "upgrade") {
-		failure(w, http.StatusBadRequest, "expected non-TTY stdin, stdout and stderr stream upgrade")
+		failure(w, http.StatusBadRequest, "expected a non-TTY stream upgrade for stdout and stderr")
 		return
 	}
 	for _, values := range q {
@@ -40,9 +40,9 @@ func (s *session) attachContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
 		return
 	}
-	if !c.openStdin || c.run != nil || c.attached != nil {
+	if c.openStdin != q.Has("stdin") || c.run != nil || c.attached != nil {
 		s.mu.Unlock()
-		failure(w, http.StatusConflict, "expected an unattached container awaiting stdin")
+		failure(w, http.StatusConflict, "expected an unattached container with matching stdin")
 		return
 	}
 	conn, rw, err := http.NewResponseController(w).Hijack()
@@ -82,7 +82,7 @@ func (s *session) attachContainer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// 来宾可能未读完 stdin 就退出。清空已发送的输入，避免关闭时复位连接。
-		if conn.SetReadDeadline(time.Now().Add(100*time.Millisecond)) == nil {
+		if c.openStdin && conn.SetReadDeadline(time.Now().Add(100*time.Millisecond)) == nil {
 			io.Copy(io.Discard, a.input)
 		}
 	}

@@ -23,6 +23,7 @@ type State struct {
 	Command      []string          `json:"command"`
 	Labels       map[string]string `json:"labels,omitempty"`
 	MountKinds   []string          `json:"mount_kinds"`
+	VolumeDir    string            `json:"volume_dir,omitempty"` // 镜像声明的来宾卷目录，相对根目录
 	BindTargets  []string          `json:"bind_targets,omitempty"`
 	ID           string            `json:"id"`
 	ImageID      string            `json:"image_id"`
@@ -93,6 +94,7 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 	}
 	if opts.Save != nil {
 		s.MountKinds = append(s.MountKinds, "volume")
+		s.VolumeDir = p.VolumeDir
 	}
 	if opts.Publish != nil {
 		s.GuestPort = opts.Publish.Guest

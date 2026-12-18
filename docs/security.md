@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+With `--allow-pull`, a client may request a fixed host port on 127.0.0.1. To enable `docker volume create`, add `--volume-root <private-directory>` before `--allow-pull`. The server creates one anonymous volume under that directory. A single container can mount it at the image's declared volume directory. Remove the container before reusing or deleting the volume. Run `docker volume rm` before exiting the API. A later session cannot manage leftover directories.
+
 For `docker run --rm -i`, the pipe accepts one non-TTY stream connection before startup. It has a 30-second deadline. The default network keeps guest sockets private. Auto-removal discards the container and logs after exit. Attached clients and registered waiters can finish reading the result.
 
 To authorize downloads, start `lxnt api --pipe --allow-pull docker.io/library/<name>@sha256:<digest> ...` with trusted linux/amd64 manifests. Any client of that pipe can request those images. LXNT requests anonymous pull tokens, ignores client registry credentials and removes authorization on HTTPS redirects. Each download has a two-minute deadline. One pull runs at a time. Image limits apply per authorized reference.

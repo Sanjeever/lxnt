@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 
 // 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
+	volumeRoot string                     // 用户授权的宿主卷存储目录
+	volume     string                     // 当前会话新建的私有卷目录
 	mu         sync.Mutex                 // 保护镜像列表、网络、容器和事件
 	pulling    sync.Mutex                 // 限制同时进行的下载
 	allowed    map[oci.HubImage]imagePull // 已授权的清单
@@ -28,11 +31,12 @@ type session struct {
 }
 
 type managed struct {
-	autoRemove      bool         // 退出时移除，保留已订阅的等待结果
-	openStdin       bool         // 是否需要先连接标准输入
-	attached        *attachment  // 启动前建立的非终端连接
-	network         *network     // 自定义网络，默认隔离时为空
-	process         *oci.Process // 创建时选定的镜像进程
+	resources       service.Resources // 启动时传给服务的独立资源
+	autoRemove      bool              // 退出时移除，保留已订阅的等待结果
+	openStdin       bool              // 是否需要先连接标准输入
+	attached        *attachment       // 启动前建立的非终端连接
+	network         *network          // 自定义网络，默认隔离时为空
+	process         *oci.Process      // 创建时选定的镜像进程
 	name            string
 	state           service.State
 	aliases         []string
@@ -107,7 +111,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "invalid container request: "+err.Error())
 		return
 	}
-	port, ok := req.publishedPort()
+	port, host, ok := req.publishedPort(len(s.allowed) != 0)
 	if dec.Decode(new(any)) != io.EOF || !req.supported() || !ok {
 		failure(w, http.StatusBadRequest, "unsupported container options")
 		return
@@ -139,6 +143,25 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases,
 	}
 	s.mu.Lock()
+	c.resources.HostPort = host
+	if binds := req.HostConfig.Binds; len(binds) != 0 {
+		if len(binds) != 1 || s.volume == "" || p.VolumeDir == "" ||
+			binds[0] != filepath.Base(s.volume)+":/"+p.VolumeDir {
+			s.mu.Unlock()
+			failure(w, http.StatusBadRequest, "expected the session volume at the declared image directory")
+			return
+		}
+		for _, other := range s.containers {
+			if other.resources.Volume != "" {
+				s.mu.Unlock()
+				failure(w, http.StatusConflict, "volume is in use")
+				return
+			}
+		}
+		c.resources.Volume = filepath.Join(s.volume, "data")
+		c.state.MountKinds = []string{"volume"}
+		c.state.VolumeDir = p.VolumeDir
+	}
 	if req.HostConfig.NetworkMode != "default" {
 		if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {
 			s.mu.Unlock()
@@ -199,16 +222,16 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	var stdin io.Reader
+	resources := c.resources
 	if c.openStdin {
 		if c.attached == nil {
 			s.mu.Unlock()
 			failure(w, http.StatusConflict, "attach stdin before starting the container")
 			return
 		}
-		stdin = c.attached.input
+		resources.Stdin = c.attached.input
 	}
-	c.run = service.Start(c.state, c.process, stdin)
+	c.run = service.Start(c.state, c.process, resources)
 	if c.attached != nil {
 		c.attached.started <- c.run
 	}

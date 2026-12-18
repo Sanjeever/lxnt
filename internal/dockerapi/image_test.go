@@ -56,7 +56,7 @@ func TestPullImage(t *testing.T) {
 		t.Fatalf("pulls %d, images %d", calls, len(s.images))
 	}
 	for _, args := range [][]string{nil, {ref.String()}} {
-		api, err := Session("", "", args...)
+		api, err := Session("", "", "", args...)
 		if err != nil {
 			t.Fatal(err)
 		}

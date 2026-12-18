@@ -29,7 +29,7 @@ func TestSessionPort(t *testing.T) {
 		if err := json.Unmarshal([]byte(data), &req); err != nil {
 			t.Fatal(err)
 		}
-		if port, ok := req.publishedPort(); ok != tc.ok || ok && port != 16379 {
+		if port, host, ok := req.publishedPort(false); ok != tc.ok || ok && (port != 16379 || host != 0) {
 			t.Fatalf("port request %s: %d %v", data, port, ok)
 		}
 	}

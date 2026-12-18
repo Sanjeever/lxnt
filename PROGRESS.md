@@ -2,14 +2,16 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) has reached the Alpine shell via Docker CLI.**
+**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) has passed all three pulls and both Alpine runs. Redis via Docker CLI is next.**
 
 ## Resume here
 
-1. Run `gh workflow run docker-pull.yml --ref main` to compare both Alpine `docker run --rm -i` invocations with Linux after the three pulls. Check stdout, stderr, exit 37 and 0, and removal.
-2. Follow the [roadmap](docs/roadmap.md#official-images) through the three pulls, original workloads with `docker run`, Compose service discovery and cleanup. Keep the [local-layout comparisons](docs/testing.md#official-nginx-on-windows) in regression coverage.
+1. Run `gh workflow run docker-pull.yml --ref main` for the [Redis save and recovery comparison](test/reference/official-redis.sh) after the three pulls and Alpine shell checks.
+2. Follow the [roadmap](docs/roadmap.md#official-images) through nginx with `docker run`, Compose service discovery and cleanup. Keep the [local-layout comparisons](docs/testing.md#official-nginx-on-windows) in regression coverage.
 
 ## Verified
+
+At `958fc36`, [Docker CLI 27.5.1 on Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50353459804) repeated the pulls and ran Alpine 3.22.8 twice with `docker run --rm -i` in the same pipe session. Both streams matched Linux, including OS information, the root listing and `LXNT`. The shell exited 37. The fresh container found no file and exited 0. The client listed no remaining containers. The [previous failure](https://github.com/Sanjeever/lxnt/actions/runs/50352092925) exited 125 before creation. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/50353459858) also passed.
 
 At `1c51ba1`, [Docker CLI 27.5.1 on Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50351710341) pulled all three pinned official manifests from Docker Hub into one empty `api --pipe --allow-pull` session. Each pull exited 0. Inspection showed three distinct config IDs and the original commands. The [baseline](https://github.com/Sanjeever/lxnt/actions/runs/50350864902) exited 1 on Alpine at `POST /v1.47/images/create`. The pipe holds verified images in memory until exit.
 

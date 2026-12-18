@@ -73,6 +73,9 @@ for phase in save recover; do
   cat "$base.stdout"
   cat "$base.stderr" >&2
   if [[ $1 == lxnt ]]; then cat "$base.diag" >&2; fi
+  if [[ $1 == docker && $status != 0 ]]; then
+    docker container inspect "$state" | jq '.[0].State' >&2
+  fi
   test "$status" = 0
   test "$client" = 0
   "$cli" logs "$state" >"$base.logs" 2>"$base.errors"

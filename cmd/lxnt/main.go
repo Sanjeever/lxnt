@@ -32,10 +32,10 @@ func run(args []string) int {
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
 		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--image-user] [--state 目录 [--log-limit 字节数]] [--bind 路径 [--bind-target 来宾路径]] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
 		usage += "\n     lxnt signal HUP|QUIT <状态目录>\n     lxnt api (--listen 端口 | --pipe) [--state 目录]\n     lxnt api --pipe --image 名称@sha256:<摘要> <镜像目录>"
-		usage += "\n     lxnt api --pipe --allow-pull 名称@sha256:<摘要>..."
+		usage += "\n     lxnt api --pipe [--volume-root 目录] --allow-pull 名称@sha256:<摘要>..."
 	} else {
 		usage += "\n       lxnt signal HUP|QUIT <state-dir>\n       lxnt api (--listen port | --pipe) [--state dir]\n       lxnt api --pipe --image name@sha256:<hash> <layout>"
-		usage += "\n       lxnt api --pipe --allow-pull name@sha256:<hash>..."
+		usage += "\n       lxnt api --pipe [--volume-root dir] --allow-pull name@sha256:<hash>..."
 	}
 	if len(args) > 0 && args[0] == "api" {
 		options, ok := parseAPI(args[1:])

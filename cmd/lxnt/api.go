@@ -17,6 +17,7 @@ type apiOptions struct {
 	state         string
 	image, layout string
 	allowed       []string // 允许此管道按摘要拉取的镜像
+	volumeRoot    string   // API 创建私有卷的宿主目录
 }
 
 func parseAPI(args []string) (apiOptions, bool) {
@@ -43,6 +44,10 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.image, opt.layout = args[1], args[2]
 		return opt, true
 	}
+	if opt.pipe && len(args) >= 4 && args[0] == "--volume-root" && args[1] != "" && args[2] == "--allow-pull" {
+		opt.volumeRoot = args[1]
+		args = args[2:]
+	}
 	if opt.pipe && len(args) >= 2 && args[0] == "--allow-pull" {
 		opt.allowed = args[1:]
 		return opt, true
@@ -54,7 +59,7 @@ func serveAPI(opt apiOptions, ready io.Writer) error {
 	var handler http.Handler
 	var err error
 	if opt.pipe && opt.state == "" {
-		handler, err = dockerapi.Session(opt.image, opt.layout, opt.allowed...)
+		handler, err = dockerapi.Session(opt.image, opt.layout, opt.volumeRoot, opt.allowed...)
 	} else {
 		handler, err = dockerapi.Handler(opt.state)
 	}

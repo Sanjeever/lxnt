@@ -90,7 +90,8 @@ jobs:
             [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
             refs+=("docker.io/library/$name@$digest")
           done
-          .tmp/lxnt.exe api --pipe --allow-pull "${refs[@]}" > .tmp/endpoint &
+          mkdir .tmp/volumes
+          .tmp/lxnt.exe api --pipe --volume-root .tmp/volumes --allow-pull "${refs[@]}" > .tmp/endpoint &
           pid=$!
           trap 'kill "$pid"' EXIT
           for i in {1..100}; do
@@ -135,4 +136,5 @@ jobs:
           test "$failed" = 0
           if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-redis.sh docker
+            test -z "$(ls -A .tmp/volumes)"
           fi

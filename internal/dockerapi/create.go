@@ -18,6 +18,7 @@ type createRequest struct {
 	HostConfig struct {
 		NetworkMode  string
 		AutoRemove   bool
+		Binds        []string
 		ExtraHosts   []string
 		PortBindings map[string][]struct{ HostIP, HostPort string }
 		hostDefaults
@@ -51,7 +52,7 @@ type hostDefaults struct {
 		MaximumRetryCount int
 	}
 	MaskedPaths, ReadonlyPaths                                                                                                    *struct{}
-	Binds, VolumesFrom, CapAdd, CapDrop, GroupAdd, Links, SecurityOpt                                                             emptyList
+	VolumesFrom, CapAdd, CapDrop, GroupAdd, Links, SecurityOpt                                                                    emptyList
 	Dns, DnsOptions, DnsSearch, Devices, DeviceCgroupRules, DeviceRequests, Ulimits                                               emptyList
 	BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps                         emptyList
 	MemorySwappiness, PidsLimit                                                                                                   *int64
@@ -107,23 +108,31 @@ func (r *createRequest) supported() bool {
 	return true
 }
 
-// 允许一个显式的 IPv4 回环映射，宿主端口由系统分配。
-func (r *createRequest) publishedPort() (uint16, bool) {
+// 允许一个显式的 IPv4 回环映射，本地预载会话继续由系统分配端口。
+func (r *createRequest) publishedPort(allowFixed bool) (uint16, uint16, bool) {
 	bindings := r.HostConfig.PortBindings
 	if len(r.ExposedPorts) == 0 && len(bindings) == 0 {
-		return 0, true
+		return 0, 0, true
 	}
 	if len(r.ExposedPorts) != 1 || len(bindings) != 1 {
-		return 0, false
+		return 0, 0, false
 	}
 	for key := range r.ExposedPorts {
 		entries := bindings[key]
-		if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" || entries[0].HostPort != "" && entries[0].HostPort != "0" {
-			return 0, false
+		if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" {
+			return 0, 0, false
+		}
+		var host uint64
+		if value := entries[0].HostPort; value != "" {
+			var err error
+			host, err = strconv.ParseUint(value, 10, 16)
+			if err != nil || host != 0 && !allowFixed {
+				return 0, 0, false
+			}
 		}
 		port, tcp := strings.CutSuffix(key, "/tcp")
 		n, err := strconv.ParseUint(port, 10, 16)
-		return uint16(n), tcp && err == nil && n > 0
+		return uint16(n), uint16(host), tcp && err == nil && n > 0
 	}
-	return 0, false
+	return 0, 0, false
 }

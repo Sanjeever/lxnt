@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -55,9 +56,15 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 	return changed, err
 }
 
-func Start(s State, p *oci.Process, stdin io.Reader) *Execution {
-	if stdin == nil {
-		stdin = bytes.NewReader(nil)
+type Resources struct {
+	Stdin    io.Reader // 已连接的客户端输入
+	HostPort uint16    // IPv4 回环端口，零表示自动分配
+	Volume   string    // 会话管理的独占卷目录
+}
+
+func Start(s State, p *oci.Process, resources Resources) *Execution {
+	if resources.Stdin == nil {
+		resources.Stdin = bytes.NewReader(nil)
 	}
 	s.Status = "running"
 	s.Instructions = 20_000_000
@@ -68,15 +75,28 @@ func Start(s State, p *oci.Process, stdin io.Reader) *Execution {
 		remaining := s.LogLimit
 		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop}
 		if s.GuestPort != 0 {
-			opts.Publish = &runner.PortMapping{Guest: s.GuestPort, Ready: liveAddress{e}}
+			opts.Publish = &runner.PortMapping{Host: resources.HostPort, Guest: s.GuestPort, Ready: liveAddress{e}}
 		}
-		code, err := opts.ExecImage(p, stdin,
+		code, err := resources.execute(opts, *p,
 			logStream{&e.stdout, &remaining}, logStream{&e.stderr, &remaining})
 		e.mu.Lock()
 		finish(&e.state, code, err)
 		e.mu.Unlock()
 	}()
 	return e
+}
+
+func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io.Writer) (uint8, error) {
+	if r.Volume == "" {
+		return opts.ExecImage(&p, r.Stdin, stdout, stderr)
+	}
+	v, files, err := OpenVolume(r.Volume, p.Files, p.VolumeDir)
+	if err != nil {
+		return 0, err
+	}
+	p.Files, opts.Save = files, v.Save
+	code, err := opts.ExecImage(&p, r.Stdin, stdout, stderr)
+	return code, errors.Join(err, v.Close())
 }
 
 type liveAddress struct{ run *Execution }

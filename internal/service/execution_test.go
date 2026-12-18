@@ -13,7 +13,7 @@ import (
 )
 
 func TestExecutionFailure(t *testing.T) {
-	e := Start(State{ID: "bad"}, &oci.Process{ELF: []byte("broken")}, nil)
+	e := Start(State{ID: "bad"}, &oci.Process{ELF: []byte("broken")}, Resources{})
 	select {
 	case <-e.done:
 	case <-time.After(2 * time.Second):

@@ -45,6 +45,10 @@ func routes(selected container, s *session) http.Handler {
 		mux.HandleFunc("GET "+prefix+"/images/json", s.listImages)
 		if s != nil && len(s.allowed) != 0 {
 			mux.HandleFunc("POST "+prefix+"/images/create", s.pullImage)
+			if s.volumeRoot != "" {
+				mux.HandleFunc("POST "+prefix+"/volumes/create", s.createVolume)
+				mux.HandleFunc("DELETE "+prefix+"/volumes/{id}", s.removeVolume)
+			}
 		}
 		if s != nil && (len(s.images) != 0 || len(s.allowed) != 0) {
 			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.inspectImage)
@@ -161,7 +165,7 @@ func addMounts(response map[string]any, s service.State) {
 				mounts = append(mounts, mount{Type: kind, Destination: target, Mode: "ro"})
 			}
 		case "volume":
-			mounts = append(mounts, mount{Type: kind, Destination: "/", Mode: "rw", RW: true})
+			mounts = append(mounts, mount{Type: kind, Destination: "/"+s.VolumeDir, Mode: "rw", RW: true})
 		default:
 			return
 		}

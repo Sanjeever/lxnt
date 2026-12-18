@@ -114,6 +114,8 @@ $root = '.tmp/guests/alpine'
 
 ## Docker CLI
 
+手动触发还会在 Windows 用 Docker CLI 运行 [Redis 对照](../test/reference/official-redis.sh)。检查会创建卷，映射 127.0.0.1:16379，并将两次运行的客户端回复与 Linux 比对。移除第二个容器后，同一管道会话还须释放卷。
+
 拉取后，同一客户端执行两次 Alpine `docker run --rm -i`。工作流将两路输出和退出码与 Linux 的 shell 运行和新容器检查逐一比较，要求最终容器列表为空。Windows 从 Linux 作业下载标准输入和对照结果，无需下载 OCI 布局。
 
 用 `gh workflow run docker-pull.yml --ref main` 触发 [Windows 仓库拉取检查](../.github/workflows/docker-pull.yml)。将三个官方镜像的清单引用传给 `api --pipe --allow-pull`，确认初始镜像列表为空，再用 Docker CLI 27.5.1 在同一会话拉取三个镜像并逐一按摘要检查。
