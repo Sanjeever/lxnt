@@ -159,6 +159,10 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP {
 			switch inst.Op {
+			case x86asm.TZCNT:
+				// 虚拟 CPU 未声明 BMI1，F3 0F BC 按 BSF 执行。
+				inst.Op = x86asm.BSF
+				prefix++
 			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD:
 				prefix++
 			}

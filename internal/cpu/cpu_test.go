@@ -132,6 +132,19 @@ func TestCPUID(t *testing.T) {
 	}
 }
 
+func TestBitScanWithoutBMI1(t *testing.T) {
+	for _, tc := range []struct {
+		src, want uint64
+		zero      bool
+	}{{0, 99, true}, {1, 0, false}, {1 << 63, 63, false}} {
+		c := New(code{0xf3, 0x48, 0x0f, 0xbc, 0xfe, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RSI], c.Regs[RDI] = tc.src, 99
+		if err := c.Run(); err != nil || c.Regs[RDI] != tc.want || (c.flags&zeroFlag != 0) != tc.zero {
+			t.Errorf("rep bsf %#x: got %d flags %#x, %v", tc.src, c.Regs[RDI], c.flags, err)
+		}
+	}
+}
+
 func TestEndbr64(t *testing.T) {
 	b := code{0xf3, 0x0f, 0x1e, 0xfa, 0x0f, 5}
 	c := New(b, 0, 64, 2)
