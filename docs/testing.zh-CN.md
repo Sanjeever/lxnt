@@ -104,6 +104,10 @@ Compose 清理后，[Docker CLI 测试](../internal/runner/docker_test.go)通过
 
 `label` 过滤器匹配事件属性。[Compose 2.40.1](https://github.com/docker/compose/blob/v2.40.1/pkg/compose/events.go)按项目标签请求事件，在客户端筛选服务。使用 `compose events --json` 限时回放 `queue` 时，项目 `lxnt-demo` 返回四条记录，其他项目返回空结果。这两种情况下，客户端均在流结束时向标准错误输出 `EOF` 并以 1 退出。测试分别检查标准输出、标准错误和退出码。需要限时回放并正常退出时使用 `docker events`。
 
+### 等待容器退出
+
+Docker CLI 测试在停止任一服务前启动 `docker wait lxnt-demo-cache-1 lxnt-demo-queue-1`。标准输出应按参数顺序分两行返回 137 和 0，标准错误为空。[API 测试](../internal/dockerapi/wait_test.go)覆盖 `not-running`、`next-exit` 和 `removed`、客户端取消、名称复用和执行错误。已创建但未启动的容器满足非运行条件。等待它下一次退出时，退出或移除均会结束等待。会话不支持重启，容器退出后新发起的 `next-exit` 需等到容器被移除。
+
 ## Python 客户端
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。

@@ -104,6 +104,10 @@ After Compose teardown, the [Docker CLI test](../internal/runner/docker_test.go)
 
 The `label` filter matches event attributes. [Compose 2.40.1](https://github.com/docker/compose/blob/v2.40.1/pkg/compose/events.go) requests the project label and selects services locally. A bounded `compose events --json` replay for `queue` returns four records for `lxnt-demo` and none for another project. This client propagates the end of the stream as `EOF` on stderr and exits 1 in both cases. The test checks stdout, stderr and status separately. Use `docker events` for bounded replay with a successful exit.
 
+### Waiting for containers
+
+The Docker CLI test starts `docker wait lxnt-demo-cache-1 lxnt-demo-queue-1` before stopping either service. It expects two lines in argument order, 137 and 0, with empty stderr. [API tests](../internal/dockerapi/wait_test.go) cover `not-running`, `next-exit` and `removed`, cancellation, name reuse and execution errors. A created container is already non-running. A wait for its next exit completes on exit or removal. After exit, a new `next-exit` wait can complete only on removal because sessions do not support restart.
+
 ## Python client
 
 The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.

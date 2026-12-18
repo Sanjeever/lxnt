@@ -25,11 +25,11 @@ type session struct {
 }
 
 type managed struct {
-	name         string
-	state        service.State
-	aliases      []string
-	run          *service.Execution
-	exitReported bool
+	name            string
+	state           service.State
+	aliases         []string
+	run             *service.Execution
+	exited, removed chan struct{}
 }
 
 type containerView struct {
@@ -115,10 +115,14 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	labels := make(map[string]string)
 	maps.Copy(labels, p.Labels)
 	maps.Copy(labels, req.Labels)
-	c := &managed{name: name, state: service.State{
-		ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
-		Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
-	}, aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases}
+	c := &managed{
+		name: name, exited: make(chan struct{}), removed: make(chan struct{}),
+		state: service.State{
+			ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
+			Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
+		},
+		aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases,
+	}
 	s.mu.Lock()
 	if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {
 		s.mu.Unlock()
@@ -239,6 +243,7 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 	i := slices.Index(s.containers, c)
 	s.containers = slices.Delete(s.containers, i, i+1)
 	s.containerEvent(c, "destroy", nil)
+	close(c.removed)
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

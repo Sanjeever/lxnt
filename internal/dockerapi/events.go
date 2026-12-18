@@ -68,12 +68,13 @@ func (s *session) containerEvent(c *managed, action string, code *uint8) {
 
 // 执行结束、停止和移除可能同时观察到退出。会话锁保证 die 只发一次且先于 destroy。
 func (s *session) reportExit(c *managed, state service.State) {
-	if c.exitReported {
+	if c.exited == nil {
 		return
 	}
 	_, code := outcome(state)
 	s.containerEvent(c, "die", code)
-	c.exitReported = true
+	close(c.exited)
+	c.exited = nil
 }
 
 type eventOptions struct {

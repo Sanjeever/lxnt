@@ -201,6 +201,18 @@ func checkDocker(t *testing.T, cli string) {
 		if out, err := command("rm", "lxnt-demo-cache-1").CombinedOutput(); err == nil || !bytes.Contains(out, []byte("stop the container")) {
 			t.Fatalf("removed a running service: %s %v", out, err)
 		}
+		wait := command("wait", "lxnt-demo-cache-1", "lxnt-demo-queue-1")
+		var statuses, waitErrors bytes.Buffer
+		wait.Stdout, wait.Stderr = &statuses, &waitErrors
+		if err := wait.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if wait.ProcessState == nil {
+				wait.Process.Kill()
+				wait.Wait()
+			}
+		})
 		out, err = command("compose", "-f", project, "stop", "cache").CombinedOutput()
 		if err != nil {
 			t.Fatalf("Compose stop: %s %v", out, err)
@@ -219,6 +231,9 @@ func checkDocker(t *testing.T, cli string) {
 		}
 		redisExchange(t, address["queue"], "GET lxnt-key", "$5\r\nqueue\r\n")
 		redisExchange(t, address["queue"], "SHUTDOWN NOSAVE", "")
+		if err := wait.Wait(); err != nil || statuses.String() != "137\n0\n" || waitErrors.Len() != 0 {
+			t.Fatalf("Docker wait: stdout %q stderr %q %v", statuses.String(), waitErrors.String(), err)
+		}
 		out, err = command("compose", "-f", project, "down").CombinedOutput()
 		if err != nil {
 			t.Fatalf("Compose down: %s %v", out, err)
