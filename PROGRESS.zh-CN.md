@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 网络查询已实现，重新运行 Compose 2.40.1 双服务探测。在开放写操作前建立受限控制通道。验证启动、名称解析、日志和清理。
+1. 本机 Windows 上 [Compose 2.40.1](test/compose.yaml) 已推进至 `POST /v1.47/networks/create`，只读接口拒绝此请求。在开放写操作前建立受限控制通道。验证双服务启动、名称解析、日志和清理。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

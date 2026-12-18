@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 29 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例和 Docker CLI 上下文。 |
+| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
@@ -73,6 +73,8 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 ## Docker CLI
 
 完整验证将[官方 Windows 压缩包](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip)下载到 `.tmp/docker-client`。验证器核对压缩包和解压出的客户端 SHA-256，使用临时配置运行 Docker CLI 27.5.1（9f9e405）。[测试](../internal/runner/docker_test.go)创建并选中上下文，按 [API 1.47 定义](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) 核对 `docker version`，再于 API 进程退出后重新绑定端口。无需安装 Docker 或运行 Docker 守护进程。
+
+验证器每次核对 [Compose 2.40.1 Windows 插件](https://github.com/docker/compose/releases/tag/v2.40.1)的 SHA-256。临时 Docker 配置指定此插件。Compose 解析[两个服务](../test/compose.yaml)，两者均固定到本地组装的 Redis 清单摘要。选中无关服务时，`ps --all --quiet` 应为空。只读接口应允许 `up --no-build --pull never --detach` 查询网络，在创建网络时拒绝请求。
 
 `docker ps` 应列出运行中的 Redis 和分配的宿主端口，停止后不再显示。添加 `-a` 后应显示已退出的 `hello` 服务，按不匹配的项目标签筛选后应为空。未支持的筛选条件明确返回错误。
 

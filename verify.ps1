@@ -99,6 +99,19 @@ function Install-TestClient {
     if ((Get-FileHash $env:LXNT_DOCKER).Hash -ne 'cfd233e3365869970c6941bdc19c5c71f451abe23fe476dca860fa5887337473') {
         throw 'Unexpected Docker client digest'
     }
+    $plugin = Join-Path $directory 'compose-2.40.1/docker-compose.exe'
+    $url = 'https://github.com/docker/compose/releases/download/v2.40.1/docker-compose-windows-x86_64.exe'
+    $hash = 'bb701f3e71d27fd445581149a0d7f063df88e07b4038c80ba9c56d528e7c840e'
+    if (!(Test-Path -LiteralPath $plugin)) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $plugin) | Out-Null
+        Write-Host "Downloading $url"
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$plugin.part" -TimeoutSec 120
+        if ((Get-FileHash "$plugin.part").Hash -ne $hash) { throw 'Unexpected Compose digest' }
+        Move-Item -LiteralPath "$plugin.part" -Destination $plugin
+    } elseif ((Get-FileHash $plugin).Hash -ne $hash) {
+        throw 'Unexpected cached Compose digest'
+    }
+    $env:LXNT_COMPOSE = $plugin
 }
 
 function Invoke-LxntTests {
@@ -107,7 +120,8 @@ function Invoke-LxntTests {
     $options = @()
     if ($Full) {
         $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image',
-                     'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker'
+                     'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker',
+                     'TestApplications/docker/compose'
     } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()
     go test -json -count=1 @options ./... | ForEach-Object {
@@ -137,13 +151,13 @@ function Invoke-LxntTests {
     Write-Host "PASS  $(@($passed -like 'TestLinuxFixtures/*').Count) ELF fixtures and CLI"
     if ($Full) {
         Write-Host "PASS  $(@($passed -like 'TestApplications/busybox/*').Count) BusyBox and $(@($passed -like 'TestApplications/alpine/*').Count) Alpine comparisons"
-        Write-Host 'PASS  Docker CLI 27.5.1 context, version, inspect and logs'
+        Write-Host 'PASS  Docker CLI 27.5.1 and Compose 2.40.1 discovery'
     }
 }
 
 Push-Location $PSScriptRoot
 $saved = @{}
-foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS','LXNT_DOCKER') {
+foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS','LXNT_DOCKER','LXNT_COMPOSE') {
     $saved[$key] = [Environment]::GetEnvironmentVariable($key)
     [Environment]::SetEnvironmentVariable($key, $null)
 }

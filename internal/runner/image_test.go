@@ -13,17 +13,18 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
+const redisPin = "sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89"
+
 // 使用验证器已核对摘要的四份 ELF 在本地组装镜像，不将第三方程序写入仓库。
 func redisLayout(t *testing.T, guests string) (string, string) {
 	t.Helper()
-	const pin = "sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89"
 	dir := filepath.Join(guests, "redis-oci")
 	files := []string{"lib/ld-musl-x86_64.so.1", "usr/lib/libcrypto.so.3", "usr/lib/libssl.so.3", "usr/bin/redis-server"}
 	got := testLayout(t, dir, filepath.Join(guests, "alpine"), files, redisCommand)
-	if got != pin {
-		t.Fatalf("Redis image digest %s, want %s", got, pin)
+	if got != redisPin {
+		t.Fatalf("Redis image digest %s, want %s", got, redisPin)
 	}
-	return dir, pin
+	return dir, redisPin
 }
 
 func testLayout(t *testing.T, dir, root string, files, args []string) string {

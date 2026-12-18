@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Repeat the Compose 2.40.1 two-service probe after network discovery. Establish a restricted control channel before adding mutations. Verify startup, name resolution, logs and teardown.
+1. [Compose 2.40.1](test/compose.yaml) now reaches `POST /v1.47/networks/create` on local Windows. The read-only endpoint rejects it. Establish a restricted control channel before adding mutations. Verify two-service startup, name resolution, logs and teardown.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

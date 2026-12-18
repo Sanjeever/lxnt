@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"os/exec"
@@ -53,9 +54,20 @@ func dockerClient(t *testing.T, cli, state string) func(...string) *exec.Cmd {
 		t.Fatalf("API address %q: %v", line, err)
 	}
 	config := t.TempDir()
+	compose := os.Getenv("LXNT_COMPOSE")
+	if compose == "" {
+		t.Fatal("LXNT_COMPOSE is required")
+	}
+	data, err := json.Marshal(map[string][]string{"cliPluginsExtraDirs": {filepath.Dir(compose)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, "config.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	command := func(args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, docker, append([]string{"--config", config}, args...)...)
-		cmd.Env = append(os.Environ(), "DOCKER_HOST=", "DOCKER_CONTEXT=", "DOCKER_API_VERSION=", "DOCKER_TLS_VERIFY=", "DOCKER_TLS=", "DOCKER_CERT_PATH=")
+		cmd.Env = append(os.Environ(), "DOCKER_CONFIG="+config, "DOCKER_HOST=", "DOCKER_CONTEXT=", "DOCKER_API_VERSION=", "DOCKER_TLS_VERIFY=", "DOCKER_TLS=", "DOCKER_CERT_PATH=")
 		return cmd
 	}
 	client := func(args ...string) (string, error) {
@@ -102,6 +114,27 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("network", "inspect", "demo_default"); err == nil || !strings.Contains(out, "network demo_default not found") {
 		t.Fatalf("missing network: %s %v", out, err)
 	}
+	t.Run("compose", func(t *testing.T) {
+		if out, err := client("compose", "version", "--short"); err != nil || out != "2.40.1" {
+			t.Fatalf("Compose version: %s %v", out, err)
+		}
+		project := filepath.Join("..", "..", "test", "compose.yaml")
+		var config struct {
+			Services map[string]struct{ Image string }
+		}
+		out, err := client("compose", "-f", project, "config", "--format", "json")
+		if err != nil || json.Unmarshal([]byte(out), &config) != nil || len(config.Services) != 2 ||
+			config.Services["cache"].Image != "lxnt/redis@"+redisPin || config.Services["queue"].Image != "lxnt/redis@"+redisPin {
+			t.Fatalf("Compose project: %s %v", out, err)
+		}
+		if out, err := client("compose", "-f", project, "ps", "--all", "--quiet"); err != nil || out != "" {
+			t.Fatalf("Compose ps: %s %v", out, err)
+		}
+		out, err = client("compose", "-f", project, "up", "--no-build", "--pull", "never", "--detach")
+		if err == nil || !strings.Contains(out, "POST /v1.47/networks/create") {
+			t.Fatalf("read-only Compose up: %s %v", out, err)
+		}
+	})
 	if out, err := client("ps", "-q"); err != nil || out != "" {
 		t.Fatalf("running services: %s %v", out, err)
 	}
