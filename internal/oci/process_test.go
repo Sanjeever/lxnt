@@ -95,6 +95,28 @@ func TestImageVolume(t *testing.T) {
 	}
 }
 
+func TestImageScriptOnPath(t *testing.T) {
+	img := image{layers: [][]byte{
+		treeLayer(t, tar.Header{Name: "bin/", Typeflag: tar.TypeDir, Mode: 0755}),
+		layer(t, entry{"bin/sh", "elf", 0755}, entry{"bin/start", "#! /bin/sh\t-e -x \n", 0755},
+			entry{"start", "private", 0644}),
+	}}
+	img.config = v1.ImageConfig{Entrypoint: []string{"start"}, Cmd: []string{"arg"}, Env: []string{"PATH=/missing:/:/bin"}}
+	p, err := img.process()
+	if err != nil || string(p.ELF) != "elf" || !slices.Equal(p.Argv, []string{"/bin/sh", "-e -x", "/bin/start", "arg"}) {
+		t.Fatalf("image script: %+v %v", p, err)
+	}
+	img.config.Env = []string{"PATH=/"}
+	if _, err := img.process(); err == nil {
+		t.Fatal("ran a non-executable script or searched outside PATH")
+	}
+	img.config.Entrypoint = []string{"/bin/start"}
+	img.layers = append(img.layers, layer(t, entry{"bin/start", "#!/absent\n", 0755}))
+	if _, err := img.process(); err == nil {
+		t.Fatal("missing interpreter")
+	}
+}
+
 func TestImageCommand(t *testing.T) {
 	img := image{layers: [][]byte{layer(t, entry{"app", "elf", 0555}, entry{"data", "file", 0444})}}
 	for _, cfg := range []v1.ImageConfig{

@@ -1,6 +1,7 @@
 package oci
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
@@ -42,9 +43,6 @@ func (img *image) process() (*Process, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return nil, fmt.Errorf("missing image command")
 	}
-	if !strings.HasPrefix(argv[0], "/") && !strings.HasPrefix(argv[0], "./") {
-		return nil, fmt.Errorf("expected an explicit executable path in the guest root, got %q", argv[0])
-	}
 	files, err := assemble(img.layers)
 	if err != nil {
 		return nil, err
@@ -53,9 +51,19 @@ func (img *image) process() (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	elf, err := cwd.Executable(files, argv[0])
+	path, elf, err := findCommand(cwd, files, c.Env, argv[0])
 	if err != nil {
 		return nil, err
+	}
+	if bytes.HasPrefix(elf, []byte("#!")) {
+		argv, err = scriptArgs(elf, path, argv[1:])
+		if err != nil {
+			return nil, err
+		}
+		elf, err = cwd.Executable(files, argv[0])
+		if err != nil {
+			return nil, err
+		}
 	}
 	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd}
 	for target := range c.Volumes {
@@ -79,4 +87,50 @@ func (img *image) process() (*Process, error) {
 		p.LayerBytes += int64(len(layer))
 	}
 	return p, nil
+}
+
+func findCommand(cwd linux.Directory, files []linux.File, env []string, name string) (string, []byte, error) {
+	if strings.Contains(name, "/") {
+		if !strings.HasPrefix(name, "/") && !strings.HasPrefix(name, "./") {
+			return "", nil, fmt.Errorf("unsupported image command path %q", name)
+		}
+		data, err := cwd.Executable(files, name)
+		return name, data, err
+	}
+	for _, entry := range env {
+		path, ok := strings.CutPrefix(entry, "PATH=")
+		if !ok {
+			continue
+		}
+		for _, dir := range strings.Split(path, ":") {
+			candidate := name
+			if dir != "" {
+				candidate = strings.TrimSuffix(dir, "/") + "/" + name
+			}
+			if data, err := cwd.Executable(files, candidate); err == nil {
+				return candidate, data, nil
+			}
+		}
+		break
+	}
+	return "", nil, fmt.Errorf("no executable %q on image PATH", name)
+}
+
+// Linux 将解释器后的内容作为一个参数，再传入脚本路径和原命令的其余参数。
+func scriptArgs(data []byte, path string, args []string) ([]string, error) {
+	line, _, newline := bytes.Cut(data[2:min(len(data), 256)], []byte{'\n'})
+	if !newline && len(data) >= 256 {
+		return nil, fmt.Errorf("script header too long in %q", path)
+	}
+	name := strings.Trim(string(line), " \t")
+	if name == "" || strings.IndexByte(name, 0) >= 0 {
+		return nil, fmt.Errorf("invalid script interpreter in %q", path)
+	}
+	var argv []string
+	if i := strings.IndexAny(name, " \t"); i >= 0 {
+		argv = []string{name[:i], strings.TrimLeft(name[i:], " \t")}
+	} else {
+		argv = []string{name}
+	}
+	return append(append(argv, path), args...), nil
 }
