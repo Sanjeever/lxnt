@@ -2,14 +2,16 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) starts with a pull into an empty image store.**
+**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) has reached the Alpine shell via Docker CLI.**
 
 ## Resume here
 
-1. On Windows x64, point a stock Docker CLI at a fresh LXNT pipe without a preloaded layout. Record the first request and result for `docker pull` using the [Alpine pin](test/reference/official-alpine.sh). The [API routes](internal/dockerapi/api.go) lack `POST /images/create`. The client result is unverified.
+1. Run `gh workflow run docker-pull.yml --ref main` to compare both Alpine `docker run --rm -i` invocations with Linux after the three pulls. Check stdout, stderr, exit 37 and 0, and removal.
 2. Follow the [roadmap](docs/roadmap.md#official-images) through the three pulls, original workloads with `docker run`, Compose service discovery and cleanup. Keep the [local-layout comparisons](docs/testing.md#official-nginx-on-windows) in regression coverage.
 
 ## Verified
+
+At `1c51ba1`, [Docker CLI 27.5.1 on Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50351710341) pulled all three pinned official manifests from Docker Hub into one empty `api --pipe --allow-pull` session. Each pull exited 0. Inspection showed three distinct config IDs and the original commands. The [baseline](https://github.com/Sanjeever/lxnt/actions/runs/50350864902) exited 1 on Alpine at `POST /v1.47/images/create`. The pipe holds verified images in memory until exit.
 
 The [official nginx 1.28.0 Alpine comparison](https://github.com/Sanjeever/lxnt/actions/runs/50348608912) at `f069803` used the [pinned linux/amd64 manifest](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`. [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319665933) and [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319814887) ran the original entrypoint, command and automatic worker configuration. Each served two HTTP 200 responses before HUP and another after worker replacement. Both exited 0 on QUIT. Saved logs matched both streams. After removal, a replacement reused 127.0.0.1:18080 and repeated the checks with a read-only file at `/usr/share/nginx/html/index.html`. Both hosts returned identical bytes for the 615-byte welcome page and 54-byte mounted page.
 

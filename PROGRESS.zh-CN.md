@@ -2,14 +2,16 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Alpine、Redis 和 nginx 官方镜像已在 Windows x64 使用 LXNT CLI 通过验收。[里程碑 4 · Docker 工作流](docs/roadmap.zh-CN.md#官方镜像) 首先验证用原版 Docker CLI 将镜像拉取到空的本地镜像存储。**
+**Alpine、Redis 和 nginx 官方镜像已在 Windows x64 使用 LXNT CLI 通过验收。[里程碑 4 · Docker 工作流](docs/roadmap.zh-CN.md#官方镜像) 已推进到用 Docker CLI 运行 Alpine shell。**
 
 ## 从这里接续
 
-1. 在 Windows x64 上让原版 Docker CLI 连接未预载镜像布局的新 LXNT 管道。用 [Alpine 固定摘要](test/reference/official-alpine.sh)执行 `docker pull`，记录首个请求和结果。[API 路由](internal/dockerapi/api.go)缺少 `POST /images/create`，客户端实际结果仍待验证。
+1. 执行 `gh workflow run docker-pull.yml --ref main`，拉取三个镜像后对照 Linux 检查两次 Alpine `docker run --rm -i` 的标准输出、标准错误、退出码 37 和 0 以及容器移除结果。
 2. 按[路线图](docs/roadmap.zh-CN.md#官方镜像)依次验证三份镜像的拉取、`docker run` 运行原工作负载、Compose 服务发现和清理。保留[本地镜像布局对照](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)的回归覆盖。
 
 ## 已验证
+
+在 `1c51ba1` 上，[Windows x64 的 Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50351710341) 从 Docker Hub 将三个固定清单的官方镜像拉取到同一个空的 `api --pipe --allow-pull` 会话。三次拉取均退出 0，检查结果显示三个不同的配置摘要和原始命令。[基线](https://github.com/Sanjeever/lxnt/actions/runs/50350864902)在拉取 Alpine 时因 `POST /v1.47/images/create` 失败退出 1。管道会话在内存中保留已校验的镜像，退出时释放。
 
 提交 `f069803` 的[官方 nginx 1.28.0 Alpine 对照](https://github.com/Sanjeever/lxnt/actions/runs/50348608912)使用[固定的 linux/amd64 清单](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319665933) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319814887) 保留原入口、命令和自动工作进程配置。两端在 HUP 前各返回两次 HTTP 200，替换工作进程后再返回一次。收到 QUIT 后均退出 0，保存的日志与两路输出一致。移除后，替代容器复用 127.0.0.1:18080，在 `/usr/share/nginx/html/index.html` 只读挂载文件并重复检查。两端的 615 字节欢迎页和 54 字节挂载页面分别逐字节相同。
 
