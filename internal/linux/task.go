@@ -335,11 +335,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysFsync, sysFdatasync:
 		complete(r, t.syncFile(uint32(c.args[0])))
 	case sysIoctl:
-		if t.descriptor(uint32(c.args[0])) == closedFD {
-			complete(r, ebadf)
-		} else {
-			complete(r, enotty)
-		}
+		complete(r, t.ioctl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysOpen:
 		complete(r, t.open(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysClose:

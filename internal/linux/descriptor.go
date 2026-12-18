@@ -225,6 +225,25 @@ func (t *Task) close(fd uint32) int64 {
 	return 0
 }
 
+func (t *Task) ioctl(fd, request uint32, addr uint64) int64 {
+	const fionbio = 0x5421
+	if t.descriptor(fd) == closedFD {
+		return ebadf
+	}
+	if request != fionbio {
+		return enotty
+	}
+	var on [4]byte
+	if t.Memory.Read(addr, on[:]) != nil {
+		return efault
+	}
+	var flag uint64
+	if binary.LittleEndian.Uint32(on[:]) != 0 {
+		flag = nonblockFlag
+	}
+	return t.fcntl(fd, 4, flag)
+}
+
 func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 	if t.descriptor(fd) == closedFD {
 		return ebadf

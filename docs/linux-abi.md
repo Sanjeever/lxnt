@@ -39,7 +39,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
-| `ioctl` | 16 | Standard streams and directories return ENOTTY for terminal queries. |
+| `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |

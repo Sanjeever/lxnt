@@ -43,6 +43,26 @@ func TestInputBounds(t *testing.T) {
 	}
 }
 
+func TestSocketNonblockingIoctl(t *testing.T) {
+	mem := data{0, 0, 0, 0x80}
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socket(afInet, sockStream, 0) != 3 || task.dup2(3, 4) != 4 {
+		t.Fatal("socket setup")
+	}
+	check := func(fd, addr uint64, want, flags int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 16, cpu.RDI: fd, cpu.RSI: 0x5421, cpu.RDX: addr}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want || task.fcntl(3, 3, 0) != flags {
+			t.Fatalf("FIONBIO: %d, flags %#x, %v", int64(r[cpu.RAX]), task.fcntl(3, 3, 0), err)
+		}
+	}
+	check(4, 0, 0, 2|nonblockFlag)
+	clear(mem)
+	check(4, 1, efault, 2|nonblockFlag)
+	check(5, 1, ebadf, 2|nonblockFlag)
+	check(4, 0, 0, 2)
+}
+
 func TestFileStatusFlags(t *testing.T) {
 	task := NewTask(data(".\x00file\x00"), io.Discard, io.Discard)
 	task.Files = []File{{Name: "file"}}

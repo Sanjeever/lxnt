@@ -39,7 +39,7 @@
 | `mprotect` | 10 | 设置来宾页的读写权限或禁止访问，覆盖 musl RELRO。遇到未映射页时返回 ENOMEM。请求执行权限时返回 ENOSYS。 |
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。动态页上限为 64 MiB。 |
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。尚未实现信号投递。 |
-| `ioctl` | 16 | 标准流和目录都不是终端，窗口大小查询返回 ENOTTY。 |
+| `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
