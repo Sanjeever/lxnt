@@ -51,7 +51,7 @@ For OCI runs, an existing `/dev` directory gets a guest [null device](https://ma
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |
 | `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN, SO_PROTOCOL and SO_ACCEPTCONN. |
 | `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state, SETTLS, PARENT_SETTID and CHILD_CLEARTID. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |
-| `fork` | 57 | PID 1 can start up to 16 children per execution. Each runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Nested fork returns ENOSYS. |
+| `fork` | 57 | All processes share a limit of 16 forks per execution, including nested forks. Each child runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Each parent waits for its direct children. |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
 | `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |

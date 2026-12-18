@@ -103,13 +103,6 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		return 0, nil, err
 	}
 	task.Stdin = stdin
-	task.RunChild = func(child *linux.Task) (uint8, error) {
-		mem := task.Memory.(*loader.Memory).Fork()
-		child.Memory = mem
-		childCPU := c.Fork(mem)
-		childCPU.Regs[cpu.RAX] = 0
-		return run(childCPU, child)
-	}
 	status, err := run(c, task)
 	if err == nil && task.FilesChanged && o.Save != nil {
 		err = o.Save(task.Files)
@@ -119,6 +112,13 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 
 func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 	var contexts map[int32]*cpu.CPU
+	task.RunChild = func(child *linux.Task) (uint8, error) {
+		mem := task.Memory.(*loader.Memory).Fork()
+		child.Memory = mem
+		childCPU := c.Fork(mem)
+		childCPU.Regs[cpu.RAX] = 0
+		return run(childCPU, child)
+	}
 	task.SpawnThread = func(tid int32, stack, tls uint64) {
 		if contexts == nil {
 			contexts = map[int32]*cpu.CPU{task.TID(): c}

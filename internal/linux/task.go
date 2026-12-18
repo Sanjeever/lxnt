@@ -109,6 +109,7 @@ type guestRoot struct {
 	Ingress      *Ingress
 	Stop         <-chan struct{}
 	lastID       int32
+	forks        int32
 	Files        []File
 	fileRefs     [MaxFiles]uint16
 	FilesChanged bool
@@ -127,7 +128,6 @@ type Task struct {
 	threads        []*thread
 	SpawnThread    func(tid int32, stack, tls uint64)
 	parent         int32
-	forks          int32
 	children       []childExit
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error

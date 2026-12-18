@@ -41,6 +41,36 @@ func TestForkAndWait(t *testing.T) {
 	}
 }
 
+func TestNestedForkAccounting(t *testing.T) {
+	root := NewTask(make(data, 8), io.Discard, io.Discard)
+	root.forks = maxForks - 2
+	root.RunChild = func(child *Task) (uint8, error) {
+		child.Memory = make(data, 8)
+		child.RunChild = func(grandchild *Task) (uint8, error) {
+			if grandchild.parent != child.pid || grandchild.pid != 3 {
+				t.Fatalf("grandchild pid %d parent %d", grandchild.pid, grandchild.parent)
+			}
+			return 17, nil
+		}
+		pid, err := child.fork()
+		if err != nil || pid != 3 || child.wait4(3, 4, 0, 0) != 3 ||
+			binary.LittleEndian.Uint32(child.Memory.(data)[4:]) != 17<<8 {
+			t.Fatalf("grandchild: %d %v", pid, err)
+		}
+		return 23, nil
+	}
+	if pid, err := root.fork(); err != nil || pid != 2 || root.wait4(3, 0, 0, 0) != echild ||
+		root.wait4(2, 4, 0, 0) != 2 || binary.LittleEndian.Uint32(root.Memory.(data)[4:]) != 23<<8 {
+		t.Fatalf("child: %d %v", pid, err)
+	}
+	if root.forks != maxForks {
+		t.Fatalf("nested fork not charged to invocation: %d", root.forks)
+	}
+	if pid, err := root.fork(); err != nil || pid != eagain {
+		t.Fatalf("shared fork limit: %d %v", pid, err)
+	}
+}
+
 func TestForkFailures(t *testing.T) {
 	parent := NewTask(make(data, 4), io.Discard, io.Discard)
 	parent.RunChild = func(*Task) (uint8, error) { return 0, io.ErrUnexpectedEOF }

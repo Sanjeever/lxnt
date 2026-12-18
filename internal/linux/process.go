@@ -13,7 +13,7 @@ type childExit struct {
 	status uint8
 }
 
-// 单层 fork。子进程先运行至退出，父进程只保留未回收的退出状态。
+// 所有后代共享进程编号和 fork 配额。各父进程独立回收直接子进程。
 func (t *Task) fork() (int64, error) {
 	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
