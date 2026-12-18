@@ -55,6 +55,7 @@ func TestSessionContainers(t *testing.T) {
 		`"Privileged":true`, `"Binds":["C:/tmp:/data"]`, `"PortBindings":{"80/tcp":[]}`,
 		`"Memory":4096`, `"NetworkMode":"other"`, `"Unknown":true`,
 		`"Devices":[{}]`, `"DnsSearch":["example.org"]`, `"PidsLimit":4`, `"MemorySwappiness":0`,
+		`"Dns":["127.0.0.1"]`, `"CapAdd":["ALL"]`, `"DeviceRequests":[{}]`, `"Ulimits":[{}]`,
 		`"RestartPolicy":{"Name":"always"}`, `"LogConfig":{"Config":{"a":"b"}}`,
 	} {
 		request("POST", create+"one", strings.Replace(spec, `"NetworkMode":"demo"`, `"NetworkMode":"demo",`+option, 1), 400)

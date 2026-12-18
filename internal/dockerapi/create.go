@@ -50,12 +50,13 @@ type hostDefaults struct {
 		Name              string
 		MaximumRetryCount int
 	}
-	Binds, VolumesFrom, CapAdd, CapDrop, Dns, GroupAdd, Links, SecurityOpt                                                                *struct{}
-	DeviceCgroupRules, DeviceRequests, Ulimits, MaskedPaths, ReadonlyPaths                                                                *struct{}
-	DnsOptions, DnsSearch, Devices, BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps emptyList
-	MemorySwappiness, PidsLimit                                                                                                           *int64
-	OomScoreAdj, ShmSize, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                                   int64
-	CpuRealtimePeriod, CpuRealtimeRuntime, MemoryReservation, MemorySwap, CpuCount, CpuPercent, IOMaximumIOps, IOMaximumBandwidth         int64
+	MaskedPaths, ReadonlyPaths                                                                                                    *struct{}
+	Binds, VolumesFrom, CapAdd, CapDrop, GroupAdd, Links, SecurityOpt                                                             emptyList
+	Dns, DnsOptions, DnsSearch, Devices, DeviceCgroupRules, DeviceRequests, Ulimits                                               emptyList
+	BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps                         emptyList
+	MemorySwappiness, PidsLimit                                                                                                   *int64
+	OomScoreAdj, ShmSize, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                           int64
+	CpuRealtimePeriod, CpuRealtimeRuntime, MemoryReservation, MemorySwap, CpuCount, CpuPercent, IOMaximumIOps, IOMaximumBandwidth int64
 }
 
 // Docker CLI 对部分未配置的选项发送空数组，Compose 则发送 null。

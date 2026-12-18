@@ -48,7 +48,7 @@ func TestAttachedInputAndRemoval(t *testing.T) {
 	}
 	res := post("create", `{"Image":"local","OpenStdin":true,"AttachStdin":true,"StdinOnce":true,
 		"AttachStdout":true,"AttachStderr":true,"Volumes":{},"HostConfig":{"NetworkMode":"default",
-		"AutoRemove":true,"MemorySwappiness":-1,"PidsLimit":0,"Devices":[],"RestartPolicy":{"Name":"no"}}}`, 201)
+		"AutoRemove":true,"MemorySwappiness":-1,"PidsLimit":0,"Devices":[],"Dns":[],"RestartPolicy":{"Name":"no"}}}`, 201)
 	var created struct{ ID string }
 	if err := json.NewDecoder(res.Body).Decode(&created); err != nil || created.ID == "" {
 		t.Fatalf("create: %+v %v", created, err)
