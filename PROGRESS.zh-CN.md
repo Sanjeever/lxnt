@@ -15,7 +15,7 @@
 
 ## 下一步
 
-1. 单独验证 musl 的 RELRO 内存保护请求。运行器当前对 mprotect 返回 ENOSYS。
+1. 本机两次 musl RELRO 请求均成功。`./verify.ps1 -Full` 检查 4 KiB 和 16 KiB 保护区及其可写边界。待采集 mprotect 错误路径的 Linux 结果。
 2. 对比 Alpine `sh -c 'printf "LXNT\n" && exit 37'` 与 Linux。实现 PSHUFD 和 F_GETFL 后，本机输出 `LXNT\n` 并退出 37。管道执行到 `pipe` 返回 ENOSYS，随后 `close(-1)` 返回 EBADF。
 
 ## 待验证

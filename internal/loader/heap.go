@@ -62,7 +62,7 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 	} else {
 		// 自高地址向下找空闲区间，为堆向上增长保留空间。
 		ceiling := uint64(top)
-		for i := len(m.regions) - 2; i >= 0 && m.regions[i].base >= m.heapBase; i-- {
+		for i := m.pageIndex(top) - 1; i >= 0 && m.regions[i].base >= m.heapBase; i-- {
 			base := m.regions[i].base
 			if ceiling-(base+pageSize) >= size {
 				break
@@ -74,6 +74,14 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 		}
 		addr = ceiling - size
 	}
+	end := addr + size
+	if !m.replacePages(m.pageIndex(addr), m.pageIndex(end), addr, end, dataFlags(read, write)) {
+		return 0, false
+	}
+	return addr, true
+}
+
+func dataFlags(read, write bool) elf.ProgFlag {
 	var flags elf.ProgFlag
 	if read {
 		flags |= elf.PF_R
@@ -81,11 +89,40 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 	if write {
 		flags |= elf.PF_W
 	}
-	end := addr + size
-	if !m.replacePages(m.pageIndex(addr), m.pageIndex(end), addr, end, flags) {
-		return 0, false
+	return flags
+}
+
+// splitAt 共享原有数据，保留 ELF 首尾页内未映射的字节。
+func (m *Memory) splitAt(addr uint64) int {
+	i := m.pageIndex(addr)
+	if i > 0 {
+		r := &m.regions[i-1]
+		if offset := addr - r.base; offset < uint64(len(r.data)) {
+			tail := region{addr, r.flags, r.data[offset:]}
+			r.data = r.data[:offset:offset]
+			m.regions = slices.Insert(m.regions, i, tail)
+		}
 	}
-	return addr, true
+	return i
+}
+
+// Protect 按页修改已有映射。遇到整页空洞时保留前面已经生效的权限。
+func (m *Memory) Protect(addr, length uint64, read, write bool) bool {
+	if addr%pageSize != 0 || addr >= userEnd || length > userEnd-addr {
+		return false
+	}
+	end := pageEnd(addr + length)
+	first := m.splitAt(addr)
+	last := m.splitAt(end)
+	for i := first; i < last; i++ {
+		r := &m.regions[i]
+		if r.base&^(pageSize-1) > addr {
+			return false
+		}
+		r.flags = dataFlags(read, write)
+		addr = pageEnd(r.base + uint64(len(r.data)))
+	}
+	return addr == end
 }
 
 func (m *Memory) Unmap(addr, length uint64) bool {

@@ -18,6 +18,7 @@ const (
 	sysFstat         = 5
 	sysLstat         = 6
 	sysMmap          = 9
+	sysMprotect      = 10
 	sysMunmap        = 11
 	sysBrk           = 12
 	sysRtSigprocmask = 14
@@ -56,6 +57,7 @@ type Memory interface {
 	WritablePrefix(addr uint64, size int) int
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	Protect(addr, length uint64, read, write bool) bool
 	Unmap(addr, length uint64) bool
 	Read(addr uint64, dst []byte) error
 	Write(addr uint64, src []byte) error
@@ -148,6 +150,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.Memory.Brk(c.args[0])))
 	case sysMmap:
 		complete(r, t.mmap(c.args))
+	case sysMprotect:
+		complete(r, t.mprotect(c.args[0], c.args[1], c.args[2]))
 	case sysMunmap:
 		if t.Memory.Unmap(c.args[0], c.args[1]) {
 			complete(r, 0)
@@ -203,6 +207,25 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		return enomem
 	}
 	return int64(base)
+}
+
+func (t *Task) mprotect(addr, size, prot uint64) int64 {
+	if addr%4096 != 0 {
+		return einval
+	}
+	if size == 0 {
+		return 0
+	}
+	if prot&^7 != 0 {
+		return einval
+	}
+	if prot&4 != 0 {
+		return enosys
+	}
+	if !t.Memory.Protect(addr, size, prot != 0, prot&2 != 0) {
+		return enomem
+	}
+	return 0
 }
 
 func (t *Task) archPrctl(r *cpu.Registers, op uint32, addr uint64) int64 {

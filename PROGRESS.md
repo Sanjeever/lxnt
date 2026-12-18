@@ -15,7 +15,7 @@
 
 ## Next actions
 
-1. Verify musl's RELRO requests separately. The runtime currently returns ENOSYS for mprotect.
+1. Both musl RELRO calls now succeed locally. `./verify.ps1 -Full` checks the 4 KiB and 16 KiB ranges and writable boundaries. Obtain fresh Linux evidence for mprotect errors.
 2. Compare Alpine `sh -c 'printf "LXNT\n" && exit 37'` with Linux. Local stdout is `LXNT\n` and status is 37 after PSHUFD and F_GETFL. The pipeline stops at `pipe` (ENOSYS), followed by `close(-1)` (EBADF).
 
 ## Pending verification

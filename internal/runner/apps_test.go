@@ -3,9 +3,14 @@ package runner
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
 func TestApplications(t *testing.T) {
@@ -26,7 +31,9 @@ func TestApplications(t *testing.T) {
 			if suite == "alpine" {
 				first = "echo"
 				guest = filepath.Join(guests, "alpine", "bin", "busybox")
-				options = append(options, "--interpreter", filepath.Join(guests, "alpine", "lib", "ld-musl-x86_64.so.1"))
+				interpreter := filepath.Join(guests, "alpine", "lib", "ld-musl-x86_64.so.1")
+				options = append(options, "--interpreter", interpreter)
+				checkRELRO(t, guest, interpreter)
 			}
 			compare := func(name, stdin string, args ...string) {
 				t.Run(name, func(t *testing.T) {
@@ -62,5 +69,61 @@ func TestApplications(t *testing.T) {
 				compare("nonempty", "", "ls", "-a", ".")
 			}
 		})
+	}
+}
+
+// echo 在 mprotect 返回 ENOSYS 时也能成功，必须单独检查重定位后的权限。
+func checkRELRO(t *testing.T, guest, interpreter string) {
+	t.Helper()
+	f, err := os.Open(guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ld, err := os.Open(interpreter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ld.Close()
+	img, err := loader.Load(f, ld)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.Map("busybox", "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New(m, img.Start, m.StackPointer, instructionLimit)
+	task := linux.NewTask(m, io.Discard, io.Discard)
+	for _, want := range []struct{ start, size, firstByte uint64 }{
+		{0x4000000a1000, 4096, 0x4000000a1aa0},
+		{0x5555000c2000, 16384, 0x5555000c2810},
+	} {
+		for {
+			if err := c.Run(); err != nil {
+				t.Fatal(err)
+			}
+			r := c.Regs
+			_, exit, err := task.Handle(&c.Regs)
+			if err != nil || exit {
+				t.Fatalf("stopped before RELRO at %#x: %v", want.start, err)
+			}
+			if r[cpu.RAX] != 10 {
+				continue
+			}
+			if r[cpu.RDI] != want.start || r[cpu.RSI] != want.size || r[cpu.RDX] != 1 || c.Regs[cpu.RAX] != 0 {
+				t.Fatalf("mprotect(%#x, %d, %d) = %d", r[cpu.RDI], r[cpu.RSI], r[cpu.RDX], int64(c.Regs[cpu.RAX]))
+			}
+			break
+		}
+		end := want.start + want.size
+		for at := want.firstByte; at < end; at = (at &^ 4095) + 4096 {
+			if m.Read(at, make([]byte, 1)) != nil || m.Write(at, []byte{0}) == nil {
+				t.Fatalf("expected read-only memory at %#x", at)
+			}
+		}
+		if m.WritablePrefix(end, 1) != 1 || m.WritablePrefix(end-1, 1) != 0 {
+			t.Fatalf("wrong RELRO boundary at %#x", end)
+		}
 	}
 }

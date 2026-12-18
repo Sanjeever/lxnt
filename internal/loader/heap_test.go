@@ -48,6 +48,52 @@ func TestProgramBreak(t *testing.T) {
 	}
 }
 
+func TestProtect(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.Map("protect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := m.heapBase
+	if _, ok := m.MapAnonymous(base, 3*pageSize, true, true, true); !ok {
+		t.Fatal("map")
+	}
+	b := []byte{42}
+	if m.Write(base, b) != nil || !m.Protect(base, 1, false, false) ||
+		m.Read(base, b) == nil || m.WritablePrefix(base+pageSize-1, 2) != 0 ||
+		m.WritablePrefix(base+pageSize, 1) != 1 {
+		t.Fatal("guard page")
+	}
+	b[0] = 0
+	if !m.Protect(base, 1, true, true) || m.Read(base, b) != nil || b[0] != 42 {
+		t.Fatal("restored permissions lost data")
+	}
+	if !m.Unmap(base+pageSize, 1) || m.Protect(base, 3*pageSize, true, false) ||
+		m.Write(base, b) == nil || m.Write(base+2*pageSize, b) != nil || m.dynamicPages != 2 {
+		t.Fatal("protection across hole")
+	}
+	if m.Protect(base, ^uint64(0), true, true) || m.Protect(base+1, 1, true, true) || m.Write(base, b) == nil {
+		t.Fatal("invalid range changed permissions")
+	}
+	if !m.Protect(img.Entry, 1, true, false) || m.Read(img.Entry+176, b) == nil {
+		t.Fatal("extended ELF segment")
+	}
+	if n, err := m.Fetch(img.Entry, b); n != 0 || err == nil {
+		t.Fatal("executed read-only page")
+	}
+	middle := uint64(stackTop - 2*pageSize)
+	if !m.Protect(middle, 1, true, false) || m.WritablePrefix(middle-1, 2) != 1 ||
+		m.Write(middle+pageSize, b) != nil || m.Write(middle, b) == nil {
+		t.Fatal("stack split")
+	}
+	if addr, ok := m.MapAnonymous(0, 1, true, true, false); !ok || addr != stackTop-stackSize-pageSize {
+		t.Fatalf("mapping after split stack: %#x", addr)
+	}
+}
+
 func TestAnonymousMappings(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {

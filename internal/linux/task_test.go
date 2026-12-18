@@ -95,6 +95,9 @@ func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")
 }
 func (data) Unmap(uint64, uint64) bool { panic("unexpected munmap on a fixed test buffer") }
+func (data) Protect(uint64, uint64, bool, bool) bool {
+	panic("unexpected mprotect on a fixed test buffer")
+}
 
 func (d data) Write(addr uint64, src []byte) error {
 	if addr > uint64(len(d)) || uint64(len(src)) > uint64(len(d))-addr {
@@ -102,6 +105,20 @@ func (d data) Write(addr uint64, src []byte) error {
 	}
 	copy(d[addr:], src)
 	return nil
+}
+
+func TestProtectArguments(t *testing.T) {
+	task := NewTask(nil, io.Discard, io.Discard)
+	for _, tc := range []struct {
+		addr, size, prot uint64
+		want             int64
+	}{
+		{1, 0, 1, einval}, {0, 0, 1, 0}, {0, 1, 8, einval}, {0, 1, 5, enosys},
+	} {
+		if got := task.mprotect(tc.addr, tc.size, tc.prot); got != tc.want {
+			t.Errorf("mprotect %+v = %d", tc, got)
+		}
+	}
 }
 
 func TestArchPrctl(t *testing.T) {
