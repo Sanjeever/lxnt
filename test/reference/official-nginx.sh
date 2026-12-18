@@ -141,14 +141,24 @@ for n in "${requests[@]}"; do
   if [[ $1 == lxnt ]]; then cmp "$ref/page$n" "$out/page$n"; fi
 done
 cmp "$out/page1" "$out/page2"
-test "$(grep -Fc '"GET / HTTP/1.1" 200 ' "$out/stdout")" = "${#requests[@]}"
+bytes=$(wc -c <"$out/page1")
+test "$(grep -Fc "\"GET / HTTP/1.1\" 200 $((bytes)) " "$out/stdout")" = "${#requests[@]}"
 if [[ $check != startup ]]; then
   cmp "$out/page1" "$out/page3"
   grep -q 'SIGHUP' "$out/stderr"
   grep -q 'SIGQUIT' "$out/stderr"
   grep -q 'gracefully shutting down' "$out/stderr"
-  awk '/reconfiguring/ {reload=1} /start worker process [0-9]/ {if (reload && !seen[$NF]) new=1; seen[$NF]=1}
-       END {exit !new}' "$out/stderr"
+  awk '
+    /reconfiguring/ {reload=1}
+    /start worker process [0-9]+$/ {
+      if (reload && !started[$NF]) replacement=1
+      started[$NF]=1
+    }
+    /worker process [0-9]+ exited with code 0$/ {exited[$(NF-4)]=1}
+    END {
+      if (!replacement) exit 1
+      for (pid in started) if (!exited[pid]) exit 1
+    }' "$out/stderr"
   test "$status" = 0
   "$cli" logs "$state" >"$out/logs" 2>"$out/errors"
   cmp "$out/stdout" "$out/logs"

@@ -20,9 +20,6 @@ on:
       - '.github/workflows/official-nginx.yml'
   workflow_dispatch:
 
-env:
-  CHECK: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'startup' }}
-
 permissions:
   contents: read
 
@@ -40,7 +37,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y skopeo
           fi
-          bash test/reference/official-nginx.sh linux "$CHECK"
+          bash test/reference/official-nginx.sh linux full
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: official-nginx
@@ -63,9 +60,12 @@ jobs:
         with:
           name: official-nginx
           path: .tmp/official-nginx
-      - name: Compare nginx on Windows with Linux
+      - name: Compare both nginx lifecycles on Windows with Linux
         shell: bash
-        run: bash test/reference/official-nginx.sh lxnt "$CHECK"
+        run: bash test/reference/official-nginx.sh lxnt full
+      - name: Check interpreter cancellation separately
+        shell: bash
+        run: bash test/reference/official-nginx.sh lxnt startup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || failure()
         with:
