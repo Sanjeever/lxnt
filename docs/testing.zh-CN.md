@@ -9,7 +9,7 @@
 | 命令 | 验证范围 |
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
-| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 23 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
+| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 24 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
 | `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 9 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
@@ -55,6 +55,8 @@ Redis 用例使用固定摘要的 Alpine 3.21 Redis 7.2.11 APK，搭配 Alpine 3
 $root = '.tmp/guests/alpine'
 .\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
 ```
+
+Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET，执行 SHUTDOWN NOSAVE 并确认监听端口释放。Windows 验证版本查询和 [epoll 管道用例](../test/fixtures/epoll.s)。Windows 上的 Redis 服务尚待验证。
 
 ## 差分测试
 

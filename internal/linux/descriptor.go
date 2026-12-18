@@ -19,12 +19,14 @@ type fdEntry struct {
 
 // 复制描述符时共享打开文件的偏移和状态，FD_CLOEXEC 仍由各描述符持有。
 type openFile struct {
-	kind    descriptor
-	node    uint16
-	cursor  uint32
-	flags   uint32
-	pipe    *pipe
-	readErr error
+	kind      descriptor
+	node      uint16
+	cursor    uint32
+	flags     uint32
+	pipe      *pipe
+	epoll     *eventSet
+	watchedBy map[*eventSet]struct{}
+	readErr   error
 }
 
 const (
@@ -36,6 +38,7 @@ const (
 	fileFD
 	pipeReadFD
 	pipeWriteFD
+	epollFD
 )
 
 const (
@@ -118,12 +121,12 @@ func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
 }
 
 func (t *Task) setFD(fd uint32, entry fdEntry) {
-	if old := t.fds[fd].openFile; old != nil && old.pipe != nil {
-		old.pipe.ref(old.kind, -1)
+	if old := t.fds[fd].openFile; old != nil {
+		old.ref(-1)
 	}
 	t.fds[fd] = entry
-	if entry.openFile != nil && entry.pipe != nil {
-		entry.pipe.ref(entry.kind, 1)
+	if entry.openFile != nil {
+		entry.openFile.ref(1)
 	}
 }
 

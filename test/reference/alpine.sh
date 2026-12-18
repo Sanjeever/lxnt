@@ -84,7 +84,7 @@ cp caller libadd.so ../results/
 
 curl -fsSL --proto '=https' --max-time 60 "$REDIS_URL" -o redis.apk
 echo "$REDIS_SHA256  redis.apk" | sha256sum --check
-tar --ignore-zeros -xzf redis.apk usr/bin/redis-server
+tar --ignore-zeros -xzf redis.apk usr/bin/redis-server usr/bin/redis-cli
 tar -xzf root.tar.gz ./usr/lib/libcrypto.so.3 ./usr/lib/libssl.so.3
 sha256sum usr/bin/redis-server usr/lib/libcrypto.so.3 usr/lib/libssl.so.3 | tee ../results/redis.sha256
 readelf -dW usr/bin/redis-server
@@ -100,3 +100,27 @@ cat ../results/redis.out
 test "$status" -eq 0
 grep -F 'Redis server v=7.2.11 ' ../results/redis.out
 test ! -s ../results/redis.err
+
+# Linux service baseline. Keep the server log and syscall trace out of the portable snapshots.
+port=16379
+timeout -k 2s 15s env -i "$tracer" -f -o server.trace ./ld-musl-x86_64.so.1 --library-path . ./redis-server \
+  --bind 127.0.0.1 --port "$port" --save '' --appendonly no >server.log 2>&1 &
+server=$!
+for attempt in {1..100}; do
+  if grep -q 'Ready to accept connections' server.log; then break; fi
+  if ! kill -0 "$server" 2>/dev/null; then break; fi
+  sleep 0.05
+done
+cat server.log
+grep -q 'Ready to accept connections' server.log
+client() {
+  timeout 3s env -i ./ld-musl-x86_64.so.1 --library-path . ./usr/bin/redis-cli --raw -h 127.0.0.1 -p "$port" "$@"
+}
+client SET lxnt-key LXNT | grep -Fx OK
+client GET lxnt-key | grep -Fx LXNT
+client SHUTDOWN NOSAVE
+wait "$server"
+grep -m 60 -E 'epoll_create|epoll_ctl|epoll_wait|epoll_pwait|socket\(|bind\(|listen\(|accept\(|clone\(' server.trace
+listeners=$(ss -H -ltn "sport = :$port")
+test -z "$listeners"
+echo "Redis exited and released loopback port $port"

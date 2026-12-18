@@ -54,6 +54,7 @@
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 单线程任务的线程号与进程号相同。 |
+| [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 支持水平触发的来宾管道事件，每条记录 12 字节，每个事件集最多注册 1024 项。复制的描述符共享事件集。需要阻塞的等待、非空信号掩码和边沿触发返回 ENOSYS。 |
 | `getdents64` | 217 | 每次打开根目录时创建独立游标，依次返回 `.`、`..` 和目录结束。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。注册时不访问该地址。当前没有共享地址空间的其他任务或 futex 等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |

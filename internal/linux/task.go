@@ -48,10 +48,15 @@ const (
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
+	sysEpollCreate   = 213
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
 	sysClockGettime  = 228
 	sysExitGroup     = 231
+	sysEpollWait     = 232
+	sysEpollCtl      = 233
+	sysEpollPwait    = 281
+	sysEpollCreate1  = 291
 	sysPrlimit64     = 302
 
 	archSetFS    = 0x1002
@@ -195,6 +200,22 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.chdir(c.args[0]))
 	case sysPoll:
 		complete(r, t.poll(c.args[0], uint32(c.args[1]), int32(c.args[2])))
+	case sysEpollCreate:
+		if int32(c.args[0]) <= 0 {
+			complete(r, einval)
+		} else {
+			complete(r, t.epollCreate(0))
+		}
+	case sysEpollCreate1:
+		complete(r, t.epollCreate(uint32(c.args[0])))
+	case sysEpollCtl:
+		complete(r, t.epollCtl(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2]), c.args[3]))
+	case sysEpollWait, sysEpollPwait:
+		if c.number == sysEpollPwait && c.args[4] != 0 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.epollWait(uint32(c.args[0]), c.args[1], int32(c.args[2]), int32(c.args[3])))
+		}
 	case sysPipe:
 		complete(r, t.pipe(c.args[0]))
 	case sysDup:

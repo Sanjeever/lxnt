@@ -6,6 +6,8 @@
 
 ## Verified
 
+- **Epoll.** The [pipe fixture](test/fixtures/epoll.s) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50212413928) on Windows 10.0.26100 x64 with the Go interpreter. Full verification covers 24 ELF, ten BusyBox and nine Alpine cases. On Linux Redis completed SET, GET and SHUTDOWN NOSAVE and released port 16379. The trace shows epoll_create1, pipe and socket registration, and three thread clones.
+
 - **Monotonic time and descriptor limits.** The Go runner and CLI on Windows x64 matched the [Linux fixture](https://github.com/Sanjeever/lxnt/actions/runs/50211763090) with NOFILE 1024:1024. Lowering the soft limit stopped allocation. Restoring it succeeded and raising the hard limit failed with EPERM. Redis now initializes its monotonic clock. Full verification covers 23 ELF, ten BusyBox and nine Alpine cases.
 
 - **Redis version.** Windows 10.0.26100 x64 matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50210044716) for [Redis 7.2.11](docs/testing.md#alpine-user-space) with the Go interpreter and 20 million instructions. Build `d6aa7105286907c6`, status 0, empty stderr and diagnostics. Full verification covers 22 ELF, ten static BusyBox and nine Alpine cases.
@@ -21,7 +23,7 @@
 
 ## Next actions
 
-1. Replace `--version` in the [test command](docs/testing.md#alpine-user-space) with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis reduces maxclients to 992, then exits 1 with ENOSYS creating its event loop. Trace the event API on Linux and verify descriptor readiness and lifetime.
+1. Replace `--version` in the [test command](docs/testing.md#alpine-user-space) with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. On Windows Redis passes event loop creation. The interpreter stops at musl `0x400000062fc5`, FLD m64fp followed by FSTP m80fp. Verify x87 conversions against Linux.
 2. Verify SET, GET, shutdown and port cleanup separately from persistence.
 
 ## Pending verification

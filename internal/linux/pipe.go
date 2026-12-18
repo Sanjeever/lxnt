@@ -8,15 +8,37 @@ import (
 
 const pipeCapacity = 64 << 10
 
+const (
+	in      = 0x001 | 0x040
+	out     = 0x004 | 0x100
+	pollErr = 0x008
+	hup     = 0x010
+	invalid = 0x020
+)
+
+func (f *openFile) pipeEvents(events uint16) uint16 {
+	p := f.pipe
+	var result uint16
+	if f.kind == pipeReadFD {
+		if p.data.Len() > 0 {
+			result = events & in
+		}
+		if p.writers == 0 {
+			result |= hup
+		}
+	} else {
+		if p.data.Len() < pipeCapacity {
+			result = events & out
+		}
+		if p.readers == 0 {
+			result |= pollErr
+		}
+	}
+	return result
+}
+
 // poll 处理能立即确定结果的来宾描述符，不阻塞宿主。
 func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
-	const (
-		in      = 0x001 | 0x040
-		out     = 0x004 | 0x100
-		pollErr = 0x008
-		hup     = 0x010
-		invalid = 0x020
-	)
 	if count > t.nofile.soft {
 		return einval
 	}
@@ -35,22 +57,8 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 				result = invalid
 			case fileFD:
 				result = events & (in | out)
-			case pipeReadFD:
-				p := t.fds[fd].pipe
-				if p.data.Len() > 0 {
-					result = events & in
-				}
-				if p.writers == 0 {
-					result |= hup
-				}
-			case pipeWriteFD:
-				p := t.fds[fd].pipe
-				if p.data.Len() < pipeCapacity {
-					result = events & out
-				}
-				if p.readers == 0 {
-					result |= pollErr
-				}
+			case pipeReadFD, pipeWriteFD:
+				result = t.fds[fd].pipeEvents(events)
 			default:
 				return enosys
 			}

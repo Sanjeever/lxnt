@@ -9,7 +9,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | Command | Coverage |
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
-| `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 23 Linux fixtures including a two-layer OCI image and check malformed input. |
+| `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 24 Linux fixtures including a two-layer OCI image and check malformed input. |
 | `.\verify.ps1 -Full` | Include ten static BusyBox cases and nine Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
@@ -55,6 +55,8 @@ The Redis case uses the pinned Alpine 3.21 Redis 7.2.11 APK with the Alpine 3.22
 $root = '.tmp/guests/alpine'
 .\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
 ```
+
+On Linux the Alpine job also starts Redis on loopback, checks SET and GET, requests SHUTDOWN NOSAVE and confirms that the listening port is free. Windows verifies the version query and [epoll pipe fixture](../test/fixtures/epoll.s). Redis service operation on Windows remains pending.
 
 ## Differential tests
 

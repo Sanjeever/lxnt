@@ -54,6 +54,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `gettid` | 186 | Each process’s single thread has the same ID as its process. |
+| [`epoll_create`, `epoll_create1`, `epoll_ctl`, `epoll_wait`, `epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213, 291, 233, 232, 281 | Level-triggered guest pipe events with 12-byte records and up to 1024 registrations per set. Duplicates share the event set. Waits that would block, non-null signal masks and edge triggering return ENOSYS. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
 | `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |

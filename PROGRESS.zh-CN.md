@@ -6,6 +6,8 @@
 
 ## 已验证
 
+- **Epoll。** Windows 10.0.26100 x64 上的 Go 解释器运行[管道用例](test/fixtures/epoll.s)，与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50212413928) 一致。完整验证覆盖 24 个 ELF、10 个 BusyBox 和 9 个 Alpine 用例。Linux 上的 Redis 完成 SET、GET 和 SHUTDOWN NOSAVE，释放端口 16379。跟踪记录显示 epoll_create1、管道和套接字注册，以及三次线程创建。
+
 - **单调时钟和描述符上限。** Windows x64 上的 Go 运行器和 CLI 与 NOFILE 为 1024:1024 的 [Linux 用例](https://github.com/Sanjeever/lxnt/actions/runs/50211763090)一致。降低软上限后无法再分配描述符，恢复成功，提高硬上限返回 EPERM。Redis 已能初始化单调时钟。完整验证覆盖 23 个 ELF、10 个 BusyBox 和 9 个 Alpine 用例。
 
 - **Redis 版本查询。** Windows 10.0.26100 x64 上的 Go 解释器使用两千万条指令预算，运行 [Redis 7.2.11](docs/testing.zh-CN.md#alpine-用户空间)，与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50210044716) 一致。构建标识 `d6aa7105286907c6`，退出 0，标准错误和诊断为空。完整验证覆盖 22 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
@@ -21,7 +23,7 @@
 
 ## 下一步
 
-1. 将[测试命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 将 maxclients 调整为 992，随后创建事件循环时收到 ENOSYS，退出 1。跟踪 Linux 事件接口，验证描述符就绪状态和生命周期。
+1. 将[测试命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Windows 上的 Redis 已通过事件循环创建。解释器在 musl 的 `0x400000062fc5` 停止，指令为 FLD m64fp，紧接 FSTP m80fp。对照 Linux 验证 x87 转换。
 2. 验证 SET、GET、关闭和端口释放，单独检查持久化。
 
 ## 待验证
