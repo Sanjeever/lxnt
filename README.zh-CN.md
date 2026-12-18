@@ -29,6 +29,15 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 
 使用 `--executable <路径>` 按文件名导入可信程序，供来宾调用 `execve`。该选项与 `--file` 共用快照配额。来宾路径不会触发宿主文件查找。
 
+## 运行本地 OCI 示例
+
+按上文解压参考文件后，运行这份可信的双层 Linux amd64 镜像。每次运行输出 `OK`，退出 28。详见[镜像限制](docs/architecture.zh-CN.md#本地-oci-镜像)。
+
+```powershell
+.\.tmp\lxnt.exe run --digest sha256:d68a82180f2cba5d3c92c67a16555defb24a863cca4e54450855f44f6c5676b1 .tmp/example/image
+$LASTEXITCODE
+```
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

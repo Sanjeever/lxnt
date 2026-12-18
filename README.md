@@ -29,6 +29,15 @@ The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 
 Use `--executable <path>` to import a trusted program for guest `execve` under its basename. It shares the snapshot limits with `--file`. Guest paths never trigger host file lookup.
 
+## Run the local OCI example
+
+After extracting the reference above, run this trusted two-layer Linux amd64 image. Each invocation prints `OK` and exits 28. See [layout limits](docs/architecture.md#local-oci-images).
+
+```powershell
+.\.tmp\lxnt.exe run --digest sha256:d68a82180f2cba5d3c92c67a16555defb24a863cca4e54450855f44f6c5676b1 .tmp/example/image
+$LASTEXITCODE
+```
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

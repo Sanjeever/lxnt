@@ -2,7 +2,7 @@
 
 [简体中文](architecture.zh-CN.md) · [Home](../README.md)
 
-The first program enters through a local ELF runner. Later, an OCI frontend will resolve an image, assemble the guest filesystem and pass the entry point, arguments, environment and working directory to the same runner.
+Local ELF programs and OCI images share a runner. The OCI frontend resolves an image, assembles the guest filesystem and passes the executable, argument vector and environment to the runner.
 
 ```text
 Local ELF or OCI process configuration
@@ -41,6 +41,14 @@ The runner executes one guest task at a time. On fork it copies the CPU state an
 Parent and child have separate descriptor tables. Entries refer to shared open files, including their offsets and pipe endpoints. Each invocation has its own in-memory root. Children can create files that the parent reads, while imported snapshots stay read-only. The [ABI reference](linux-abi.md) lists limits on forks, pipe capacity and file storage.
 
 Before accepting third-party workloads, evaluate a restricted worker process with a separate supervisor. Measure any cross-process cost on the syscall path. See [security](security.md) and [execution backends](execution-backends.md).
+
+## Local OCI images
+
+`lxnt run --digest sha256:<hash> <layout>` selects a direct manifest descriptor in a trusted [OCI layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md). It verifies SHA-256 and size before using each blob, then checks each uncompressed layer against the config DiffID. Each JSON file is limited to 1 MiB. Up to 32 tar or gzip layers may total 32 MiB stored and 32 MiB expanded.
+
+The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts) to lower layers before adding the current files. The flat root accepts up to 256 regular files and 16 MiB of data with UID and GID 1000 and mode 0444 or 0555. Each run gets a fresh in-memory file table.
+
+The Linux amd64 profile combines Entrypoint and Cmd, passes Env and requires a command path like `/app` or `./app`. It supports working directory `/` and guest identity 1000:1000, the runner's default. Use static or self-relocating executables. Registry pulls, nested indexes, subdirectories, links and volumes are unsupported.
 
 ## From runner to engine
 

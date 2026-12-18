@@ -37,8 +37,11 @@ function Test-ReferenceInputs($suite, $directory) {
 }
 
 function Get-ReferenceFiles($directory) {
-    Get-ChildItem -LiteralPath $directory -File | Where-Object Name -ne 'build.txt' | ForEach-Object {
-        "$((Get-FileHash -LiteralPath $_.FullName).Hash)  $($_.Name)"
+    Get-ChildItem -LiteralPath $directory -File -Recurse | ForEach-Object {
+        $relative = $_.FullName.Substring($directory.Length + 1)
+        if ($relative -ne 'build.txt') {
+            "$((Get-FileHash -LiteralPath $_.FullName).Hash)  $relative"
+        }
     }
 }
 

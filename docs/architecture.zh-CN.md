@@ -2,7 +2,7 @@
 
 [English](architecture.md) · [首页](../README.zh-CN.md)
 
-首个程序通过本地 ELF 运行器启动。未来 OCI 前端负责解析镜像、组装来宾文件系统，再将入口程序、参数、环境变量和工作目录交给同一个运行器。
+本地 ELF 程序和 OCI 镜像共用运行器。OCI 前端解析镜像、组装来宾文件系统，再将可执行文件、参数和环境交给运行器。
 
 ```text
 本地 ELF 或 OCI 进程配置
@@ -41,6 +41,14 @@
 父子进程各有独立的描述符表，表项指向共享的打开文件，文件偏移和管道端点也随之共享。每次运行都使用独立的内存根目录。父进程可读取子进程创建的文件，导入快照保持只读。[ABI 说明](linux-abi.zh-CN.md)列出子进程数量、管道容量和文件存储上限。
 
 在接受第三方工作负载之前，评估由独立监督进程管理受限工作进程的方案，测量系统调用路径中的跨进程开销。参见[安全边界](security.zh-CN.md)和[执行后端](execution-backends.zh-CN.md)。
+
+## 本地 OCI 镜像
+
+`lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量和解压总量各限 32 MiB。
+
+前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。单层根目录最多容纳 256 个普通文件，合计 16 MiB，UID 和 GID 均为 1000，权限为 0444 或 0555。每次运行创建独立内存文件表。
+
+Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env，要求命令路径形如 `/app` 或 `./app`。工作目录为 `/`，来宾身份为运行器默认的 1000:1000。可运行静态或自行重定位的程序。尚不支持仓库拉取、嵌套索引、子目录、链接和卷。
 
 ## 从运行器到容器引擎
 

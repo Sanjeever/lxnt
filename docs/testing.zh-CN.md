@@ -9,7 +9,7 @@
 | 命令 | 验证范围 |
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
-| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 21 个 ELF 用例，检查异常输入。 |
+| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 22 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
 | `.\verify.ps1 -Full` | 加测 9 个静态 BusyBox 用例和 8 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
@@ -32,6 +32,10 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 ```
 
 运行前替换尖括号内的占位符。刷新目录可以单独包含 `elf/`，也可以同时包含 `elf/`、`busybox/` 和 `alpine/`。脚本先用当前代码验证下载结果，再替换有变化的 ZIP。审查变更并随源码一起提交。禁止用 LXNT 输出生成预期结果。确认更新后的版本通过新一轮 CI。
+
+## 本地 OCI 镜像
+
+[Linux 参考脚本](../test/reference/elf.sh)将 [oci.s](../test/fixtures/oci.s) 编译产物和旧文件 `state` 放入 gzip 层，再用 tar 层中的 whiteout 删除 `state`。Linux 在没有 `state` 的工作目录中用相同参数和环境直接运行 ELF。Windows 比对镜像内外的 ELF，复用同一份已加载镜像运行两次，再通过 CLI 运行两次。每次都应确认 `state` 不存在，创建文件并写入环境变量值，读回后输出 `OK`，退出 28。CI 递归比较镜像目录内的全部文件，包括固定摘要的清单。
 
 ## 静态 BusyBox
 

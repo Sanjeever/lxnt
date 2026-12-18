@@ -7,7 +7,7 @@ mkdir -p .tmp/reference
   uname -srmo
   as --version
   ld --version
-  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec; do
+  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec oci; do
     echo "$name"
     as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
     ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
@@ -47,6 +47,45 @@ printf '%s\n' "$status" >file.exit.txt
 test "$status" -eq 0
 cmp sample.bin file.stdout.bin
 test ! -s file.stderr.bin
+
+mkdir -p image/blobs/sha256 ../lower ../upper
+cp oci ../lower/
+chmod 555 ../lower/oci
+printf old >../lower/state
+chmod 444 ../lower/state
+touch ../upper/.wh.state
+chmod 444 ../upper/.wh.state
+tar_flags=(--format=ustar --mtime=@0 --owner=1000 --group=1000 --numeric-owner)
+tar "${tar_flags[@]}" -cf ../lower.tar -C ../lower oci state
+tar "${tar_flags[@]}" -cf ../upper.tar -C ../upper .wh.state
+gzip -n -c ../lower.tar >../lower.tar.gz
+descriptor() {
+  local hash
+  hash=$(sha256sum "$1" | cut -d' ' -f1)
+  cp "$1" "image/blobs/sha256/$hash"
+  jq -cn --arg type "application/vnd.oci.image.$2" --arg hash "sha256:$hash" --argjson size "$(stat -c %s "$1")" \
+    '{mediaType:$type,digest:$hash,size:$size}'
+}
+lower=$(descriptor ../lower.tar.gz layer.v1.tar+gzip)
+upper=$(descriptor ../upper.tar layer.v1.tar)
+jq -cn --arg base "sha256:$(sha256sum ../lower.tar | cut -d' ' -f1)" --argjson upper "$upper" \
+  '{architecture:"amd64",os:"linux",config:{User:"1000:1000",Entrypoint:["./oci"],Cmd:["state"],Env:["X=OK"],WorkingDir:"/"},rootfs:{type:"layers",diff_ids:[$base,$upper.digest]}}' >../config.json
+config=$(descriptor ../config.json config.v1+json)
+jq -cn --argjson config "$config" --argjson lower "$lower" --argjson upper "$upper" \
+  '{schemaVersion:2,config:$config,layers:[$lower,$upper]}' >../manifest.json
+manifest=$(descriptor ../manifest.json manifest.v1+json)
+jq -cn --argjson manifest "$manifest" '{schemaVersion:2,manifests:[$manifest]}' >image/index.json
+printf '{"imageLayoutVersion":"1.0.0"}\n' >image/oci-layout
+echo "$manifest"
+status=0
+timeout 5s env -i X=OK ./oci state >oci.stdout.bin 2>oci.stderr.bin || status=$?
+printf '%s\n' "$status" >oci.exit.txt
+test "$status" -eq 28
+printf OK | cmp - oci.stdout.bin
+cmp state oci.stdout.bin
+test ! -s oci.stderr.bin
+rm state
+
 mkdir ../empty
 status=0
 (cd ../empty && timeout 5s ../reference/directory) >directory.stdout.bin 2>directory.stderr.bin || status=$?

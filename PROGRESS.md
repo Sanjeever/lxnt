@@ -6,6 +6,8 @@
 
 ## Verified
 
+- **Local OCI check.** Windows 10.0.26100 x64 matched the [native ELF](https://github.com/Sanjeever/lxnt/actions/runs/50207413574) with the Go interpreter. The [two-layer example](README.md#run-the-local-oci-example) printed `OK` and exited 28 twice from one image and twice via the CLI. Standard verification now checks 22 ELF fixtures.
+
 - **Phase 2.** The Go interpreter on Windows 10.0.26100 x64 matched [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50206743696) at `13f9b0c`. Alpine 3.22.8 musl loaded BusyBox `cat` in a shell child. The pipeline wrote `LXNT\n` to `result.bin` and exited 37. A separate PIE called `./libadd.so` and exited 27. Both had empty streams and diagnostics. [Full verification](docs/testing.md) covers 21 ELF, nine static BusyBox and eight Alpine cases including RELRO, redirection and image replacement.
 - **Phase 1.** [Static BusyBox 1.35.0](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) matched Linux for echo, cat and ls, including binary input, missing files and a nonempty directory.
 - **Phase 0.** [ELF fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) passed the Go runner and CLI checks. Malformed input returned 125 with separate diagnostics. See the [instruction subset](docs/execution-backends.md), [Linux ABI](docs/linux-abi.md) and [startup baseline](docs/performance.md#phase-0-baseline).
@@ -13,9 +15,9 @@
 
 ## Next actions
 
-1. Resolve an OCI layout by manifest digest and verify config, layer sizes, digests and uncompressed DiffIDs.
-2. Apply whiteouts in memory. Run the configured command twice and verify independent writable state.
+1. Confirm the pinned layout and independent writable state on main CI.
+2. Start Phase 4 with a bounded loopback HTTP workload and a Linux reference.
 
 ## Pending verification
 
-OCI execution, concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.
+Registry pulls, general-purpose root filesystems, networking, concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.

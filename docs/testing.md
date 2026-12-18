@@ -9,7 +9,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | Command | Coverage |
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
-| `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 21 Linux fixtures and check malformed input. |
+| `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 22 Linux fixtures including a two-layer OCI image and check malformed input. |
 | `.\verify.ps1 -Full` | Include nine static BusyBox cases and eight Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
@@ -32,6 +32,10 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 ```
 
 Replace angle-bracket placeholders before running. The refresh directory must contain `elf/` alone or all three directories `elf/`, `busybox/` and `alpine/`. Refresh tests the downloaded data against the checkout before replacing changed ZIPs. Review the changed files and include them with their source changes. Never generate expected bytes from LXNT. Confirm a fresh CI pass on the updated revision.
+
+## Local OCI image
+
+The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixtures/oci.s) and an old `state` file in a gzip layer. A tar layer removes `state` with a whiteout. Linux runs the ELF directly with the same argument and environment in a clean working directory. Windows checks the embedded ELF against that executable, runs twice with the same loaded image and twice via the CLI. Each invocation must find `state` missing, create it, write the environment value and read back `OK` on stdout with status 28. CI compares all nested layout files, including the pinned manifest.
 
 ## Static BusyBox
 

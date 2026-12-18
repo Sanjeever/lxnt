@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/Sanjeever/lxnt/internal/runner"
 )
 
@@ -23,9 +24,22 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... [--executable path]... <elf> [args...]", "execution failed"
+	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]", "执行失败"
+		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
+	}
+	if len(args) == 4 && args[0] == "run" && args[1] == "--digest" {
+		p, err := oci.Load(args[3], args[2])
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		status, err := runner.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		return int(status)
 	}
 	if len(args) < 2 || args[0] != "exec" {
 		fmt.Fprintln(diag, usage)

@@ -1,0 +1,60 @@
+package oci
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
+)
+
+type Process struct {
+	Argv, Env []string
+	ELF       []byte
+	Files     []linux.File
+}
+
+func Load(dir, pin string) (*Process, error) {
+	img, err := resolve(dir, pin)
+	if err != nil {
+		return nil, err
+	}
+	return img.process()
+}
+
+func (img *image) process() (*Process, error) {
+	c := img.config
+	if c.WorkingDir != "" && c.WorkingDir != "/" {
+		return nil, fmt.Errorf("unsupported working directory %q", c.WorkingDir)
+	}
+	if c.User != "" && c.User != "1000" && c.User != "1000:1000" {
+		return nil, fmt.Errorf("unsupported image user %q", c.User)
+	}
+	if len(c.Volumes) != 0 {
+		return nil, fmt.Errorf("image volumes are unsupported")
+	}
+	argv := slices.Concat(c.Entrypoint, c.Cmd)
+	if len(argv) == 0 || argv[0] == "" {
+		return nil, fmt.Errorf("missing image command")
+	}
+	name, ok := strings.CutPrefix(argv[0], "/")
+	if !ok {
+		name, ok = strings.CutPrefix(argv[0], "./")
+	}
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return nil, fmt.Errorf("expected an explicit executable path in the guest root, got %q", argv[0])
+	}
+	files, err := assemble(img.layers)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		if file.Name == name {
+			if !file.Executable {
+				return nil, fmt.Errorf("image command %q is not executable", argv[0])
+			}
+			return &Process{Argv: argv, Env: c.Env, ELF: file.Data, Files: files}, nil
+		}
+	}
+	return nil, fmt.Errorf("image command %q not found", argv[0])
+}

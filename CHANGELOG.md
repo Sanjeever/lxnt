@@ -6,6 +6,8 @@
 
 ### Added
 
+- Run a trusted local Linux amd64 OCI layout with `lxnt run --digest sha256:<hash> <layout>`. Verify layers, apply whiteouts and start the configured command with fresh writable state. See [supported layouts](docs/architecture.md#local-oci-images).
+
 - Import trusted programs with `--executable` for guest `execve`. Image replacement copies arguments and environment and closes descriptors marked close-on-exec.
 - Load an explicitly imported shared object through musl and run an Alpine shell pipeline with external BusyBox `cat` and file redirection.
 - Run trusted static Linux x86-64 ELF fixtures with `lxnt exec <elf> [args...]`. The Go interpreter supports a limited instruction set, stdin reads, stdout and stderr writes, heap resizing, private anonymous mappings, data page protection with `mprotect`, file metadata, signal masks, unprivileged guest user and group IDs, `getpid`, `gettid`, `set_tid_address`, `exit`, `exit_group` and guest FS base access via `arch_prctl`.

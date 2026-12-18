@@ -10,7 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/oci"
 )
+
+const imagePin = "sha256:d68a82180f2cba5d3c92c67a16555defb24a863cca4e54450855f44f6c5676b1"
 
 var fixtures = []string{"hello", "bad-fd", "bad-address", "unknown", "exit-group", "binary", "argv", "auxv", "fs", "tid", "credentials", "sigmask", "stat", "heap", "mapping", "input", "directory", "file", "pie", "process", "exec"}
 
@@ -40,6 +44,24 @@ func TestLinuxFixtures(t *testing.T) {
 	if dir == "" {
 		t.Skip("set LXNT_REFERENCE to the complete Linux artifact directory")
 	}
+	t.Run("oci", func(t *testing.T) {
+		p, err := oci.Load(filepath.Join(dir, "image"), imagePin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		elf, err := os.ReadFile(filepath.Join(dir, "oci"))
+		if err != nil || !bytes.Equal(p.ELF, elf) {
+			t.Fatalf("image differs from Linux executable: %v", err)
+		}
+		for range 2 {
+			var out, errout bytes.Buffer
+			status, err := ExecRoot(p.ELF, p.Argv, p.Env, p.Files, input("oci"), &out, &errout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkOutput(t, dir, "oci", out.Bytes(), errout.Bytes(), int(status))
+		}
+	})
 	for _, name := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			f, err := os.Open(filepath.Join(dir, name))
@@ -93,6 +115,20 @@ func TestCLI(t *testing.T) {
 	if dir == "" || cli == "" {
 		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
 	}
+	t.Run("oci", func(t *testing.T) {
+		layout := filepath.Join(dir, "image")
+		for range 2 {
+			out, errout, status, log := runCLI(t, cli, input("oci"), "run", "--digest", imagePin, layout)
+			if len(log) != 0 {
+				t.Fatalf("diagnostics: %s", log)
+			}
+			checkOutput(t, dir, "oci", out, errout, status)
+		}
+		out, errout, status, log := runCLI(t, cli, input("oci"), "run", "--digest", "latest", layout)
+		if status != 125 || len(out)+len(errout) != 0 || !bytes.Contains(log, []byte("sha256")) {
+			t.Fatalf("unverified image: status %d, stdout %q, stderr %q, diagnostics %q", status, out, errout, log)
+		}
+	})
 	for _, name := range append(fixtures, "build.txt") {
 		t.Run(name, func(t *testing.T) {
 			args := []string{"exec"}

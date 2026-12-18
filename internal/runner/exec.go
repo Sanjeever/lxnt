@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"io"
+	"slices"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 	"github.com/Sanjeever/lxnt/internal/linux"
@@ -27,16 +28,31 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	m, err := img.Map(argv...)
+	files, err := snapshot(program.Files, program.Executables)
+	if err != nil {
+		return 0, nil, err
+	}
+	return start(img, argv, nil, files, stdin, stdout, stderr)
+}
+
+// ExecRoot 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
+func ExecRoot(elf []byte, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
+	img, err := loader.Read(bytes.NewReader(elf))
+	if err != nil {
+		return 0, err
+	}
+	status, _, err := start(img, argv, env, slices.Clone(files), stdin, stdout, stderr)
+	return status, err
+}
+
+func start(img *loader.Image, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+	m, err := img.MapEnv(argv, env)
 	if err != nil {
 		return 0, nil, err
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, instructionLimit)
 	task := linux.NewTask(m, stdout, stderr)
-	task.Files, err = snapshot(program.Files, program.Executables)
-	if err != nil {
-		return 0, nil, err
-	}
+	task.Files = files
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()
