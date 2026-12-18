@@ -21,6 +21,8 @@ func listenPipe() (net.Listener, string, error) {
 	name := "lxnt-" + hex.EncodeToString(id[:])
 	// 使用受保护的 DACL，授权启动进程的用户。go-winio 拒绝远程客户端。
 	ln, err := winio.ListenPipe("\\\\.\\pipe\\"+name, &winio.PipeConfig{
+		// Docker 在结束 stdin 时调用 CloseWrite，仍须继续接收两路输出。
+		MessageMode:        true,
 		SecurityDescriptor: "D:P(A;;GA;;;" + user.User.Sid.String() + ")",
 	})
 	if err != nil {

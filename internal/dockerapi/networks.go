@@ -148,10 +148,12 @@ func (n *session) removeNetwork(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "network "+id+" not found")
 		return
 	}
-	if len(n.containers) != 0 {
-		n.mu.Unlock()
-		failure(w, http.StatusConflict, "network is in use")
-		return
+	for _, c := range n.containers {
+		if c.network == n.current {
+			n.mu.Unlock()
+			failure(w, http.StatusConflict, "network is in use")
+			return
+		}
 	}
 	n.networkEvent("destroy")
 	n.current = nil

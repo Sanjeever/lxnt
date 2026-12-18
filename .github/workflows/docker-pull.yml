@@ -102,21 +102,19 @@ jobs:
                 (.RepoDigests | index($ref)) != null and .Size > 0) |
               {Id, RepoDigests, Size, Entrypoint: .Config.Entrypoint, Cmd: .Config.Cmd}'
           done
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
-            failed=0
-            for name in shell fresh; do
-              status=0
-              "$docker" run --rm -i "${refs[0]}" < ".tmp/linux/$name.stdin" \
-                > ".tmp/$name.stdout" 2> ".tmp/$name.stderr" || status=$?
-              echo "$status" > ".tmp/$name.status"
-              echo "$name exit $status"
-              cat ".tmp/$name.stdout"
-              cat ".tmp/$name.stderr" >&2
-              for field in status stdout stderr; do
-                diff -u ".tmp/linux/$name.$field" ".tmp/$name.$field" || failed=1
-              done
+          failed=0
+          for name in shell fresh; do
+            status=0
+            "$docker" run --rm -i "${refs[0]}" < ".tmp/linux/$name.stdin" \
+              > ".tmp/$name.stdout" 2> ".tmp/$name.stderr" || status=$?
+            echo "$status" > ".tmp/$name.status"
+            echo "$name exit $status"
+            cat ".tmp/$name.stdout"
+            cat ".tmp/$name.stderr" >&2
+            for field in status stdout stderr; do
+              diff -u ".tmp/linux/$name.$field" ".tmp/$name.$field" || failed=1
             done
-            remaining=$("$docker" ps -aq)
-            test -z "$remaining"
-            exit "$failed"
-          fi
+          done
+          remaining=$("$docker" ps -aq)
+          test -z "$remaining"
+          exit "$failed"

@@ -54,10 +54,13 @@ func TestSessionContainers(t *testing.T) {
 	for _, option := range []string{
 		`"Privileged":true`, `"Binds":["C:/tmp:/data"]`, `"PortBindings":{"80/tcp":[]}`,
 		`"Memory":4096`, `"NetworkMode":"other"`, `"Unknown":true`,
+		`"Devices":[{}]`, `"DnsSearch":["example.org"]`, `"PidsLimit":4`, `"MemorySwappiness":0`,
+		`"RestartPolicy":{"Name":"always"}`, `"LogConfig":{"Config":{"a":"b"}}`,
 	} {
 		request("POST", create+"one", strings.Replace(spec, `"NetworkMode":"demo"`, `"NetworkMode":"demo",`+option, 1), 400)
 	}
-	for _, option := range []string{`"Cmd":["/app"]`, `"Env":["X=y"]`, `"Entrypoint":[]`, `"User":"root"`, `"Tty":true`} {
+	for _, option := range []string{`"Cmd":["/app"]`, `"Env":["X=y"]`, `"Entrypoint":[]`, `"User":"root"`, `"Tty":true`,
+		`"Volumes":{"/data":{}}`, `"OpenStdin":true`} {
 		request("POST", create+"one", "{"+option+","+spec[1:], 400)
 	}
 	request("POST", create+"../one", spec, 400)

@@ -20,6 +20,8 @@
 
 ## 本地 Docker API
 
+使用 `docker run --rm -i` 时，管道在启动前接受一个非终端流连接，时限为 30 秒。默认网络隔离来宾套接字。自动移除会在退出后释放容器和日志，已连接的客户端和已登记的等待请求仍能读完结果。
+
 用 `lxnt api --pipe --allow-pull docker.io/library/<名称>@sha256:<摘要> ...` 授权下载可信的 linux/amd64 清单。连接该管道的任意客户端都能请求这些镜像。LXNT 申请匿名拉取令牌，忽略客户端仓库凭据，HTTPS 重定向时移除授权头。每次拉取限时两分钟，同一时间允许一次拉取。镜像限额按授权引用分别计算。
 
 `api --pipe` 每次创建新的 Windows 命名管道，通过[受保护的访问控制列表](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)授权进程用户 SID。[go-winio](https://github.com/microsoft/go-winio/blob/v0.6.2/pipe.go) 拒绝远程客户端。同一账户下的其他进程也可以连接。[Windows 测试](../cmd/lxnt/pipe_windows_test.go)读取实际管道 ACL。尚未使用第二个账户实测跨账户访问。

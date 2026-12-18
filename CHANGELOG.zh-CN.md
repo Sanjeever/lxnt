@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 通过 Windows 管道使用 `docker run --rm -i` 运行已校验镜像的原始命令。LXNT 转发标准输入，分开传输标准输出和标准错误，退出后自动移除容器。
+
 - 使用 `lxnt api --pipe --allow-pull 名称@sha256:<摘要> ...` 授权 Docker CLI 按固定摘要拉取 Docker Hub 官方镜像。镜像保留至管道会话退出。
 
 - `run --bind` 配合 `--bind-target` 可将只读文件挂载到镜像已有文件的位置，例如 Web 服务器的首页。

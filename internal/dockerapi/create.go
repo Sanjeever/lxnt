@@ -1,19 +1,23 @@
 package dockerapi
 
 import (
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 )
 
 // Docker 客户端会发送大量默认字段。只接受镜像原始命令和空的宿主配置。
 type createRequest struct {
-	Image                      string
-	Labels                     map[string]string
-	AttachStdout, AttachStderr bool
-	ExposedPorts               map[string]struct{}
+	Image                             string
+	Labels                            map[string]string
+	AttachStdout, AttachStderr        bool
+	AttachStdin, OpenStdin, StdinOnce bool
+	ExposedPorts                      map[string]struct{}
 	containerDefaults
 	HostConfig struct {
 		NetworkMode  string
+		AutoRemove   bool
 		ExtraHosts   []string
 		PortBindings map[string][]struct{ HostIP, HostPort string }
 		hostDefaults
@@ -28,28 +32,41 @@ type createRequest struct {
 
 type containerDefaults struct {
 	Hostname, Domainname, User, WorkingDir string
-	AttachStdin, Tty, OpenStdin, StdinOnce bool
-	Env, Cmd, Volumes, Entrypoint, OnBuild *struct{}
+	Tty                                    bool
+	Volumes                                struct{}
+	Env, Cmd, Entrypoint, OnBuild          *struct{}
 }
 
 type hostDefaults struct {
-	ContainerIDFile, VolumeDriver, CgroupnsMode, IpcMode, Cgroup, PidMode   string
-	UTSMode, UsernsMode, Isolation, CgroupParent, CpusetCpus, CpusetMems    string
-	AutoRemove, Privileged, PublishAllPorts, ReadonlyRootfs, OomKillDisable bool
-	ConsoleSize                                                             [2]int
-	LogConfig                                                               struct {
+	ContainerIDFile, VolumeDriver, CgroupnsMode, IpcMode, Cgroup, PidMode string
+	UTSMode, UsernsMode, Isolation, CgroupParent, CpusetCpus, CpusetMems  string
+	Privileged, PublishAllPorts, ReadonlyRootfs, OomKillDisable           bool
+	ConsoleSize                                                           [2]int
+	LogConfig                                                             struct {
 		Type   string
-		Config *struct{}
+		Config struct{}
 	}
 	RestartPolicy struct {
 		Name              string
 		MaximumRetryCount int
 	}
-	Binds, VolumesFrom, CapAdd, CapDrop, Dns, DnsOptions, DnsSearch, GroupAdd, Links, SecurityOpt                                 *struct{}
-	BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps                         *struct{}
-	Devices, DeviceCgroupRules, DeviceRequests, MemorySwappiness, PidsLimit, Ulimits, MaskedPaths, ReadonlyPaths                  *struct{}
-	OomScoreAdj, ShmSize, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                           int64
-	CpuRealtimePeriod, CpuRealtimeRuntime, MemoryReservation, MemorySwap, CpuCount, CpuPercent, IOMaximumIOps, IOMaximumBandwidth int64
+	Binds, VolumesFrom, CapAdd, CapDrop, Dns, GroupAdd, Links, SecurityOpt                                                                *struct{}
+	DeviceCgroupRules, DeviceRequests, Ulimits, MaskedPaths, ReadonlyPaths                                                                *struct{}
+	DnsOptions, DnsSearch, Devices, BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps emptyList
+	MemorySwappiness, PidsLimit                                                                                                           *int64
+	OomScoreAdj, ShmSize, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                                   int64
+	CpuRealtimePeriod, CpuRealtimeRuntime, MemoryReservation, MemorySwap, CpuCount, CpuPercent, IOMaximumIOps, IOMaximumBandwidth         int64
+}
+
+// Docker CLI 对部分未配置的选项发送空数组，Compose 则发送 null。
+type emptyList struct{}
+
+func (*emptyList) UnmarshalJSON(data []byte) error {
+	var items []json.RawMessage
+	if err := json.Unmarshal(data, &items); err != nil || len(items) != 0 {
+		return fmt.Errorf("expected an empty list")
+	}
+	return nil
 }
 
 type endpointDefaults struct {
@@ -62,7 +79,21 @@ func (r *createRequest) supported() bool {
 	h := r.HostConfig
 	endpoints := r.NetworkingConfig.EndpointsConfig
 	ep, ok := endpoints[h.NetworkMode]
-	if !ok || len(endpoints) != 1 || r.containerDefaults != (containerDefaults{}) ||
+	if h.MemorySwappiness != nil && *h.MemorySwappiness == -1 {
+		h.MemorySwappiness = nil
+	}
+	if h.PidsLimit != nil && *h.PidsLimit == 0 {
+		h.PidsLimit = nil
+	}
+	if h.RestartPolicy.Name == "no" {
+		h.RestartPolicy.Name = ""
+	}
+	if h.NetworkMode == "default" && len(endpoints) == 0 {
+		ok = true
+	}
+	if !ok || len(endpoints) > 1 || r.containerDefaults != (containerDefaults{}) ||
+		r.AttachStdin != r.OpenStdin || r.StdinOnce != r.OpenStdin ||
+		h.NetworkMode == "default" && len(ep.Aliases) != 0 ||
 		h.hostDefaults != (hostDefaults{}) || len(h.ExtraHosts) != 0 ||
 		ep.endpointDefaults != (endpointDefaults{}) {
 		return false

@@ -55,7 +55,10 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 	return changed, err
 }
 
-func Start(s State, p *oci.Process) *Execution {
+func Start(s State, p *oci.Process, stdin io.Reader) *Execution {
+	if stdin == nil {
+		stdin = bytes.NewReader(nil)
+	}
 	s.Status = "running"
 	s.Instructions = 20_000_000
 	s.LogLimit = DefaultLogLimit
@@ -67,7 +70,7 @@ func Start(s State, p *oci.Process) *Execution {
 		if s.GuestPort != 0 {
 			opts.Publish = &runner.PortMapping{Guest: s.GuestPort, Ready: liveAddress{e}}
 		}
-		code, err := opts.ExecImage(p, bytes.NewReader(nil),
+		code, err := opts.ExecImage(p, stdin,
 			logStream{&e.stdout, &remaining}, logStream{&e.stderr, &remaining})
 		e.mu.Lock()
 		finish(&e.state, code, err)

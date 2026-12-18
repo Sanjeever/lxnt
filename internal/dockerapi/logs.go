@@ -12,7 +12,7 @@ import (
 
 // Docker 非终端日志使用 8 字节帧头。流编号 1 和 2 分别对应标准输出和标准错误。
 type logFrame struct {
-	dst     http.ResponseWriter
+	dst     io.Writer
 	stream  byte
 	started *bool
 	live    *http.ResponseController

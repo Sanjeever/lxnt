@@ -28,6 +28,10 @@ type session struct {
 }
 
 type managed struct {
+	autoRemove      bool         // 退出时移除，保留已订阅的等待结果
+	openStdin       bool         // 是否需要先连接标准输入
+	attached        *attachment  // 启动前建立的非终端连接
+	network         *network     // 自定义网络，默认隔离时为空
 	process         *oci.Process // 创建时选定的镜像进程
 	name            string
 	state           service.State
@@ -50,9 +54,11 @@ func (c *managed) snapshot() service.State {
 }
 
 func (s *session) view(c *managed) containerView {
-	return containerView{c.name, c.snapshot(), map[string]any{
-		s.current.Name: map[string]any{"NetworkID": s.current.ID, "Aliases": c.aliases},
-	}}
+	networks := map[string]any{}
+	if c.network != nil {
+		networks[c.network.Name] = map[string]any{"NetworkID": c.network.ID, "Aliases": c.aliases}
+	}
+	return containerView{c.name, c.snapshot(), networks}
 }
 
 func (s *session) find(id string) *managed {
@@ -90,8 +96,8 @@ func (s *session) inspectContainer(w http.ResponseWriter, r *http.Request) {
 func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	name := q.Get("name")
-	if err != nil || len(q) != 1 || len(q["name"]) != 1 || !networkName.MatchString(name) {
-		failure(w, http.StatusBadRequest, "expected one container name")
+	if err != nil || len(q) != 0 && (len(q) != 1 || len(q["name"]) != 1 || !networkName.MatchString(name)) {
+		failure(w, http.StatusBadRequest, "invalid container name")
 		return
 	}
 	var req createRequest
@@ -116,11 +122,15 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if name == "" {
+		name = "lxnt-" + hex.EncodeToString(id[:6])
+	}
 	p := img.process
 	labels := make(map[string]string)
 	maps.Copy(labels, p.Labels)
 	maps.Copy(labels, req.Labels)
 	c := &managed{
+		autoRemove: req.HostConfig.AutoRemove, openStdin: req.OpenStdin,
 		name: name, process: p, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
 			ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
@@ -129,10 +139,13 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases,
 	}
 	s.mu.Lock()
-	if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {
-		s.mu.Unlock()
-		failure(w, http.StatusNotFound, "session network not found")
-		return
+	if req.HostConfig.NetworkMode != "default" {
+		if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {
+			s.mu.Unlock()
+			failure(w, http.StatusNotFound, "session network not found")
+			return
+		}
+		c.network = s.current
 	}
 	if s.find(name) != nil || len(s.containers) >= 2 {
 		s.mu.Unlock()
@@ -186,13 +199,28 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	c.run = service.Start(c.state, c.process)
+	var stdin io.Reader
+	if c.openStdin {
+		if c.attached == nil {
+			s.mu.Unlock()
+			failure(w, http.StatusConflict, "attach stdin before starting the container")
+			return
+		}
+		stdin = c.attached.input
+	}
+	c.run = service.Start(c.state, c.process, stdin)
+	if c.attached != nil {
+		c.attached.started <- c.run
+	}
 	s.containerEvent(c, "start", nil)
 	s.mu.Unlock()
 	go func() {
 		c.run.Wait()
 		s.mu.Lock()
 		s.reportExit(c, c.run.Inspect())
+		if c.autoRemove && slices.Contains(s.containers, c) {
+			s.destroy(c)
+		}
 		s.mu.Unlock()
 	}()
 	w.WriteHeader(http.StatusNoContent)
@@ -211,10 +239,14 @@ func (s *session) stopContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := c.run
+	attached := c.attached
 	s.mu.Unlock()
 	if run == nil || run.Inspect().Status != "running" {
 		w.WriteHeader(http.StatusNotModified)
 		return
+	}
+	if attached != nil {
+		attached.conn.SetReadDeadline(time.Now())
 	}
 	run.Stop()
 	s.mu.Lock()
@@ -245,10 +277,17 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		s.reportExit(c, state)
 	}
+	s.destroy(c)
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *session) destroy(c *managed) {
+	if c.run == nil && c.attached != nil {
+		close(c.attached.started)
+	}
 	i := slices.Index(s.containers, c)
 	s.containers = slices.Delete(s.containers, i, i+1)
 	s.containerEvent(c, "destroy", nil)
 	close(c.removed)
-	s.mu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
 }

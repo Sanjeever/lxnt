@@ -6,6 +6,8 @@
 
 ### Added
 
+- Run a verified image's original command with `docker run --rm -i` through a Windows pipe. LXNT forwards stdin, separates stdout and stderr and removes the container after exit.
+
 - Authorize Docker CLI pulls of pinned Docker Hub official images with `lxnt api --pipe --allow-pull name@sha256:<digest> ...`. Images live in the pipe session.
 
 - Use `--bind-target` with `run --bind` to mount a read-only file over an existing image file, including a web server's index page.
