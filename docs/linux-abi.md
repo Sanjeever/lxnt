@@ -18,7 +18,7 @@ The loader maps writable PT_LOAD segments through the last 4 KiB page. With BSS 
 
 ## Interpreter entry
 
-Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the program and `0x400000000000` for the interpreter. The caller supplies the file through `--interpreter`. PT_INTERP never triggers a host path lookup. Execution starts in the interpreter. AT_BASE identifies its load bias, while AT_ENTRY and AT_PHDR describe the main program. The guest interpreter owns relocation.
+Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the program and `0x400000000000` for the interpreter. The initial `exec` command requires an explicit `--interpreter` for a dynamically linked PIE. OCI startup and guest `execve` resolve PT_INTERP within the guest tree. PT_INTERP never triggers a host path lookup. Execution starts in the interpreter. AT_BASE identifies its load bias, while AT_ENTRY and AT_PHDR describe the main program. The guest interpreter owns relocation.
 
 A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BASE zero. It must handle its own relocation.
 

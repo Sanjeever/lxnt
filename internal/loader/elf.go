@@ -31,7 +31,7 @@ type segment struct {
 
 // Read 接受静态程序和能自行重定位的独立 ET_DYN 映像。
 func Read(r io.Reader) (*Image, error) {
-	return readImage(r, 0)
+	return readImage(r, 0, nil)
 }
 
 const (
@@ -44,11 +44,20 @@ func Load(r, interpreter io.Reader) (*Image, error) {
 	if interpreter == nil {
 		return Read(r)
 	}
-	program, err := readImage(r, programBase)
+	program, err := readImage(r, programBase, nil)
 	if err != nil {
 		return nil, err
 	}
-	ld, err := readImage(interpreter, interpreterBase)
+	return program.withInterpreter(interpreter)
+}
+
+// LoadGuest 只通过来宾文件表提供的回调查找 PT_INTERP。
+func LoadGuest(r io.Reader, resolve func(string) ([]byte, error)) (*Image, error) {
+	return readImage(r, 0, resolve)
+}
+
+func (program *Image) withInterpreter(interpreter io.Reader) (*Image, error) {
+	ld, err := readImage(interpreter, interpreterBase, nil)
 	if err != nil {
 		return nil, fmt.Errorf("interpreter: %w", err)
 	}
@@ -65,7 +74,7 @@ func Load(r, interpreter io.Reader) (*Image, error) {
 	return program, nil
 }
 
-func readImage(r io.Reader, bias uint64) (*Image, error) {
+func readImage(r io.Reader, bias uint64, resolve func(string) ([]byte, error)) (*Image, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxFileSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("read ELF: %w", err)
@@ -82,6 +91,14 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 	}
 	if bias == 0 && f.Type == elf.ET_DYN {
 		bias = interpreterBase
+		if resolve != nil {
+			for _, p := range f.Progs {
+				if p.Type == elf.PT_INTERP {
+					bias = programBase
+					break
+				}
+			}
+		}
 	}
 	if bias == 0 && f.Type != elf.ET_EXEC {
 		return nil, fmt.Errorf("unsupported ELF type %s", f.Type)
@@ -105,12 +122,12 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 	tableSize := img.phnum * uint64(h.Phentsize)
 	var mappedHeaders bool
 	var end uint64
-	var hasInterp bool
+	var interp string
 	var executable bool
 	for i, p := range f.Progs {
 		switch p.Type {
 		case elf.PT_INTERP:
-			if bias != programBase || hasInterp {
+			if bias != programBase || interp != "" {
 				return nil, fmt.Errorf("unexpected PT_INTERP")
 			}
 			if p.Filesz < 2 || p.Filesz > 4096 || p.Off > uint64(len(data)) || p.Filesz > uint64(len(data))-p.Off {
@@ -120,7 +137,7 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 			if bytes.IndexByte(name, 0) != len(name)-1 {
 				return nil, fmt.Errorf("invalid PT_INTERP path")
 			}
-			hasInterp = true
+			interp = string(name[:len(name)-1])
 			continue
 		case elf.PT_DYNAMIC:
 			if bias == 0 {
@@ -183,7 +200,7 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 		img.loadSize += mapped.Memsz
 		img.segments = append(img.segments, segment{mapped, data[p.Off:fileEnd]})
 	}
-	if bias == programBase && !hasInterp {
+	if bias == programBase && interp == "" {
 		return nil, fmt.Errorf("missing PT_INTERP")
 	}
 	if !executable {
@@ -191,6 +208,13 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 	}
 	if !mappedHeaders {
 		return nil, fmt.Errorf("program headers outside readable file-backed segments")
+	}
+	if resolve != nil && interp != "" {
+		data, err := resolve(interp)
+		if err != nil {
+			return nil, fmt.Errorf("interpreter %q: %w", interp, err)
+		}
+		return img.withInterpreter(bytes.NewReader(data))
 	}
 	return img, nil
 }

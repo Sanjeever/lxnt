@@ -6,6 +6,8 @@
 
 ### Added
 
+- Run dynamically linked PIE commands and their child programs using the ELF interpreter from the guest filesystem.
+
 - Resolve commands and file paths through directories and symbolic links in local OCI images. Each run has a private guest tree of up to 1024 entries.
 
 - Follow saved and live output with `docker logs --follow` in a Windows pipe image session. Add `--tail 0` to skip saved output. The stream ends when the container exits.

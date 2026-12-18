@@ -119,6 +119,34 @@ func TestInterpreterLayout(t *testing.T) {
 	if _, err := Read(bytes.NewReader(program)); err == nil {
 		t.Fatal("accepted PT_INTERP without an interpreter")
 	}
+	resolve := func(name string) ([]byte, error) {
+		if name != "ld" {
+			t.Fatalf("unexpected interpreter path %q", name)
+		}
+		return interp, nil
+	}
+	guest, err := LoadGuest(bytes.NewReader(program), resolve)
+	if err != nil || guest.Entry != programBase+0x400000 || guest.Start != interpreterBase+0x400000 {
+		t.Fatalf("guest image: %+v, %v", guest, err)
+	}
+	for _, input := range [][]byte{fixture(t, nil), interp} {
+		if _, err := LoadGuest(bytes.NewReader(input), func(string) ([]byte, error) {
+			t.Fatal("unexpected lookup for standalone image")
+			return nil, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := LoadGuest(bytes.NewReader(program), func(string) ([]byte, error) {
+		return nil, os.ErrNotExist
+	}); err == nil || !strings.Contains(err.Error(), "interpreter \"ld\"") {
+		t.Fatalf("missing interpreter: %v", err)
+	}
+	if _, err := LoadGuest(bytes.NewReader(program), func(string) ([]byte, error) {
+		return program, nil
+	}); err == nil {
+		t.Fatal("accepted recursive interpreter")
+	}
 	img, err := Load(bytes.NewReader(program), bytes.NewReader(interp))
 	if err != nil {
 		t.Fatal(err)

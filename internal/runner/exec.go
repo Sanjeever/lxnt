@@ -45,9 +45,15 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	return program.start(img, argv, nil, files, stdin, stdout, stderr)
 }
 
+func loadGuest(data []byte, files []linux.File) (*loader.Image, error) {
+	return loader.LoadGuest(bytes.NewReader(data), func(path string) ([]byte, error) {
+		return linux.Executable(files, path)
+	})
+}
+
 // ExecRoot 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
 func (o Options) ExecRoot(elf []byte, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
-	img, err := loader.Read(bytes.NewReader(elf))
+	img, err := loadGuest(elf, files)
 	if err != nil {
 		return 0, err
 	}
@@ -112,7 +118,7 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 		contexts[tid] = child
 	}
 	task.ReplaceImage = func(data []byte, argv, envp []string) error {
-		img, err := loader.Read(bytes.NewReader(data))
+		img, err := loadGuest(data, task.Files)
 		if err != nil {
 			return err
 		}
