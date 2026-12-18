@@ -25,6 +25,7 @@ type openFile struct {
 	flags     uint32
 	pipe      *pipe
 	epoll     *eventSet
+	stream    *tcpStream
 	watchedBy map[*eventSet]struct{}
 	readErr   error
 }
@@ -39,6 +40,7 @@ const (
 	pipeReadFD
 	pipeWriteFD
 	epollFD
+	socketFD
 )
 
 const (

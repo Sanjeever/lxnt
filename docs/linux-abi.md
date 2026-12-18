@@ -41,6 +41,9 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
+| `socket` | 41 | Create an unbound IPv4 TCP stream with optional SOCK_NONBLOCK and SOCK_CLOEXEC. No host socket is opened. |
+| `getsockname`, `getpeername` | 51, 52 | Unbound streams report 0.0.0.0:0. Unconnected streams have no peer (ENOTCONN). |
+| `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN and SO_PROTOCOL. Binding and listening remain unsupported. |
 | `fork` | 57 | PID 1 can start up to 16 children per execution. Each runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Nested fork returns ENOSYS. |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |

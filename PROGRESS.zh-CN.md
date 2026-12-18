@@ -6,7 +6,9 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 26 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 27 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
+
+- **未绑定的 TCP 流套接字。** 运行器和 CLI 与 [Linux ELF 作业](https://github.com/Sanjeever/lxnt/actions/runs/50215324140)一致，覆盖描述符标志、初始地址、ENOTCONN 和共享套接字选项，退出 33。
 
 - **Redis 启动。** [Redis 7.2.11](https://github.com/Sanjeever/lxnt/actions/runs/50211639369) 执行 `--version` 返回构建标识 `d6aa7105286907c6`，退出 0。运行器和 CLI 与 Linux 的[描述符上限和单调时钟](https://github.com/Sanjeever/lxnt/actions/runs/50212226710)、[epoll 管道事件](https://github.com/Sanjeever/lxnt/actions/runs/50213013915)、[90 字节 x87 转换结果](https://github.com/Sanjeever/lxnt/actions/runs/50213109469)和[扩展精度算术](https://github.com/Sanjeever/lxnt/actions/runs/50213607327)一致。Redis 进入独立运行模式后，创建 TCP 监听套接字失败。
 - **Linux 服务基准。** [Ubuntu x86-64 上的 Redis](https://github.com/Sanjeever/lxnt/actions/runs/50213013915) 完成 SET、GET 和 SHUTDOWN NOSAVE，释放端口 16379。跟踪记录显示 epoll_create1、管道和套接字注册，以及三次线程创建。
@@ -17,8 +19,12 @@
 
 ## 下一步
 
-1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 将 maxclients 调整为 992，创建 TCP 监听套接字时收到错误码 38（ENOSYS），退出 1。对照 Linux 验证来宾套接字，宿主入站连接须显式启用。现有 `--listen` 将连接交给标准输入输出。
+1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 将 maxclients 调整为 992，报告 `bind: Function not implemented`，退出 1。实现 bind 和 listen，宿主入站连接须显式启用。现有 `--listen` 将连接交给标准输入输出。
 2. 在 Windows 上验证套接字就绪、线程创建、SET、GET、关闭和端口释放。单独检查持久化。
+
+## 待确认的 CI
+
+[main 提交 16191e5 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50214556892) 两次连接 BusyBox 源站超时，远端 Windows 作业跳过。本机用该次 ELF 和 Alpine 产物，以及[提交 bbba69f](https://github.com/Sanjeever/lxnt/actions/runs/50213013915) 输入未变的 BusyBox 观测完成对比。Phase 4 验收前须确认全新完整 CI。
 
 ## 限制
 

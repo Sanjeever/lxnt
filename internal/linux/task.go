@@ -30,6 +30,11 @@ const (
 	sysDup2          = 33
 	sysGetpid        = 39
 	sysSendfile      = 40
+	sysSocket        = 41
+	sysGetsockname   = 51
+	sysGetpeername   = 52
+	sysSetsockopt    = 54
+	sysGetsockopt    = 55
 	sysFork          = 57
 	sysExecve        = 59
 	sysExit          = 60
@@ -135,6 +140,10 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			return 0, false, err
 		}
 		complete(r, result)
+	case sysSocket:
+		complete(r, t.socket(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
+	case sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
+		complete(r, t.socketInfo(c))
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
 	case sysFork:
