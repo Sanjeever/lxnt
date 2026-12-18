@@ -26,6 +26,24 @@ func TestPackedUnpack(t *testing.T) {
 	}
 }
 
+func TestPackedSignedGreaterDwords(t *testing.T) {
+	for _, modRM := range []byte{0xc8, 0x0f} { // xmm1, xmm0 或 [rdi]
+		mem := make(code, 32)
+		copy(mem, code{0x66, 0x0f, 0x66, modRM})
+		c := New(mem, 0, 0, 1)
+		c.Regs[RDI], c.flags = 16, 0x247
+		for i, pair := range [][2]int32{{0, -1}, {math.MinInt32, 0}, {7, 7}, {-1, -2}} {
+			binary.LittleEndian.PutUint32(c.xmm[1][4*i:], uint32(pair[0]))
+			binary.LittleEndian.PutUint32(c.xmm[0][4*i:], uint32(pair[1]))
+		}
+		copy(mem[16:], c.xmm[0][:])
+		want := [16]byte{0xff, 0xff, 0xff, 0xff, 12: 0xff, 0xff, 0xff, 0xff}
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.xmm[1] != want || c.flags != 0x247 || !bytes.Equal(mem[16:], c.xmm[0][:]) {
+			t.Fatalf("pcmpgtd %x: %x, %v", modRM, c.xmm[1], err)
+		}
+	}
+}
+
 func TestScalarMath(t *testing.T) {
 	for op, want := range map[byte]float64{0x58: 4.5, 0x5c: 1.5, 0x59: 4.5, 0x5e: 2} {
 		c := New(code{0xf2, 0x0f, op, 0xc1, 0x0f, 5}, 0, 0, 2)

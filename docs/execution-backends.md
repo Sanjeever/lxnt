@@ -25,7 +25,7 @@ The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 w
 
 Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
-Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.
+Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, PCMPGTD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.
 
 The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, FSTP to 64- or 80-bit memory or a register, and FXCH. Selected finite additions, subtractions, multiplications, comparisons and integer conversions use 64-bit significands. The supported control words are 0x037f and 0x0f7f. Unsupported arithmetic, invalid stack depth or an out-of-range result stops execution with a diagnostic. The [Linux fixture](../test/fixtures/float.s) checks integer precision beyond binary64 and two rounding modes.
 

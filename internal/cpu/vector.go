@@ -173,10 +173,12 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
 			}
-		case x86asm.PCMPEQD:
+		case x86asm.PCMPEQD, x86asm.PCMPGTD:
 			for i := 0; i < 16; i += 4 {
+				a := int32(binary.LittleEndian.Uint32(reg[i:]))
+				b := int32(binary.LittleEndian.Uint32(value[i:]))
 				var mask uint32
-				if binary.LittleEndian.Uint32(reg[i:]) == binary.LittleEndian.Uint32(value[i:]) {
+				if inst.Op == x86asm.PCMPEQD && a == b || inst.Op == x86asm.PCMPGTD && a > b {
 					mask = ^uint32(0)
 				}
 				binary.LittleEndian.PutUint32(reg[i:], mask)
