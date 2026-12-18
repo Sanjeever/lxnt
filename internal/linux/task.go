@@ -39,6 +39,7 @@ const (
 	sysSocket        = 41
 	sysConnect       = 42
 	sysAccept        = 43
+	sysRecvfrom      = 45
 	sysShutdown      = 48
 	sysBind          = 49
 	sysListen        = 50
@@ -176,6 +177,21 @@ func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	c := decode(r)
 	switch c.number {
+	case sysRecvfrom:
+		switch t.descriptor(uint32(c.args[0])) {
+		case closedFD:
+			complete(r, ebadf)
+			return 0, false, nil
+		case socketFD:
+		default:
+			complete(r, enotsock)
+			return 0, false, nil
+		}
+		if uint32(c.args[3]) != 0 || c.args[4] != 0 {
+			complete(r, enosys)
+			break
+		}
+		fallthrough
 	case sysRead:
 		result, err := t.read(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {

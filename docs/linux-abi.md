@@ -51,6 +51,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
 | `socket` | 41 | Create an unbound IPv4 TCP stream with optional SOCK_NONBLOCK and SOCK_CLOEXEC. No host socket is opened. IPv6 returns EAFNOSUPPORT. |
 | `connect`, `accept`, `accept4`, `listen` | 42, 43, 288, 50 | Connect to a bound listener within the same invocation. Up to 128 pending connections share the guest root. Each direction buffers 64 KiB. Nonblocking connect and waits that would block are unsupported. |
+| `recvfrom` | 45 | Receive stream data with flags 0 and no source address. Use the same readiness and memory checks as read. |
 | `shutdown` | 48 | SHUT_WR delivers EOF to the peer after queued bytes drain. |
 | `bind` | 49 | Reserve a guest-local port on 127.0.0.1. Port 0 selects a free port from 32768–60999. The explicitly published guest port also accepts 0.0.0.0. Host publication stays on loopback. Fork and dup share the binding until the last close. |
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |

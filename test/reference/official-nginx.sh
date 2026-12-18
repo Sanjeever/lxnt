@@ -58,7 +58,10 @@ if kill -0 "$pid" 2>/dev/null; then
     docker kill --signal QUIT "$state"
   else
     # stop 取消解释器，用于清理，不能证明来宾已优雅退出。
-    "$cli" stop "$state" || kill "$pid"
+    # 客户端断开时进程可能已因来宾故障退出。始终 wait 并打印独立诊断。
+    if ! "$cli" stop "$state" && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" || echo "nginx process ended during cleanup" >&2
+    fi
   fi
 fi
 status=0

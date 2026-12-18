@@ -8,6 +8,32 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestStreamRecvfrom(t *testing.T) {
+	mem := make(data, 32)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socketpair(afUnix, sockStream|sockNonblock, 0, 0) != 0 {
+		t.Fatal("socketpair")
+	}
+	if n, err := task.write(4, 0, 1); n != 1 || err != nil {
+		t.Fatal("write")
+	}
+	for _, tc := range []struct {
+		fd, addr, flags, src uint64
+		want                 int64
+	}{
+		{5, 8, 0, 0, ebadf}, {1, 8, 0, 0, enotsock}, {3, 8, 2, 0, enosys},
+		{3, 8, 0, 16, enosys}, {3, 32, 0, 0, efault}, {3, 8, 0, 0, 1}, {3, 8, 0, 0, eagain},
+	} {
+		r := cpu.Registers{cpu.RAX: 45, cpu.RDI: tc.fd, cpu.RSI: tc.addr, cpu.RDX: 8, cpu.R10: tc.flags, cpu.R8: tc.src}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("recvfrom %+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if mem[8] != 3 {
+		t.Fatal("lost payload")
+	}
+}
+
 func TestPairAsyncInput(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)

@@ -51,6 +51,7 @@
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建未绑定的 IPv4 TCP 流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。IPv6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 连接同一次执行中已绑定的监听端。来宾根目录共限 128 个待接收连接，每个方向缓冲 64 KiB。尚不支持非阻塞连接和阻塞等待。 |
+| `recvfrom` | 45 | 标志为 0 且不请求源地址时接收流数据，复用 read 的就绪和内存检查。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
