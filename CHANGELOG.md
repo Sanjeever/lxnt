@@ -10,7 +10,7 @@
 
 - Queue HUP or QUIT for a running service's guest PID 1 with `lxnt signal`. The existing `stop` command still cancels execution.
 
-- Serve the official nginx 1.28.0 Alpine welcome page through a published loopback port with the original master and worker configuration.
+- Run official nginx 1.28.0 Alpine with its original master and worker configuration. Serve the welcome page or a read-only mounted page, reload on HUP and shut down gracefully on QUIT.
 
 - Use `run --image-user` to start a trusted image with its numeric guest identity. An unspecified user selects guest 0:0. The default invocation keeps 1000:1000.
 

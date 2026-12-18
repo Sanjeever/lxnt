@@ -2,18 +2,18 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Alpine 和 Redis 已在 Windows x64 通过验收。[里程碑 3 · 官方 nginx](docs/roadmap.zh-CN.md#官方镜像) 已能提供欢迎页。** 重载、优雅停止、移除、端口复用和只读挂载页面仍待验证。
+**Alpine、Redis 和 nginx 官方镜像已在 Windows x64 使用 LXNT CLI 通过验收。[里程碑 4 · Docker 工作流](docs/roadmap.zh-CN.md#官方镜像) 首先验证用原版 Docker CLI 将镜像拉取到空的本地镜像存储。**
 
 ## 从这里接续
 
-1. [复现 nginx](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)。对照主进程接收 HUP、工作进程替换及后续请求。信号处理器已能注册，运行器仍需将信号投递到来宾处理器。
-2. 验证 QUIT 和退出码 0，将保存的日志与两个输出流比对，然后移除服务。在相同端口用只读挂载页面重复验证。
+1. 在 Windows x64 上让原版 Docker CLI 连接未预载镜像布局的新 LXNT 管道。用 [Alpine 固定摘要](test/reference/official-alpine.sh)执行 `docker pull`，记录首个请求和结果。[API 路由](internal/dockerapi/api.go)缺少 `POST /images/create`，客户端实际结果仍待验证。
+2. 按[路线图](docs/roadmap.zh-CN.md#官方镜像)依次验证三份镜像的拉取、`docker run` 运行原工作负载、Compose 服务发现和清理。保留[本地镜像布局对照](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)的回归覆盖。
 
 ## 已验证
 
-提交 `8f9afd1` 的[官方 nginx 1.28.0 Alpine 启动对照](https://github.com/Sanjeever/lxnt/actions/runs/50345703241)使用[固定的 linux/amd64 清单](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309592492) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50345703241/job/155309816842) 保留原入口、命令和自动工作进程配置。两端在 127.0.0.1:18080 上各返回两次 HTTP 200，615 字节欢迎页逐字节相同，访问日志各两条。[上一次响应](https://github.com/Sanjeever/lxnt/actions/runs/50345382541)有响应头但没有正文，原因是 sendfile 拒绝向套接字发送文件。
+提交 `f069803` 的[官方 nginx 1.28.0 Alpine 对照](https://github.com/Sanjeever/lxnt/actions/runs/50348608912)使用[固定的 linux/amd64 清单](test/reference/official-nginx.sh) `sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319665933) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50348608912/job/155319814887) 保留原入口、命令和自动工作进程配置。两端在 HUP 前各返回两次 HTTP 200，替换工作进程后再返回一次。收到 QUIT 后均退出 0，保存的日志与两路输出一致。移除后，替代容器复用 127.0.0.1:18080，在 `/usr/share/nginx/html/index.html` 只读挂载文件并重复检查。两端的 615 字节欢迎页和 54 字节挂载页面分别逐字节相同。
 
-Linux 启动四个工作进程，收到 QUIT 后退出 0。Windows 使用 Go 解释器、`--image-user` 和 1 亿条指令预算。启动一个工作进程，日志记录了尚未支持的 initgroups、PR_SET_DUMPABLE 和 eventfd 调用。清理时取消解释器，退出码 137。Windows 使用可信输入和 LXNT CLI。
+下载对应产物后，按[测试说明](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)执行 `bash test/reference/official-nginx.sh lxnt full`。Linux 每代启动四个工作进程。Windows 使用 Go 解释器、`--image-user` 和每容器 1 亿条指令预算，每代启动一个工作进程。nginx 日志记录了尚未支持的 initgroups、PR_SET_DUMPABLE、eventfd、sendmsg 和 PID 文件 unlink 调用。sendmsg 失败后，nginx 通过 kill 向工作进程发信号。移除时丢弃私有文件系统。[推送回归](https://github.com/Sanjeever/lxnt/actions/runs/50349162526)还检查了每个工作进程的退出码、访问日志字节数，并单独验证取消解释器时退出 137。
 
 提交 `9248561` 的[官方 Redis 7.2.11 Alpine 对照](https://github.com/Sanjeever/lxnt/actions/runs/50332521617)使用 `linux/amd64` 清单 `sha256:1cd18c9774579b583415e2a1ce464f183e5ed15203c5d8195dcfc6b9dc710cd1` 和原始启动命令 `docker-entrypoint.sh redis-server`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263671472) 和 [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/50332521617/job/155263837738) 的 SET、GET、SAVE 和 SHUTDOWN NOSAVE 结果一致。两端各执行两次，均核对日志、退出码 0 和移除结果。替代容器复用 `127.0.0.1:16379` 和 `/data` 卷，加载一个键，读回覆盖前已保存的 `LXNT`。
 
@@ -23,7 +23,7 @@ Linux 启动四个工作进程，收到 QUIT 后退出 0。Windows 使用 Go 解
 
 [推送回归](https://github.com/Sanjeever/lxnt/actions/runs/50326528479)再次通过两项检查。使用 `official-alpine` 产物和 `bash test/reference/official-alpine.sh lxnt` [复现](docs/testing.zh-CN.md#在-windows-上验证官方-alpine)。`run` 默认预算现为 200 万条指令。给 CLI 加上 `--instructions 1000000` 可复现[此前第 6 个子进程耗尽预算](https://github.com/Sanjeever/lxnt/actions/runs/50325903544)的问题。
 
-提交 `8a7a88d` 的 [Redis](https://github.com/Sanjeever/lxnt/actions/runs/50332920757) 和 [Alpine](https://github.com/Sanjeever/lxnt/actions/runs/50332920846) 推送回归及[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50332920793) 均在 Ubuntu 24.04 和 [Windows Server 2025 x64](https://github.com/Sanjeever/lxnt/actions/runs/50332920793/job/155265283178) 通过，Windows 使用 LXNT 的 Go 解释器。macOS arm64 本地验证对比了 30 个参考用例并交叉编译 Windows 程序。以下检查使用可信输入。LXNT [尚无沙箱](docs/security.zh-CN.md)。
+提交 `2be8cb9` 的 [Alpine](https://github.com/Sanjeever/lxnt/actions/runs/50349632907)、[Redis](https://github.com/Sanjeever/lxnt/actions/runs/50349632626) 和 [nginx](https://github.com/Sanjeever/lxnt/actions/runs/50349632723) 回归及[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50349632750) 均在 Ubuntu 24.04 和 [Windows Server 2025 x64](https://github.com/Sanjeever/lxnt/actions/runs/50349632750/job/155323359003) 通过，Windows 使用 LXNT 的 Go 解释器。macOS arm64 本地验证对比了 30 个参考用例并交叉编译 Windows 程序。以下检查使用可信输入。LXNT [尚无沙箱](docs/security.zh-CN.md)。
 
 - [Alpine 3.22.8 minirootfs](test/reference/guests.json) 提供 musl 和 BusyBox。[显式指定解释器的管道用例](internal/runner/apps_test.go)把 `LXNT\n` 写入 `result.bin`，退出状态为 37。
 - [双层测试镜像](docs/testing.zh-CN.md#本地-oci-镜像)多次运行均从全新状态启动，退出状态为 28。[Redis 恢复用例](internal/runner/redis_test.go)使用[四份 ELF 组装的镜像](internal/runner/image_test.go)，从卷中读回 `saved`。
