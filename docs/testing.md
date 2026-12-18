@@ -43,9 +43,9 @@ Replace angle-bracket placeholders before running. The refresh directory must co
 
 ## Official Alpine on Windows
 
-For the [first milestone](roadmap.md#official-images), dispatch the [comparison](../.github/workflows/official-alpine.yml) on the target revision after pushing. Use `gh workflow run official-alpine.yml --ref main` and match the run with `gh run list --workflow official-alpine.yml --commit <sha>`. Inspect both jobs and the first diagnostic. This check is separate from the minirootfs tests in the push workflow.
+The [official Alpine comparison](../.github/workflows/official-alpine.yml) runs on pushes to main and pull requests that change Go code, module files, Git attributes, the comparison script or its workflow. Find the run with `gh run list --workflow official-alpine.yml --commit <sha>`. For a manual run use `gh workflow run official-alpine.yml --ref main`. Inspect both jobs and the first diagnostic. The Linux reference workflow also tests a separate minirootfs.
 
-The [script](../test/reference/official-alpine.sh) copies the pinned linux/amd64 manifest with Skopeo, verifies the digest and runs the original image twice on Linux. Windows consumes the same layout and stdin bytes. A diagnostic or any difference in stdout, stderr or exit status fails the comparison. The two artifacts retain the Linux inputs and results and the Windows observations for 14 days. A mismatch leaves the milestone open. Repeat after each relevant fix and include the comparison in regression CI once it passes.
+The [script](../test/reference/official-alpine.sh) copies the pinned linux/amd64 manifest with Skopeo, verifies the digest and runs the original image twice on Linux. Windows consumes the same layout and stdin bytes with the default `run` budget. A diagnostic or any difference in stdout, stderr or exit status fails the comparison. The two artifacts retain the Linux inputs and results and the Windows observations for 14 days.
 
 To reproduce locally with a fresh `.tmp/official-alpine`, run `gh run download <id> -n official-alpine -D .tmp/official-alpine` and `bash test/reference/official-alpine.sh lxnt`. Each attempt writes to a new directory under `.tmp/lxnt-alpine/`. On macOS this is diagnostic evidence.
 

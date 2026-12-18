@@ -1,6 +1,24 @@
 name: Official Alpine comparison
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'test/reference/official-alpine.sh'
+      - '.gitattributes'
+      - '.github/workflows/official-alpine.yml'
+  pull_request:
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'test/reference/official-alpine.sh'
+      - '.gitattributes'
+      - '.github/workflows/official-alpine.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -43,9 +43,9 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## 在 Windows 上验证官方 Alpine
 
-推进[首个里程碑](roadmap.zh-CN.md#官方镜像)时，推送后针对目标版本执行[对照工作流](../.github/workflows/official-alpine.yml)。用 `gh workflow run official-alpine.yml --ref main` 触发，用 `gh run list --workflow official-alpine.yml --commit <sha>` 匹配运行，核对两个作业和首条诊断。推送工作流中的 minirootfs 测试与此项检查相互独立。
+[官方 Alpine 对照工作流](../.github/workflows/official-alpine.yml)在推送到 main 或提交 PR 时检查 Go 代码、模块文件、Git 属性、对照脚本及其工作流的变更。用 `gh run list --workflow official-alpine.yml --commit <sha>` 匹配运行。手动触发时执行 `gh workflow run official-alpine.yml --ref main`。核对两个作业和首条诊断。Linux 参考工作流另有独立的 minirootfs 测试。
 
-[脚本](../test/reference/official-alpine.sh)用 Skopeo 复制固定的 linux/amd64 清单，校验摘要，在 Linux 上运行两次原镜像。Windows 使用同一份镜像布局和标准输入字节。出现运行时诊断或标准输出、标准错误、退出码任一差异时，对比失败。两份产物分别保留 Linux 输入和结果、Windows 实测记录，保存 14 天。存在差异时里程碑仍未通过。每次相关修复后重跑，通过后纳入回归 CI。
+[脚本](../test/reference/official-alpine.sh)用 Skopeo 复制固定的 linux/amd64 清单，校验摘要，在 Linux 上运行两次原镜像。Windows 使用同一份镜像布局和标准输入字节，采用 `run` 默认预算。出现运行时诊断或标准输出、标准错误、退出码任一差异时，对比失败。两份产物分别保留 Linux 输入和结果、Windows 实测记录，保存 14 天。
 
 本地复现时，用 `gh run download <id> -n official-alpine -D .tmp/official-alpine` 下载到新目录，再执行 `bash test/reference/official-alpine.sh lxnt`。每次运行在 `.tmp/lxnt-alpine/` 下新建结果目录。macOS 实测用于诊断。
 
