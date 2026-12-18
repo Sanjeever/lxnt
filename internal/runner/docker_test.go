@@ -182,6 +182,10 @@ func checkDocker(t *testing.T, cli string) {
 		if err != nil || !slices.Equal(names, []string{"cache", "queue"}) {
 			t.Fatalf("running services: %s %v", out, err)
 		}
+		out, err = command("info", "--format", "{{.Containers}} {{.ContainersRunning}} {{.ContainersStopped}} {{.Images}}").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "2 2 0 1" {
+			t.Fatalf("session info: %s %v", out, err)
+		}
 		if out, err := command("rm", "lxnt-demo-cache-1").CombinedOutput(); err == nil || !bytes.Contains(out, []byte("stop the container")) {
 			t.Fatalf("removed a running service: %s %v", out, err)
 		}
@@ -224,9 +228,13 @@ func checkDocker(t *testing.T, cli string) {
 	})
 	t.Run("pipe", func(t *testing.T) {
 		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
-		out, err := command("container", "inspect", "--format", "{{.Id}}", s.ID).CombinedOutput()
-		if err != nil || strings.TrimSpace(string(out)) != s.ID {
+		out, err := command("container", "inspect", "--format", "{{.Id}} {{json .Mounts}}", s.ID).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != s.ID+" []" {
 			t.Fatalf("pipe inspect: %s %v", out, err)
+		}
+		out, err = command("info", "--format", "{{.OperatingSystem}} {{.OSType}} {{.Containers}} {{.ContainersStopped}}").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "LXNT linux 1 1" {
+			t.Fatalf("pipe info: %s %v", out, err)
 		}
 		out, err = command("compose", "-f", filepath.Join("..", "..", "test", "compose.yaml"), "ps", "--all", "--quiet").CombinedOutput()
 		if err != nil || len(out) != 0 {
@@ -309,6 +317,9 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	if out, err := client("container", "inspect", "demo"); err == nil {
 		t.Fatalf("exposed replacement container: %s", out)
+	}
+	if out, err := client("info"); err == nil || !strings.Contains(out, "selected container unavailable") {
+		t.Fatalf("replacement info: %s %v", out, err)
 	}
 	if out, err := client("logs", "demo"); err == nil || strings.Contains(out, "LXNT\n") {
 		t.Fatalf("exposed replacement logs: %s", out)

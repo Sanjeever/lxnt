@@ -60,6 +60,12 @@ Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env，要求�
 
 引擎负责解析镜像仓库引用、校验镜像层、准备独立可写存储，以及管理端口、挂载和任务生命周期。运行时接收进程配置和明确指定的资源。系统调用处理逻辑无需了解镜像格式和 HTTP 协议。
 
+## 桌面与 IDE 集成
+
+按需启动的 LXNT Desktop 可启动便携 CLI，读取管道地址，复用[已测客户端](testing.zh-CN.md#python-客户端)所用的版本、容器列表、详情和日志接口。由桌面进程管理 API 时，服务运行期间需保持 API 存活。关闭窗口时要明确是否停止服务。常驻托盘进程和独立状态存储会增加空闲开销，引入第二个状态管理方。待有工作流需要服务在 API 退出后继续运行时再评估这两项。
+
+IDE 实验可为管道创建临时 [Docker 上下文](https://code.visualstudio.com/remote/advancedcontainers/develop-remote-host#_connect-using-docker-contexts)。重新启动 API 会改变地址。当前缺少文件传输和容器内执行接口，本次测试未覆盖 IDE 附加到运行中来宾的操作。
+
 ## 外部镜像构建
 
 [构建测试](testing.zh-CN.md#buildkit)在独立 Linux 工作节点上使用 Docker Buildx 和 [docker-container 驱动](https://docs.docker.com/build/builders/drivers/docker-container/)。作业按镜像摘要启动 [BuildKit v0.35.2](https://github.com/moby/buildkit/blob/v0.35.2/LICENSE)（Apache-2.0），两次导出后移除构建器。工作节点需要 Docker Engine 和镜像仓库访问权限。LXNT 不分发构建器二进制文件，Windows 上无需常驻构建服务。

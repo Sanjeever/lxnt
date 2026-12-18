@@ -90,6 +90,10 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。
 
+## IDE 客户端库
+
+Windows 上使用[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0，通过 `DOCKER_HOST` 指定管道地址并运行 Docker CLI 27.5.1。严格解析器接受版本、引擎信息、容器列表和新建无挂载服务的详情。探测核对了容器和镜像 ID。该库将前台服务列表中的裸清单摘要解析成镜像标签。有挂载的服务和旧状态缺少 Docker 挂载详情。编辑器界面、附加和调试仍待验证。
+
 ## BuildKit
 
 [工作流](../.github/workflows/linux-reference.yml)在新建的[外部 Linux 工作节点](architecture.zh-CN.md#外部镜像构建)上构建两次 [scratch Dockerfile](../test/buildkit/Dockerfile)。作业核对仓库内 hello ELF 的摘要，将时间戳固定为 Unix 纪元起点，检查第二次 COPY 命中缓存并比较清单摘要。Windows 核对两个镜像的固定清单摘要、用户、命令和 ELF 字节。两次 CLI 运行的标准输出、标准错误和退出码 42 均须与 Linux 一致。

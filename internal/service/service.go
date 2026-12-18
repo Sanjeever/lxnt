@@ -22,6 +22,7 @@ import (
 type State struct {
 	Command      []string          `json:"command"`
 	Labels       map[string]string `json:"labels,omitempty"`
+	MountKinds   []string          `json:"mount_kinds"`
 	ID           string            `json:"id"`
 	ImageID      string            `json:"image_id"`
 	Created      time.Time         `json:"created"`
@@ -77,9 +78,18 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 		logLimit = DefaultLogLimit
 	}
 	s := State{
-		Command: p.Argv, Labels: p.Labels,
+		Command: p.Argv, Labels: p.Labels, MountKinds: []string{},
 		ID: hex.EncodeToString(id[:]), ImageID: p.ImageID, Created: time.Now().UTC(),
 		Digest: digest, Instructions: opts.Budget(), LogLimit: logLimit, Status: "running",
+	}
+	for _, file := range p.Files {
+		if file.Source != nil {
+			s.MountKinds = append(s.MountKinds, "bind")
+			break
+		}
+	}
+	if opts.Save != nil {
+		s.MountKinds = append(s.MountKinds, "volume")
 	}
 	if opts.Publish != nil {
 		s.GuestPort = opts.Publish.Guest

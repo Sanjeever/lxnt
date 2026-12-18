@@ -39,6 +39,9 @@ func routes(selected container, s *session) http.Handler {
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
+		mux.HandleFunc("GET "+prefix+"/info", func(w http.ResponseWriter, r *http.Request) {
+			info(w, r, selected, s)
+		})
 		if s != nil && s.image != nil {
 			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.image.inspect)
 			mux.HandleFunc("POST "+prefix+"/containers/create", s.createContainer)
@@ -119,13 +122,18 @@ func writeInspect(w http.ResponseWriter, r *http.Request, name string, s service
 		}
 		ports[fmt.Sprintf("%d/tcp", s.GuestPort)] = []map[string]string{{"HostIp": host, "HostPort": port}}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
+	response := map[string]any{
 		"Id": s.ID, "Name": "/" + name, "Created": s.Created, "Image": s.ImageID, "State": state,
 		"HostConfig":      map[string]any{},
 		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels},
 		"NetworkSettings": map[string]any{"Ports": ports, "Networks": networks},
-	})
+	}
+	// 旧状态缺少挂载信息。已挂载的服务不经接口暴露宿主路径。
+	if s.MountKinds != nil && len(s.MountKinds) == 0 {
+		response["Mounts"] = []any{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
 }
 
 func ping(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +145,7 @@ func ping(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func version(w http.ResponseWriter, r *http.Request) {
+func buildInfo() (string, string) {
 	build := "devel"
 	var revision string
 	if info, ok := debug.ReadBuildInfo(); ok {
@@ -150,11 +158,58 @@ func version(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	return build, revision
+}
+
+func version(w http.ResponseWriter, r *http.Request) {
+	build, revision := buildInfo()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"Platform":   map[string]string{"Name": "LXNT"},
 		"Components": []map[string]string{{"Name": "LXNT", "Version": build}},
 		"Version":    build, "GitCommit": revision, "GoVersion": runtime.Version(),
 		"ApiVersion": Version, "MinAPIVersion": Version, "Os": "linux", "Arch": "amd64",
+	})
+}
+
+func info(w http.ResponseWriter, r *http.Request, selected container, s *session) {
+	if r.URL.RawQuery != "" {
+		failure(w, http.StatusBadRequest, "unsupported info options")
+		return
+	}
+	var total, running, stopped, images int
+	count := func(state service.State) {
+		total++
+		status, _ := outcome(state)
+		switch status {
+		case "running":
+			running++
+		case "exited":
+			stopped++
+		}
+	}
+	if s != nil {
+		if s.image != nil {
+			images = 1
+		}
+		s.mu.Lock()
+		for _, c := range s.containers {
+			count(c.snapshot())
+		}
+		s.mu.Unlock()
+	} else if selected.id != "" {
+		state, err := service.Inspect(selected.path)
+		if err != nil || state.ID != selected.id {
+			failure(w, http.StatusNotFound, "selected container unavailable")
+			return
+		}
+		count(state)
+	}
+	build, _ := buildInfo()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"OperatingSystem": "LXNT", "OSType": "linux", "Architecture": "x86_64",
+		"ServerVersion": build, "Containers": total, "ContainersRunning": running,
+		"ContainersStopped": stopped, "Images": images,
 	})
 }

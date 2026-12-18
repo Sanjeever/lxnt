@@ -90,6 +90,10 @@ The client inspects the `hello` service by name and full ID. It checks the manif
 
 The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.
 
+## IDE client library
+
+On Windows, [Microsoft's shared container client](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 ran Docker CLI 27.5.1 with the pipe URL in `DOCKER_HOST`. Its strict parser accepted version, info, the container list and inspection of a newly created, mount-free service. The probe checked the container and image IDs. The library interpreted the bare manifest digest in the foreground list as an image tag. Mounted services and older records lack Docker mount details. The editor UI, attachment and debugging remain unverified.
+
 ## BuildKit
 
 The [workflow](../.github/workflows/linux-reference.yml) builds the [scratch Dockerfile](../test/buildkit/Dockerfile) twice on a fresh [external Linux worker](architecture.md#external-image-builds). It checks the bundled hello ELF digest, fixes timestamps to epoch zero, checks that the second COPY step is cached and compares manifest digests. Windows verifies the pinned manifest, user, command and ELF bytes in both layouts. Both CLI runs must match the Linux stdout, stderr and exit 42.

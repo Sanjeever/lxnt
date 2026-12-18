@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `docker info` 查询来宾平台、可见容器数和镜像数。新服务状态记录挂载类型，容器查询对确认无挂载的服务返回空挂载数组。
+
 - 兼容 Docker SDK for Python 7.1.0 的默认容器列表和日志快照查询参数。
 
 - 可通过 `verify.ps1 -Portable` 构建 Windows x64 便携 ZIP 包，解压到用户目录后直接运行 `lxnt.exe`。

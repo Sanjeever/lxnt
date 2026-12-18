@@ -6,7 +6,23 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/service"
 )
+
+func TestInspectMounts(t *testing.T) {
+	for _, tc := range []struct {
+		kinds []string
+		want  string
+	}{{nil, ""}, {[]string{}, "[]"}, {[]string{"bind"}, ""}, {[]string{"volume"}, ""}} {
+		w := httptest.NewRecorder()
+		writeInspect(w, httptest.NewRequest("GET", "/containers/demo/json", nil), "demo", service.State{MountKinds: tc.kinds}, nil)
+		var record struct{ Mounts json.RawMessage }
+		if err := json.Unmarshal(w.Body.Bytes(), &record); err != nil || string(record.Mounts) != tc.want {
+			t.Fatalf("mounts %#v: %s, %v", tc.kinds, w.Body, err)
+		}
+	}
+}
 
 func TestNetworkDiscovery(t *testing.T) {
 	h, err := Handler("")

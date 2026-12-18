@@ -60,6 +60,12 @@ The local CLI calls the runner directly. The on-demand Docker API adapter transl
 
 The engine will resolve registry references, check image layers, prepare private writable storage and manage ports, mounts and task lifetimes. The runtime receives a process configuration and explicit resources. Keep image formats and HTTP details out of syscall handlers.
 
+## Desktop and IDE integration
+
+An on-demand LXNT Desktop client could launch the portable CLI, read its pipe address and use the same version, container list, inspect and log endpoints as the [tested clients](testing.md#python-client). A desktop process that owns the API must keep it alive while services run. Closing the window needs an explicit choice about stopping services. A persistent tray process and a separate state store add idle cost and introduce a second owner. Defer both until a workflow requires services to outlive the API process.
+
+For IDE experiments, use a disposable [Docker context](https://code.visualstudio.com/remote/advancedcontainers/develop-remote-host#_connect-using-docker-contexts) for the pipe. A new API process gets a different address. File transfer and exec are missing, so attaching an IDE to a running guest remains out of scope for this test.
+
 ## External image builds
 
 The [build test](testing.md#buildkit) uses Docker Buildx with the [docker-container driver](https://docs.docker.com/build/builders/drivers/docker-container/) on a separate Linux worker. It starts [BuildKit v0.35.2](https://github.com/moby/buildkit/blob/v0.35.2/LICENSE) (Apache-2.0) by image digest and removes the builder after both exports. The worker needs Docker Engine and registry access. LXNT distributes no builder binaries and starts no idle build service on Windows.

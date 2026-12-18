@@ -36,12 +36,15 @@ type containerView struct {
 	networks map[string]any
 }
 
-func (s *session) view(c *managed) containerView {
-	state := c.state
+func (c *managed) snapshot() service.State {
 	if c.run != nil {
-		state = c.run.Inspect()
+		return c.run.Inspect()
 	}
-	return containerView{c.name, state, map[string]any{
+	return c.state
+}
+
+func (s *session) view(c *managed) containerView {
+	return containerView{c.name, c.snapshot(), map[string]any{
 		s.current.Name: map[string]any{"NetworkID": s.current.ID, "Aliases": c.aliases},
 	}}
 }
@@ -112,7 +115,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	maps.Copy(labels, req.Labels)
 	c := &managed{name: name, state: service.State{
 		ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
-		Command: p.Argv, Labels: labels, Status: "created", GuestPort: port,
+		Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
 	}, aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases}
 	s.mu.Lock()
 	if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {

@@ -33,7 +33,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Evaluate Desktop and IDE clients against the same API. Record which operations work before claiming compatibility. A clean consumer Windows installation remains unverified.
+1. The [IDE client library](docs/testing.md#ide-client-library) passed local version, info, list and mount-free inspect checks. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Check actual editor behavior, mounted-service metadata and clean consumer Windows installation before broader compatibility claims.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits
