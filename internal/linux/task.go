@@ -374,7 +374,16 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))
 	case sysPoll:
-		complete(r, t.poll(c.args[0], uint32(c.args[1]), int32(c.args[2])))
+		addr, count, timeout := c.args[0], uint32(c.args[1]), int32(c.args[2])
+		n := t.poll(addr, count, 0)
+		if n == 0 && timeout != 0 && timeout <= 30000 && t.Ingress != nil {
+			t.parkEvents(&eventWait{poll: true, addr: addr, count: int32(count), regs: r}, timeout)
+		} else {
+			if n == 0 && timeout != 0 {
+				n = enosys
+			}
+			complete(r, n)
+		}
 	case sysEpollCreate:
 		if int32(c.args[0]) <= 0 {
 			complete(r, einval)
@@ -715,7 +724,10 @@ func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 type buffer struct{ addr, size uint64 }
 
 func (t *Task) readv(fd uint32, addr, count uint64) (int64, error) {
+	var stream *tcpStream
 	switch t.descriptor(fd) {
+	case socketFD:
+		stream = t.fds[fd].stream
 	case fileFD:
 		if t.fds[fd].flags&3 == 1 {
 			return ebadf, nil
@@ -735,6 +747,9 @@ func (t *Task) readv(fd uint32, addr, count uint64) (int64, error) {
 	for _, v := range vectors {
 		if v.size == 0 {
 			continue
+		}
+		if done != 0 && stream != nil && stream.events(in)&in == 0 {
+			break
 		}
 		n, err := t.read(fd, v.addr, v.size)
 		if err != nil {

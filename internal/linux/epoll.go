@@ -139,11 +139,12 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 }
 
 type eventWait struct {
-	fd    uint32
-	addr  uint64
-	count int32
-	until time.Time
-	regs  *cpu.Registers
+	poll  bool           // 使用 pollfd 数组而非 epoll 实例
+	fd    uint32         // 等待中的 epoll 描述符
+	addr  uint64         // 结果数组的来宾地址
+	count int32          // 数组容量
+	until time.Time      // 等待截止时间，零值表示无限等待
+	regs  *cpu.Registers // 返回等待结果的寄存器
 }
 
 func (t *Task) waitEvents(r *cpu.Registers, args [6]uint64) {
@@ -153,11 +154,14 @@ func (t *Task) waitEvents(r *cpu.Registers, args [6]uint64) {
 		complete(r, n)
 		return
 	}
-	var until time.Time
+	t.parkEvents(&eventWait{fd: fd, addr: addr, count: count, regs: r}, timeout)
+}
+
+func (t *Task) parkEvents(wait *eventWait, timeout int32) {
 	if timeout > 0 {
-		until = time.Now().Add(time.Duration(timeout) * time.Millisecond)
+		wait.until = time.Now().Add(time.Duration(timeout) * time.Millisecond)
 	}
-	t.pollWait = &eventWait{fd, addr, count, until, r}
+	t.pollWait = wait
 	t.trackWait()
 }
 

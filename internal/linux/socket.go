@@ -101,7 +101,7 @@ func (t *Task) bind(s *tcpStream, addr uint64, size int32) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if ip != loopback && !(ip == 0 && port != 0 && t.Ingress != nil && port == t.Ingress.GuestPort) {
+	if ip != loopback && !(ip == 0 && t.Ingress != nil && (port != 0 && port == t.Ingress.GuestPort || t.Ingress.endpoint != nil)) {
 		return eaddrnotavail
 	}
 	if errno := t.reservePort(s, port); errno != 0 {
@@ -214,11 +214,13 @@ func (t *Task) socketCall(c call) int64 {
 		if s.peer == 0 {
 			return enotconn
 		}
-		return t.socketAddress(loopback, s.peer, c.args[1], c.args[2])
+		return t.socketAddress(s.peerAddress(), s.peer, c.args[1], c.args[2])
 	case sysGetsockname:
 		ip := uint32(loopback)
 		if s.wildcard && s.peer == 0 {
 			ip = 0
+		} else if stream, ok := s.host.(*privateStream); ok {
+			ip = stream.rx.reader.ip
 		}
 		return t.socketAddress(ip, s.port, c.args[1], c.args[2])
 	}
@@ -264,6 +266,13 @@ func (t *Task) socketCall(c call) int64 {
 		return enosys
 	}
 	return t.socketResult(buf, length, b[:], false)
+}
+
+func (s *tcpStream) peerAddress() uint32 {
+	if stream, ok := s.host.(*privateStream); ok {
+		return stream.peerIP
+	}
+	return loopback
 }
 
 func (t *Task) socketAddress(ip uint32, port uint16, buf, length uint64) int64 {

@@ -26,12 +26,25 @@ func (t *Task) connect(f *openFile, addr uint64, size int32) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if ip != loopback {
-		return eaddrnotavail
-	}
 	client := f.stream
 	if client.peer != 0 || client.backlog != 0 {
 		return eisconn
+	}
+	if ip != loopback {
+		if t.Ingress == nil || t.Ingress.endpoint == nil || ip>>24 != 10 {
+			return eaddrnotavail
+		}
+		if client.port == 0 {
+			if errno := t.reservePort(client, 0); errno != 0 {
+				return errno
+			}
+		}
+		conn := t.Ingress.endpoint.connect(ip, port, client.port, t.Stop)
+		if conn == nil {
+			return econnrefused
+		}
+		client.host, client.peer = conn, port
+		return 0
 	}
 	if f.flags&sockNonblock != 0 {
 		return enosys
@@ -82,7 +95,7 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 	s.queue = s.queue[1:]
 	t.pending--
 	if addr != 0 {
-		if errno := t.socketAddress(loopback, peer.peer, addr, length); errno != 0 {
+		if errno := t.socketAddress(peer.peerAddress(), peer.peer, addr, length); errno != 0 {
 			t.close(uint32(fd))
 			return errno
 		}

@@ -96,7 +96,7 @@ func (r *createRequest) supported() bool {
 	if h.RestartPolicy.Name == "no" {
 		h.RestartPolicy.Name = ""
 	}
-	if h.NetworkMode == "default" && len(endpoints) == 0 {
+	if h.NetworkMode != "" && len(endpoints) == 0 {
 		ok = true
 	}
 	if !ok || len(endpoints) > 1 || r.containerDefaults != (containerDefaults{}) ||

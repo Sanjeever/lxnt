@@ -7,6 +7,7 @@ import (
 
 // Ingress 由宿主显式授权。来宾仅选择自己的监听端口，无法指定宿主地址。
 type Ingress struct {
+	endpoint  *Endpoint // 私有网络接口，与宿主发布端口分开配置
 	GuestPort uint16
 	Listen    func() (Listener, error)
 	Notify    <-chan struct{}
@@ -34,7 +35,13 @@ func (t *Task) handleSocket(c call) (int64, error) {
 	switch c.number {
 	case sysListen:
 		result := t.socketCall(c)
-		if result == 0 && t.Ingress != nil && s.port == t.Ingress.GuestPort && s.listener == nil {
+		if result == 0 && t.Ingress != nil && s.wildcard && t.Ingress.endpoint != nil && s.listener == nil {
+			ln, err := t.Ingress.endpoint.listen(s.port, s.backlog, t.Stop)
+			if err != nil {
+				return 0, err
+			}
+			s.listener = ln
+		} else if result == 0 && t.Ingress != nil && s.port == t.Ingress.GuestPort && s.listener == nil {
 			ln, err := t.Ingress.Listen()
 			if err != nil {
 				return 0, fmt.Errorf("publish guest port %d: %w", s.port, err)

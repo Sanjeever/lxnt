@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/Sanjeever/lxnt/internal/runner"
 )
@@ -58,11 +59,13 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 }
 
 type Resources struct {
-	BindFile   string    // 启动 API 时用户指定的宿主文件
-	BindTarget string    // 只读覆盖的镜像文件路径
-	Stdin      io.Reader // 已连接的客户端输入
-	HostPort   uint16    // IPv4 回环端口，零表示自动分配
-	Volume     string    // 会话管理的独占卷目录
+	Endpoint   *linux.Endpoint // 所属私有网络中的来宾接口
+	Hosts      string          // 启动时同网络容器的名称和地址
+	BindFile   string          // 启动 API 时用户指定的宿主文件
+	BindTarget string          // 只读覆盖的镜像文件路径
+	Stdin      io.Reader       // 已连接的客户端输入
+	HostPort   uint16          // IPv4 回环端口，零表示自动分配
+	Volume     string          // 会话管理的独占卷目录
 }
 
 func Start(s State, p *oci.Process, resources Resources) *Execution {
@@ -92,6 +95,14 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 }
 
 func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io.Writer) (uint8, error) {
+	if r.Endpoint != nil {
+		opts.Endpoint = r.Endpoint
+		files, err := linux.MountHosts(p.Files, r.Hosts)
+		if err != nil {
+			return 0, err
+		}
+		p.Files = files
+	}
 	if r.BindFile != "" {
 		files, handle, err := runner.BindAt(r.BindFile, r.BindTarget, p.Files)
 		if err != nil {

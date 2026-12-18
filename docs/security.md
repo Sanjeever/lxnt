@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+In a pull session, containers attached to the same named network can reach each other's wildcard TCP listeners. Use trusted peers. Private addresses resolve inside that network only. A container on this network cannot publish ports or dial host services. The network queues at most 128 pending connections. Name snapshots do not follow later joins or removals.
+
 For a pull session, the API owner can set `--instructions <count>` before `--volume-root` or `--allow-pull`. Each container defaults to 20 million instructions and the maximum is 100 million. Add `--allow-bind <absolute-file> <guest-path>` immediately before `--allow-pull` to let clients mount that file read-only over an existing non-executable image file. The requested source and target must match exactly. Keep the source and its parent directory under your control throughout the session. Any client of that pipe can request the authorized file.
 
 With `--allow-pull`, a client may request a fixed host port on 127.0.0.1. To enable `docker volume create`, add `--volume-root <private-directory>` before `--allow-pull`. The server creates one anonymous volume under that directory. A single container can mount it at the image's declared volume directory. Remove the container before reusing or deleting the volume. Run `docker volume rm` before exiting the API. A later session cannot manage leftover directories.

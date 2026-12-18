@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,7 +64,11 @@ func (c *managed) snapshot() service.State {
 func (s *session) view(c *managed) containerView {
 	networks := map[string]any{}
 	if c.network != nil {
-		networks[c.network.Name] = map[string]any{"NetworkID": c.network.ID, "Aliases": c.aliases}
+		view := map[string]any{"NetworkID": c.network.ID, "Aliases": c.aliases}
+		if c.resources.Endpoint != nil {
+			view["IPAddress"] = c.resources.Endpoint.Address()
+		}
+		networks[c.network.Name] = view
 	}
 	return containerView{c.name, c.snapshot(), networks}
 }
@@ -178,6 +183,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		c.state.MountKinds = []string{"volume"}
 		c.state.VolumeDir = p.VolumeDir
 	}
+	limit := 2
 	if req.HostConfig.NetworkMode != "default" {
 		if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {
 			s.mu.Unlock()
@@ -185,11 +191,27 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.network = s.current
+		if c.network.private != nil {
+			if port != 0 {
+				s.mu.Unlock()
+				failure(w, http.StatusBadRequest, "private network and host publication cannot be combined")
+				return
+			}
+			limit = 3
+		}
 	}
-	if s.find(name) != nil || len(s.containers) >= 2 {
+	if s.find(name) != nil || len(s.containers) >= limit {
 		s.mu.Unlock()
 		failure(w, http.StatusConflict, "container name in use or session limit reached")
 		return
+	}
+	if c.network != nil && c.network.private != nil {
+		c.resources.Endpoint = c.network.private.Attach()
+		if c.resources.Endpoint == nil {
+			s.mu.Unlock()
+			failure(w, http.StatusConflict, "private address pool exhausted")
+			return
+		}
 	}
 	s.containers = append(s.containers, c)
 	s.containerEvent(c, "create", nil)
@@ -239,6 +261,20 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resources := c.resources
+	if resources.Endpoint != nil {
+		var hosts strings.Builder
+		hosts.WriteString("127.0.0.1 localhost\n")
+		for _, peer := range s.containers {
+			if peer.network == c.network {
+				hosts.WriteString(peer.resources.Endpoint.Address() + " " + peer.name)
+				for _, alias := range peer.aliases {
+					hosts.WriteString(" " + alias)
+				}
+				hosts.WriteByte('\n')
+			}
+		}
+		resources.Hosts = hosts.String()
+	}
 	if c.openStdin {
 		if c.attached == nil {
 			s.mu.Unlock()
@@ -319,7 +355,13 @@ func (s *session) stopContainer(w http.ResponseWriter, r *http.Request) {
 
 func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q) != 0 && (len(q) != 1 || len(q["force"]) != 1 || q.Get("force") != "1") {
+	for key, values := range q {
+		if key != "force" && key != "v" || len(values) != 1 || values[0] != "1" {
+			failure(w, http.StatusBadRequest, "unsupported container removal options")
+			return
+		}
+	}
+	if err != nil {
 		failure(w, http.StatusBadRequest, "unsupported container removal options")
 		return
 	}

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Connect up to three containers on one private network in a pull session. Guests can use service names from a startup snapshot of network aliases without opening host ports.
+
 - In a pipe session for pulled images, configure a per-container instruction limit and authorize one read-only bind mount with `--allow-bind`.
 
 - Send HUP or QUIT to guest PID 1 through a pipe session with `docker kill --signal HUP <container>` or `docker kill --signal QUIT <container>`.

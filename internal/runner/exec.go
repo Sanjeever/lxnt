@@ -17,6 +17,7 @@ const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 
 type Options struct {
+	Endpoint            *linux.Endpoint          // 私有网络接口
 	Instructions        uint64                   // 整棵来宾进程树共享的指令预算
 	Publish             *PortMapping             // 用户授权的端口映射
 	Stop                <-chan struct{}          // 取消本次运行的宿主通知
@@ -99,6 +100,10 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	task.Signals = o.Signals
 	if o.Publish != nil {
 		task.Ingress = o.Publish.ingress(o.Stop)
+	} else if o.Endpoint != nil {
+		task.Ingress = o.Endpoint.Ingress()
+	}
+	if task.Ingress != nil {
 		defer task.CloseDescriptors()
 	}
 	task.LoadFiles(files)

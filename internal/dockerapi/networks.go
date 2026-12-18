@@ -9,10 +9,13 @@ import (
 	"net/url"
 	"regexp"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
 type network struct {
-	ID                  string `json:"Id"`
+	private             *linux.Network // 拉取会话专用的来宾网络
+	ID                  string         `json:"Id"`
 	Name, Driver, Scope string
 	Created             time.Time
 	Labels              map[string]string
@@ -122,6 +125,9 @@ func (n *session) createNetwork(w http.ResponseWriter, r *http.Request) {
 	}
 	net := &network{ID: hex.EncodeToString(id[:]), Name: req.Name, Driver: "lxnt", Scope: "local",
 		Created: time.Now().UTC(), Labels: req.Labels}
+	if len(n.allowed) != 0 {
+		net.private = new(linux.Network)
+	}
 	n.mu.Lock()
 	if n.current != nil {
 		n.mu.Unlock()

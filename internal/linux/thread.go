@@ -24,7 +24,7 @@ type thread struct {
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
 	waitAddr      uint64         // 等待的 futex 来宾地址
 	private       bool           // futex 等待使用进程私有键
-	pollWait      *eventWait     // 待完成的 epoll 调用
+	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
 	childWait     *childWait     // 待完成的 wait4 调用
 	frame         *signalFrame   // 当前信号处理器的返回状态
 	altStack      alternateStack // 线程专属的备用信号栈
@@ -137,7 +137,12 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			next.childWait = nil
 		}
 		if p := next.pollWait; p != nil {
-			n := t.epollWait(p.fd, p.addr, p.count, 0)
+			var n int64
+			if p.poll {
+				n = t.poll(p.addr, uint32(p.count), 0)
+			} else {
+				n = t.epollWait(p.fd, p.addr, p.count, 0)
+			}
 			if n == 0 && (p.until.IsZero() || time.Now().Before(p.until)) {
 				blocked = true
 				if !p.until.IsZero() && (until.IsZero() || p.until.Before(until)) {
