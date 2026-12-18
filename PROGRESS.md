@@ -14,8 +14,8 @@
 
 ## Next actions
 
-1. [Run 50194958644](https://github.com/Sanjeever/lxnt/actions/runs/50194958644) passed XMM pointer copying and writable BSS page padding. Check the new [PIE](test/fixtures/pie.s) memory exchange on Linux and Windows.
-2. On Windows 10.0.26100 amd64 the pinned [Alpine files](.github/workflows/alpine.yml) now pass XCHG. `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x40000006a6b1: MOVD X2, EDI`.
+1. [Run 50195441678](https://github.com/Sanjeever/lxnt/actions/runs/50195441678) passed the PIE memory exchange. Check 32-bit XMM transfers and interleaving in [interpreter.s](test/fixtures/interpreter.s).
+2. On Windows 10.0.26100 amd64 the pinned [Alpine files](.github/workflows/alpine.yml) now pass MOVD and PUNPCKLDQ. `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x400000065c8e: PUSH [RSP+0x20]`.
 
 ## Pending verification
 

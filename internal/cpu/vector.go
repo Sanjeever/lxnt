@@ -10,7 +10,10 @@ import (
 func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	var value [16]byte
 	width := 16
-	if inst.Op == x86asm.MOVQ {
+	switch inst.Op {
+	case x86asm.MOVD:
+		width = 4
+	case x86asm.MOVQ:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
@@ -18,8 +21,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	case x86asm.Reg:
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			copy(value[:width], c.xmm[src-x86asm.X0][:width])
-		} else if width == 8 && src >= x86asm.RAX && src <= x86asm.R15 {
-			binary.LittleEndian.PutUint64(value[:], c.Regs[src-x86asm.RAX])
+		} else if reg, ok := c.register(src); ok && width <= 8 {
+			binary.LittleEndian.PutUint64(value[:], reg.read())
 		} else {
 			return unsupported(c.IP, inst)
 		}
@@ -36,8 +39,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	}
 	switch dst := inst.Args[0].(type) {
 	case x86asm.Reg:
-		if width == 8 && dst >= x86asm.RAX && dst <= x86asm.R15 {
-			c.Regs[dst-x86asm.RAX] = binary.LittleEndian.Uint64(value[:])
+		if reg, ok := c.register(dst); ok && width <= 8 {
+			reg.write(binary.LittleEndian.Uint64(value[:]))
 			return nil
 		}
 		if dst < x86asm.X0 || dst > x86asm.X15 {
@@ -45,6 +48,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
+		case x86asm.PUNPCKLDQ:
+			copy(reg[8:12], reg[4:8])
+			copy(reg[4:8], value[:4])
+			copy(reg[12:], value[4:8])
 		case x86asm.PUNPCKLQDQ:
 			copy(reg[8:], value[:8])
 		case x86asm.XORPS, x86asm.PXOR:

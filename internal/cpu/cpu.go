@@ -98,7 +98,7 @@ func (c *CPU) Run() error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
-			case x86asm.MOVQ, x86asm.MOVDQA, x86asm.PUNPCKLQDQ, x86asm.PXOR:
+			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.PUNPCKLDQ, x86asm.PUNPCKLQDQ, x86asm.PXOR:
 				prefix++
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU) {
@@ -120,7 +120,8 @@ func (c *CPU) Run() error {
 			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.XORPS, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU, x86asm.PUNPCKLQDQ, x86asm.PXOR:
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
+			x86asm.PUNPCKLDQ, x86asm.PUNPCKLQDQ, x86asm.PXOR:
 			if err := c.vector(inst, next); err != nil {
 				return err
 			}

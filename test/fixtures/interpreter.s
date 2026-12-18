@@ -41,6 +41,16 @@ check:
     movdqa %xmm0, (%rsp)
     cmp 8(%rsp), %r13
     jne failed
+    movd %eax, %xmm0
+    movd %edx, %xmm1
+    punpckldq %xmm1, %xmm0
+    movdqa %xmm0, (%rsp)
+    cmpl $3, (%rsp)
+    jne failed
+    cmpl $2, 4(%rsp)
+    jne failed
+    cmpq $0, 8(%rsp)
+    jne failed
     add $16, %rsp
     test %r13, %r13
     je failed

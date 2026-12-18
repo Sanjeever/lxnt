@@ -14,8 +14,8 @@
 
 ## 下一步
 
-1. [运行 50194958644](https://github.com/Sanjeever/lxnt/actions/runs/50194958644) 已验证 XMM 指针复制和可写 BSS 页尾填充。对比 Linux 与 Windows 上新增的 [PIE](test/fixtures/pie.s) 内存交换检查。
-2. Windows 10.0.26100 amd64 上固定版本的 [Alpine 文件](.github/workflows/alpine.yml)已通过 XCHG。执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` 停在 `0x40000006a6b1: MOVD X2, EDI`。
+1. [运行 50195441678](https://github.com/Sanjeever/lxnt/actions/runs/50195441678) 已验证 PIE 内存交换。核对 [interpreter.s](test/fixtures/interpreter.s) 中的 32 位 XMM 传送及交错排列。
+2. Windows 10.0.26100 amd64 上固定版本的 [Alpine 文件](.github/workflows/alpine.yml)已通过 MOVD 和 PUNPCKLDQ。执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` 停在 `0x400000065c8e: PUSH [RSP+0x20]`。
 
 ## 待验证
 

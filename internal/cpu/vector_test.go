@@ -42,6 +42,39 @@ func TestVectorFaults(t *testing.T) {
 	}
 }
 
+func TestVectorDwords(t *testing.T) {
+	c := New(code{0x66, 0x0f, 0x6e, 0x00}, 0, 0, 1)
+	c.Regs[RAX], c.xmm[0][15] = 1, 42
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm[0][15] != 42 {
+		t.Fatalf("truncated movd: %x, %v", c.xmm[0], err)
+	}
+	b := make(code, 57)
+	copy(b, code{
+		0x66, 0x0f, 0x6e, 0xd7, // movd xmm2,edi
+		0x66, 0x0f, 0x6e, 0x0e, // movd xmm1,[rsi]
+		0x66, 0x0f, 0x7e, 0xd0, // movd eax,xmm2
+		0x66, 0x0f, 0x7e, 0x16, // movd [rsi],xmm2
+		0x66, 0x0f, 0x62, 0xca, // punpckldq xmm1,xmm2
+		0x66, 0x0f, 0x62, 0xc0, // punpckldq xmm0,xmm0
+		0x0f, 5,
+	})
+	copy(b[53:], []byte{1, 2, 3, 4})
+	c = New(b, 0, 0, 7)
+	c.Regs[RSI], c.Regs[RDI], c.Regs[RAX] = 53, 0x12345678fedcba98, ^uint64(0)
+	c.xmm[0] = [16]byte{1, 2, 3, 4, 5, 6, 7, 8, 9}
+	c.xmm[1], c.xmm[2] = c.xmm[0], c.xmm[0]
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Regs[RAX] != 0xfedcba98 || c.xmm[2] != [16]byte{0x98, 0xba, 0xdc, 0xfe} || !bytes.Equal(b[53:], c.xmm[2][:4]) {
+		t.Fatalf("movd: rax=%x xmm2=%x mem=%x", c.Regs[RAX], c.xmm[2], b[53:])
+	}
+	if c.xmm[1] != [16]byte{1, 2, 3, 4, 0x98, 0xba, 0xdc, 0xfe} ||
+		c.xmm[0] != [16]byte{1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8} || c.flags != 0x202 {
+		t.Fatalf("punpckldq: %x %x flags=%x", c.xmm[0], c.xmm[1], c.flags)
+	}
+}
+
 func TestVectorWords(t *testing.T) {
 	b := make(code, 65)
 	copy(b, code{
