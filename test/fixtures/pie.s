@@ -13,6 +13,13 @@ _start:
     movq %r13, tail+4088(%rip)
     cmp tail+4088(%rip), %r13
     jne finish
+    xor %eax, %eax
+    xchg %eax, tail+4088(%rip)
+    jne finish
+    cmp %r13d, %eax
+    jne finish
+    cmpl $0, tail+4088(%rip)
+    jne finish
     mov $24, %edi
 finish:
     mov $60, %eax

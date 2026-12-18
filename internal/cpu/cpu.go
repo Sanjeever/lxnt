@@ -88,7 +88,7 @@ func (c *CPU) Run() error {
 		if repeat {
 			prefix++
 		}
-		if inst.Prefix[0] == x86asm.PrefixLOCK && (inst.Op == x86asm.CMPXCHG || inst.Op == x86asm.OR) {
+		if inst.Prefix[0] == x86asm.PrefixLOCK && (inst.Op == x86asm.CMPXCHG || inst.Op == x86asm.XCHG || inst.Op == x86asm.OR) {
 			if _, ok := inst.Args[0].(x86asm.Mem); ok {
 				prefix++
 			}
@@ -106,7 +106,7 @@ func (c *CPU) Run() error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
-			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
+			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
 				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR:
 				prefix++
@@ -116,6 +116,10 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.XCHG:
+			if err := c.exchange(inst, next); err != nil {
+				return err
+			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.XORPS, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU, x86asm.PUNPCKLQDQ, x86asm.PXOR:
 			if err := c.vector(inst, next); err != nil {
 				return err

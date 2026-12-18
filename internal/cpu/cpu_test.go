@@ -570,6 +570,49 @@ type readOnly struct{ code }
 
 func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }
 
+func TestExchange(t *testing.T) {
+	for _, tc := range []struct {
+		op      code
+		rax, bx uint64
+	}{
+		{code{0x86, 0xe0}, 0xffff3412, 0x9876543210}, // al, ah
+		{code{0x66, 0x93}, 0xffff3210, 0x9876541234},
+		{code{0x93}, 0x76543210, 0xffff1234},
+		{code{0x48, 0x93}, 0x9876543210, 0xffff1234},
+	} {
+		c := New(tc.op, 0, 0, 1)
+		c.Regs[RAX], c.Regs[RBX] = 0xffff1234, 0x9876543210
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != tc.rax || c.Regs[RBX] != tc.bx || c.flags != 0x202 {
+			t.Errorf("xchg %x: %+v, %v", tc.op, c, err)
+		}
+	}
+}
+
+func TestExchangeMemory(t *testing.T) {
+	for _, op := range []code{{0x87, 0x47, 4}, {0xf0, 0x87, 0x47, 4}} {
+		b := make(code, 16)
+		copy(b, op)
+		binary.LittleEndian.PutUint64(b[8:], 0x1122334487654321)
+		c := New(readOnly{b}, 0, 0, 1)
+		c.Regs[RDI], c.Regs[RAX], c.flags = 4, ^uint64(0), 0x247
+		before := c.Regs
+		if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.Regs != before || c.flags != 0x247 || c.IP != 0 {
+			t.Errorf("write fault %x: %+v, %v", op, c, err)
+		}
+		c = New(b, 0, 0, 1)
+		c.Regs, c.flags = before, 0x247
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != 0x87654321 || binary.LittleEndian.Uint64(b[8:]) != 0x11223344ffffffff || c.flags != 0x247 {
+			t.Errorf("xchg %x: %+v, %x, %v", op, c, b, err)
+		}
+	}
+	b := code{0x48, 0x87, 0x00, 0, 7, 0, 0, 0, 0, 0, 0, 0}
+	c := New(b, 0, 0, 1)
+	c.Regs[RAX] = 4
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != 7 || binary.LittleEndian.Uint64(b[4:]) != 4 {
+		t.Fatalf("xchg [rax], rax: %+v, %x, %v", c, b, err)
+	}
+}
+
 func TestCompareExchange(t *testing.T) {
 	for _, equal := range []bool{false, true} {
 		b := code{0xf0, 0x0f, 0xb1, 0x0f, 0x0f, 5, 7, 0, 0, 0}

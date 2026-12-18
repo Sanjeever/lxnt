@@ -310,6 +310,29 @@ func (c *CPU) writeValue(inst x86asm.Inst, dst x86asm.Mem, next, value uint64) e
 	return nil
 }
 
+// 来宾内存由单个执行线程独占。写回成功后再改寄存器，保留原寻址基址。
+func (c *CPU) exchange(inst x86asm.Inst, next uint64) error {
+	src, ok := c.register(inst.Args[1])
+	if !ok {
+		return unsupported(c.IP, inst)
+	}
+	old, err := c.readOperand(inst, 0, next)
+	if err != nil {
+		return err
+	}
+	if mem, ok := inst.Args[0].(x86asm.Mem); ok {
+		if err := c.writeValue(inst, mem, next, src.read()); err != nil {
+			return err
+		}
+	} else if dst, ok := c.register(inst.Args[0]); ok {
+		dst.write(src.read())
+	} else {
+		return unsupported(c.IP, inst)
+	}
+	src.write(old)
+	return nil
+}
+
 // 来宾内存由单个执行线程独占。即使比较失败，目标也必须可写。
 func (c *CPU) compareExchange(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	if inst.MemBytes != 4 && inst.MemBytes != 8 {
