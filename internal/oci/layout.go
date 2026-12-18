@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
@@ -23,6 +24,7 @@ const (
 
 type image struct {
 	configID string
+	created  time.Time
 	config   v1.ImageConfig
 	layers   [][]byte
 }
@@ -89,6 +91,9 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 		return nil, fmt.Errorf("rootfs does not match manifest layers")
 	}
 	img := &image{configID: manifest.Config.Digest.String(), config: config.Config}
+	if config.Created != nil {
+		img.created = *config.Created
+	}
 	stored, expanded := int64(maxLayerBytes), int64(maxLayerBytes)
 	for i, layer := range manifest.Layers {
 		if layer.MediaType != v1.MediaTypeImageLayer && layer.MediaType != v1.MediaTypeImageLayerGzip {

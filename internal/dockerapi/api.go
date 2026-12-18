@@ -42,6 +42,7 @@ func routes(selected container, s *session) http.Handler {
 		mux.HandleFunc("GET "+prefix+"/info", func(w http.ResponseWriter, r *http.Request) {
 			info(w, r, selected, s)
 		})
+		mux.HandleFunc("GET "+prefix+"/images/json", s.listImages)
 		if s != nil && s.image != nil {
 			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.image.inspect)
 			mux.HandleFunc("POST "+prefix+"/containers/create", s.createContainer)

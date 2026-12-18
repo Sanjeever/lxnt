@@ -14,7 +14,8 @@ func TestImageCommand(t *testing.T) {
 	} {
 		img.config = cfg
 		p, err := img.process()
-		if err != nil || !slices.Equal(p.Argv, []string{"/app", "arg"}) || string(p.ELF) != "elf" {
+		if err != nil || !slices.Equal(p.Argv, []string{"/app", "arg"}) || string(p.ELF) != "elf" ||
+			p.LayerBytes != int64(len(img.layers[0])) || !p.Created.IsZero() {
 			t.Fatalf("%+v: %v", p, err)
 		}
 	}

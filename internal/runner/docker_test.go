@@ -113,10 +113,19 @@ func checkDocker(t *testing.T, cli string) {
 		}
 		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--image", ref, root)
 		const imageID = "sha256:37de567c7633eaedcaad09a72c566d3b33212cdadafa85441c41118b921f2e30"
+		images := func(count string) {
+			t.Helper()
+			out, err := command("image", "ls", "--no-trunc", "--digests", "--filter", "dangling=false",
+				"--format", "{{.ID}} {{.Repository}}@{{.Digest}} {{.Containers}}").CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != imageID+" "+ref+" "+count {
+				t.Fatalf("image list: %s %v", out, err)
+			}
+		}
+		images("0")
 		for _, key := range []string{ref, imageID} {
-			format := "{{.Id}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} {{index .Config.Entrypoint 0}}"
+			format := "{{.Id}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} {{index .Config.Entrypoint 0}} {{.Size}}"
 			out, err := command("image", "inspect", "--format", format, key).CombinedOutput()
-			if err != nil || strings.TrimSpace(string(out)) != imageID+" "+ref+" linux/amd64 ./ld-musl-x86_64.so.1" {
+			if err != nil || strings.TrimSpace(string(out)) != imageID+" "+ref+" linux/amd64 ./ld-musl-x86_64.so.1 9082880" {
 				t.Fatalf("image inspect: %s %v", out, err)
 			}
 		}
@@ -128,6 +137,7 @@ func checkDocker(t *testing.T, cli string) {
 		if err != nil {
 			t.Fatalf("Compose create: %s %v", out, err)
 		}
+		images("2")
 		out, err = command("compose", "-f", project, "ps", "--all", "--services").CombinedOutput()
 		names := strings.Fields(string(out))
 		slices.Sort(names)
@@ -245,6 +255,9 @@ func checkDocker(t *testing.T, cli string) {
 	})
 	t.Run("pipe", func(t *testing.T) {
 		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
+		if out, err := command("image", "ls", "-aq", "--filter", "dangling=false").CombinedOutput(); err != nil || len(out) != 0 {
+			t.Fatalf("foreground image list: %s %v", out, err)
+		}
 		out, err := command("container", "inspect", "--format", "{{.Id}} {{json .Mounts}}", s.ID).CombinedOutput()
 		if err != nil || strings.TrimSpace(string(out)) != s.ID+" []" {
 			t.Fatalf("pipe inspect: %s %v", out, err)

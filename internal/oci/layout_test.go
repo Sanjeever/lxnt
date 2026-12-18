@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
@@ -73,12 +74,13 @@ func layout(t *testing.T, change func(*v1.Image, *v1.Manifest)) (string, string)
 }
 
 func TestResolve(t *testing.T) {
-	dir, pin := layout(t, nil)
+	created := time.Unix(1700000000, 0).UTC()
+	dir, pin := layout(t, func(c *v1.Image, _ *v1.Manifest) { c.Created = &created })
 	img, err := resolve(dir, pin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(img.layers) != 2 || string(img.layers[0]) != "base" || string(img.layers[1]) != "top" ||
+	if !img.created.Equal(created) || len(img.layers) != 2 || string(img.layers[0]) != "base" || string(img.layers[1]) != "top" ||
 		img.config.Entrypoint[0] != "/app" || img.config.Cmd[0] != "demo" {
 		t.Fatalf("unexpected image %+v", img)
 	}

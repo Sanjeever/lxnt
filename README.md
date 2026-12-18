@@ -82,7 +82,7 @@ Saved stdout and stderr share a 16 MiB budget. Set `--log-limit <bytes>` with `-
 
 On Windows, run `.\.tmp\lxnt.exe api --pipe` for a random named pipe restricted to your account. Use the printed `npipe:////./pipe/lxnt-...` address as the context host. Add `--state .tmp/redis` to select a service. Close the context when the foreground process exits.
 
-To make a verified local image available for inspection, run `lxnt api --pipe --image <name>@sha256:<hash> <layout>`. Use the same reference or the config digest with `docker --context lxnt image inspect`. The API loads the local layout before printing the endpoint. The name is a session alias. No registry is contacted.
+To make a verified local image available for inspection, run `lxnt api --pipe --image <name>@sha256:<hash> <layout>`. List it with `docker --context lxnt image ls --digests`. Use the same reference or the config digest with `docker --context lxnt image inspect`. The API loads the local layout before printing the endpoint. The name is a session alias. No registry is contacted.
 
 Start `.\.tmp\lxnt.exe api --listen 0` in the foreground. Pass the printed `tcp://127.0.0.1:<port>` address to `docker context create lxnt --docker host=<address>` in another terminal. Run `docker --context lxnt version`. Press Ctrl+C in the first terminal to close the endpoint and use `docker context rm lxnt` to remove the test context.
 

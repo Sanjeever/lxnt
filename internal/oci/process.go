@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
@@ -11,10 +12,12 @@ import (
 
 type Process struct {
 	v1.ImageConfig
-	ImageID string
-	Argv    []string
-	ELF     []byte
-	Files   []linux.File
+	ImageID    string
+	Created    time.Time
+	LayerBytes int64
+	Argv       []string
+	ELF        []byte
+	Files      []linux.File
 }
 
 func Load(dir, pin string) (*Process, error) {
@@ -56,7 +59,11 @@ func (img *image) process() (*Process, error) {
 			if !file.Executable {
 				return nil, fmt.Errorf("image command %q is not executable", argv[0])
 			}
-			return &Process{ImageID: img.configID, ImageConfig: c, Argv: argv, ELF: file.Data, Files: files}, nil
+			p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: file.Data, Files: files}
+			for _, layer := range img.layers {
+				p.LayerBytes += int64(len(layer))
+			}
+			return p, nil
 		}
 	}
 	return nil, fmt.Errorf("image command %q not found", argv[0])

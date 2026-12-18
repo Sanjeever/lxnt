@@ -94,7 +94,9 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 能解析版本、引擎信息、容器列表和无挂载服务的详情。该库将前台服务列表中的裸清单摘要解析成镜像标签。
 
-在 VS Code 1.151.0 的独立配置中，[Container Tools](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers) 2.5.3 通过 Docker CLI 27.5.1 和临时上下文连接 `api --pipe --state`。运行双层示例时指定 `--state`，用 `--bind` 挂载参考文件 `sample.bin`，用 `--volume` 指定新卷。刷新容器列表，执行 Inspect 并选择已退出的服务。只读 JSON 中的容器 ID、镜像 ID、退出码 28、只读文件 `/sample.bin` 和位于 `/` 的可写卷均符合预期。每个绑定文件单独列出目标，隐藏宿主源路径。缺少完整挂载信息的旧记录省略 `Mounts`。镜像列表和事件请求返回不支持。附加和调试仍待验证。
+在 VS Code 1.151.0 的独立配置中，[Container Tools](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers) 2.5.3 通过 Docker CLI 27.5.1 和临时上下文连接 `api --pipe --state`。运行双层示例时指定 `--state`，用 `--bind` 挂载参考文件 `sample.bin`，用 `--volume` 指定新卷。刷新容器列表，执行 Inspect 并选择已退出的服务。只读 JSON 中的容器 ID、镜像 ID、退出码 28、只读文件 `/sample.bin` 和位于 `/` 的可写卷均符合预期。每个绑定文件单独列出目标，隐藏宿主源路径。缺少完整挂载信息的旧记录省略 `Mounts`。附加和调试仍待验证。
+
+用 `--pipe --image` 加载固定 Redis 镜像，刷新镜像列表，对按摘要引用的镜像执行 Inspect。编辑器打开的 JSON 包含预期配置 ID 和清单引用。CLI 测试检查 `dangling=false`、Compose 创建前后的容器数和镜像层解压后的 9,082,880 字节。仅选择服务状态时，镜像列表为空。OCI 缺少创建时间时，Docker CLI 显示零值日期，保留时间间隔为空。暂不支持按事件自动刷新。
 
 ## BuildKit
 

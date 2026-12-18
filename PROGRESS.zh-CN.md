@@ -6,7 +6,7 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 dbfcaa5 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) 六个作业均通过，覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 3e74a8c 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50258896618) 六个作业均通过，覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
 - **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道打开双层示例服务的 JSON。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
 - **便携 CLI 和 SDK。** [独立 Windows 运行器](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956)未检出代码，安装便携 ZIP，清空子进程 PATH 后运行双层镜像（退出码 28）并移除安装目录。本机 [Python SDK 探测](docs/testing.zh-CN.md#python-客户端)使用 7.1.0 经私有管道验证通过。
@@ -34,7 +34,7 @@
 
 ## 下一步
 
-1. Container Tools 请求的镜像列表和事件接口尚未支持。下一步验证编辑器使用的 `dangling=false` 镜像筛选。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
+1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

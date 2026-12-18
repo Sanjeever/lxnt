@@ -82,7 +82,7 @@ $LASTEXITCODE
 
 在 Windows 上运行 `.\.tmp\lxnt.exe api --pipe`，创建限当前账户访问的随机命名管道。将输出的 `npipe:////./pipe/lxnt-...` 地址用作上下文的宿主地址。可加 `--state .tmp/redis` 选中服务。前台进程退出后移除该上下文。
 
-运行 `lxnt api --pipe --image <名称>@sha256:<摘要> <镜像目录>` 后，可用同一引用或配置摘要执行 `docker --context lxnt image inspect`。接口在输出地址前校验并加载本地镜像。名称是会话别名，加载过程无需访问镜像仓库。
+运行 `lxnt api --pipe --image <名称>@sha256:<摘要> <镜像目录>` 后，用 `docker --context lxnt image ls --digests` 列出镜像，用同一引用或配置摘要执行 `docker --context lxnt image inspect`。接口在输出地址前校验并加载本地镜像。名称是会话别名，加载过程无需访问镜像仓库。
 
 在前台运行 `.\.tmp\lxnt.exe api --listen 0`。另开终端，将输出的 `tcp://127.0.0.1:<端口>` 地址填入 `docker context create lxnt --docker host=<地址>`，再执行 `docker --context lxnt version`。在第一个终端按 Ctrl+C 关闭接口，执行 `docker context rm lxnt` 移除测试上下文。
 
