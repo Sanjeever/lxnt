@@ -17,6 +17,7 @@ const MaxInstructions = 100_000_000
 type Options struct {
 	Instructions uint64
 	Publish      *PortMapping
+	Stop         <-chan struct{}
 }
 
 type Program struct {
@@ -67,8 +68,9 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	task := linux.NewTask(m, stdout, stderr)
+	task.Stop = o.Stop
 	if o.Publish != nil {
-		task.Ingress = o.Publish.ingress()
+		task.Ingress = o.Publish.ingress(o.Stop)
 		defer task.CloseDescriptors()
 	}
 	task.Files = files
@@ -109,7 +111,14 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 	}
 	for {
 		var err error
-		if task.Threaded() {
+		if task.Stop != nil {
+			select {
+			case <-task.Stop:
+				return 0, linux.ErrStopped
+			default:
+			}
+		}
+		if task.Threaded() || task.Stop != nil {
 			err = c.RunSlice()
 		} else {
 			err = c.Run()

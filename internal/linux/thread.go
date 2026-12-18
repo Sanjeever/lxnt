@@ -22,6 +22,8 @@ type thread struct {
 
 const maxThreads = 16
 
+var ErrStopped = errors.New("guest execution stopped by host")
+
 func (t *Task) TID() int32         { return t.tid }
 func (t *Task) Threaded() bool     { return len(t.threads) > 1 }
 func (t *Task) ThreadExited() bool { return t.exited }
@@ -102,13 +104,16 @@ func (t *Task) NextThread() (int32, error) {
 		if until.IsZero() {
 			return 0, errors.New("all guest threads are waiting on futexes")
 		}
-		if t.Ingress == nil {
-			time.Sleep(time.Until(until))
-			continue
+		var notify <-chan struct{}
+		if t.Ingress != nil {
+			notify = t.Ingress.Notify
 		}
 		timer := time.NewTimer(time.Until(until))
 		select {
-		case <-t.Ingress.Notify:
+		case <-t.Stop:
+			timer.Stop()
+			return 0, ErrStopped
+		case <-notify:
 			timer.Stop()
 		case <-timer.C:
 		}

@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
 func TestPortClose(t *testing.T) {
 	var ready bytes.Buffer
 	p := PortMapping{Guest: 16379, Ready: &ready}
-	ingress := p.ingress()
+	ingress := p.ingress(nil)
 	l, err := ingress.Listen()
 	if err != nil {
 		t.Fatal(err)
@@ -49,8 +51,33 @@ func TestPortClose(t *testing.T) {
 	}
 	defer ln.Close()
 	p.Host = uint16(ln.Addr().(*net.TCPAddr).Port)
-	if other, err := p.ingress().Listen(); err == nil {
+	if other, err := p.ingress(nil).Listen(); err == nil {
 		other.Close()
 		t.Fatal("published occupied port")
+	}
+}
+
+func TestStopPublishedRead(t *testing.T) {
+	stop := make(chan struct{})
+	var ready bytes.Buffer
+	ingress := (PortMapping{Guest: 80, Ready: &ready}).ingress(stop)
+	l, err := ingress.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	conn, err := net.DialTimeout("tcp4", strings.TrimSpace(ready.String()), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	client, _, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	close(stop)
+	if n, err := client.Read(make([]byte, 1)); n != 0 || err != linux.ErrStopped {
+		t.Fatalf("read after stop: %d, %v", n, err)
 	}
 }

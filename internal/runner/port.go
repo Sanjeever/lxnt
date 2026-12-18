@@ -24,7 +24,7 @@ func (n notification) signal() {
 	}
 }
 
-func (p PortMapping) ingress() *linux.Ingress {
+func (p PortMapping) ingress(cancel <-chan struct{}) *linux.Ingress {
 	notify := make(notification, 1)
 	return &linux.Ingress{GuestPort: p.Guest, Notify: notify, Listen: func() (linux.Listener, error) {
 		ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(p.Host)})
@@ -37,7 +37,7 @@ func (p PortMapping) ingress() *linux.Ingress {
 				return nil, err
 			}
 		}
-		l := &listener{TCPListener: ln, notify: notify, queue: make(chan accepted, 1), stop: make(chan struct{})}
+		l := &listener{TCPListener: ln, notify: notify, queue: make(chan accepted, 1), stop: make(chan struct{}), cancel: cancel}
 		go l.receive()
 		return l, nil
 	}}
@@ -53,6 +53,7 @@ type listener struct {
 	notify notification
 	queue  chan accepted
 	stop   chan struct{}
+	cancel <-chan struct{}
 }
 
 func (l *listener) receive() {
@@ -81,7 +82,7 @@ func (l *listener) Accept() (linux.Client, uint16, error) {
 	if a.err != nil {
 		return nil, 0, a.err
 	}
-	c := &client{TCPConn: a.conn, notify: l.notify, queue: make(chan packet, 1), stop: make(chan struct{})}
+	c := &client{TCPConn: a.conn, notify: l.notify, queue: make(chan packet, 1), stop: make(chan struct{}), cancel: l.cancel}
 	go c.receive()
 	return c, uint16(c.RemoteAddr().(*net.TCPAddr).Port), nil
 }
@@ -107,6 +108,7 @@ type client struct {
 	notify  notification
 	queue   chan packet
 	stop    chan struct{}
+	cancel  <-chan struct{}
 	current packet
 }
 
@@ -135,6 +137,8 @@ func (c *client) Read(dst []byte) (int, error) {
 	if len(c.current.data) == 0 && c.current.err == nil {
 		select {
 		case c.current = <-c.queue:
+		case <-c.cancel:
+			return 0, linux.ErrStopped
 		case <-time.After(30 * time.Second):
 			return 0, fmt.Errorf("published connection read timed out")
 		}

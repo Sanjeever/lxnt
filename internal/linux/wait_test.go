@@ -21,6 +21,21 @@ func TestEpollTimeout(t *testing.T) {
 	}
 }
 
+func TestStopEpollWait(t *testing.T) {
+	task := NewTask(make(data, 64), io.Discard, io.Discard)
+	stop := make(chan struct{})
+	task.Stop = stop
+	task.epollCreate(0)
+	r := cpu.Registers{cpu.RAX: sysEpollWait, cpu.RDI: 3, cpu.RSI: 16, cpu.RDX: 1, cpu.R10: 1000}
+	if _, _, err := task.Handle(&r); err != nil || task.pollWait == nil {
+		t.Fatalf("wait: %v", err)
+	}
+	close(stop)
+	if _, err := task.NextThread(); err != ErrStopped {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
 func TestEpollWorkerWake(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

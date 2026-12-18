@@ -101,6 +101,7 @@ type Memory interface {
 
 type guestRoot struct {
 	Ingress     *Ingress
+	Stop        <-chan struct{}
 	lastID      int32
 	Files       []File
 	ports       map[uint16][]*tcpStream
