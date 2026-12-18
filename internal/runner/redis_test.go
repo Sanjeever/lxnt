@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -50,12 +51,26 @@ func checkRedis(t *testing.T, cli string, args []string) {
 func checkRedisLifecycle(t *testing.T, cli, dir, pin string) {
 	parent := t.TempDir()
 	state := filepath.Join(parent, "redis")
-	args := []string{"--volume", filepath.Join(parent, "data"), "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}
+	volume := filepath.Join(parent, "data")
+	args := []string{"--volume", volume, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}
 	checkRedisRun(t, cli, append([]string{"run", "--state", state}, args...), state, pin, func(addr string) {
 		redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
 		redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
 		redisExchange(t, addr, "SAVE", "+OK\r\n")
 		redisExchange(t, addr, "SET lxnt-key unsaved", "+OK\r\n")
+		if runtime.GOOS == "windows" {
+			// Windows 上保持一个不共享删除权限的读句柄，阻止下一次替换卷归档。
+			f, err := os.Open(filepath.Join(volume, "files.zip"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			redisExchange(t, addr, "SAVE", "-ERR\r\n")
+			redisExchange(t, addr, "GET lxnt-key", "$7\r\nunsaved\r\n")
+			if files, err := filepath.Glob(filepath.Join(volume, ".files-*")); err != nil || len(files) != 0 {
+				t.Fatalf("temporary archives after failed save: %v %v", files, err)
+			}
+		}
 	})
 	// stop 取消解释器，rm 移除服务状态。新进程必须从独立卷恢复已保存的值。
 	checkRedisRun(t, cli, append([]string{"run"}, args...), "", "", func(addr string) {

@@ -36,7 +36,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 9878ea4](https://github.com/
 ## Next actions
 
 1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. Test Redis recovery when a volume write fails. Automatic snapshots, AOF and power-loss recovery remain unverified.
+2. [Windows volume contention](docs/testing.md#alpine-user-space) made SAVE return `-ERR` locally. The previous snapshot survived cancellation. Check recovery after interruption between file sync and directory sync. Automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
 

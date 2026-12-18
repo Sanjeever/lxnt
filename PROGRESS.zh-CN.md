@@ -36,7 +36,7 @@
 ## 下一步
 
 1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. 验证卷写入失败后的 Redis 恢复行为。自动快照、AOF 和断电恢复尚未验证。
+2. 本机 [Windows 卷归档被占用](docs/testing.zh-CN.md#alpine-用户空间)时，SAVE 返回 `-ERR`，取消执行后仍能恢复上次快照。下一步验证文件同步完成、目录尚未同步时发生中断的恢复行为。自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制
 
