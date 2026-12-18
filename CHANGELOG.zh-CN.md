@@ -10,5 +10,6 @@
 - Windows x64 已验证静态 BusyBox 1.35.0 的 `echo`、`cat` 和 `ls -a`，覆盖标准输入、缺失文件和只读目录列表。
 - 通过可重复的 `--file` 选项向来宾提供只读普通文件。每次执行最多 256 个文件，合计 16 MiB。
 - Windows x64 可通过实验性 `--interpreter` 选项指定 musl，运行 Alpine 3.22.8 动态链接的 BusyBox `echo` 和 `sh -c 'printf "LXNT\n" && exit 37'`。
+- 支持 Alpine shell 内建命令组成的双子进程管道、描述符重定向和退出状态回收。子进程依次执行，与父进程共用一百万条指令预算。
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/
