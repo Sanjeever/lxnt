@@ -4,7 +4,10 @@ set -euo pipefail
 BUSYBOX_URL=$(jq -er .busybox.url test/reference/guests.json)
 BUSYBOX_SHA256=$(jq -er .busybox.sha256 test/reference/guests.json)
 mkdir -p .tmp/results
-curl -fsSL --proto '=https' --max-time 60 "$BUSYBOX_URL" -o .tmp/busybox
+if [[ ! -f .tmp/busybox ]]; then
+  curl -fsSL --proto '=https' --max-time 60 "$BUSYBOX_URL" -o .tmp/busybox.part
+  mv .tmp/busybox.part .tmp/busybox
+fi
 echo "$BUSYBOX_SHA256  .tmp/busybox" | sha256sum --check
 chmod u+x .tmp/busybox
 uname -srmo
