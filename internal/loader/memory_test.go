@@ -52,6 +52,34 @@ func TestMappings(t *testing.T) {
 	}
 }
 
+func TestForkMemory(t *testing.T) {
+	img, err := Read(bytes.NewReader(fixture(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := img.Map("parent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := parent.heapBase
+	if parent.Brk(base+1) != base+1 || !parent.Protect(base, 1, true, false) {
+		t.Fatal("initialize heap")
+	}
+	child := parent.Fork()
+	if child.Write(base, []byte{1}) == nil || !child.Protect(base, 1, true, true) ||
+		child.Write(base, []byte{42}) != nil || child.Write(parent.StackPointer, []byte{2}) != nil {
+		t.Fatal("child permissions")
+	}
+	var b [1]byte
+	if parent.Read(base, b[:]) != nil || b[0] != 0 || parent.Write(base, b[:]) == nil ||
+		parent.Read(parent.StackPointer, b[:]) != nil || b[0] != 1 {
+		t.Fatal("child changed parent memory")
+	}
+	if child.Brk(base) != base || parent.Brk(0) != base+1 || parent.Read(base, b[:]) != nil {
+		t.Fatal("child unmapped parent heap")
+	}
+}
+
 func TestAdjacentRegions(t *testing.T) {
 	rw := elf.PF_R | elf.PF_W
 	m := Memory{regions: []region{{10, rw, []byte{0, 1}}, {12, rw, []byte{2}}, {13, elf.PF_R, []byte{3}}}}

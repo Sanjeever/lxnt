@@ -42,7 +42,7 @@ type CPU struct {
 	xmm   [16][16]byte
 	IP    uint64
 	flags uint64
-	left  uint64
+	left  *uint64
 	mem   Memory
 }
 
@@ -50,14 +50,21 @@ var ErrLimit = errors.New("instruction limit reached")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
-	return &CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: limit}
+	return &CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: &limit}
+}
+
+// Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
+func (c *CPU) Fork(mem Memory) *CPU {
+	child := *c
+	child.mem = mem
+	return &child
 }
 
 // Run 在 syscall 后暂停。调用方写入结果后再次调用，沿用剩余指令预算。
 func (c *CPU) Run() error {
 	var buf [15]byte
-	for c.left > 0 {
-		c.left--
+	for *c.left > 0 {
+		*c.left--
 		n, fault := c.mem.Fetch(c.IP, buf[:])
 		inst, err := x86asm.Decode(buf[:n], 64)
 		if err != nil || inst.Op == 0 {
@@ -349,10 +356,10 @@ func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 		}
 		c.Regs[RCX]--
 		if c.Regs[RCX] != 0 {
-			if c.left == 0 {
+			if *c.left == 0 {
 				return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
 			}
-			c.left--
+			*c.left--
 		}
 	}
 	return nil

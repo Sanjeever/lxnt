@@ -31,6 +31,17 @@ func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Wri
 		return 0, err
 	}
 	task.Stdin = stdin
+	task.RunChild = func(child *linux.Task) (uint8, error) {
+		mem := m.Fork()
+		child.Memory = mem
+		childCPU := c.Fork(mem)
+		childCPU.Regs[cpu.RAX] = 0
+		return run(childCPU, child)
+	}
+	return run(c, task)
+}
+
+func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 	for {
 		if err := c.Run(); err != nil {
 			return 0, err

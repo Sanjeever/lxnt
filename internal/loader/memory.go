@@ -5,6 +5,7 @@ import (
 	"debug/elf"
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -82,6 +83,15 @@ func (img *Image) Map(argv ...string) (*Memory, error) {
 	m.StackPointer = stackTop - stackSize + uint64(sp)
 	m.regions = append(m.regions, region{stackTop - stackSize, elf.PF_R | elf.PF_W, stack})
 	return m, nil
+}
+
+func (m *Memory) Fork() *Memory {
+	child := *m
+	child.regions = slices.Clone(m.regions)
+	for i := range child.regions {
+		child.regions[i].data = slices.Clone(m.regions[i].data)
+	}
+	return &child
 }
 
 func (m *Memory) Read(addr uint64, dst []byte) error {

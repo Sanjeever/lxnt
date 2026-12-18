@@ -16,9 +16,9 @@
 
 ## Next actions
 
-1. Compare descriptor redirection and pipe I/O with Linux. The Alpine pipeline creates a pipe locally and now stops at `fork` (ENOSYS, shell status 2).
-2. Follow the Linux trace through fork, dup2, wait4, redirection and execve. Check output bytes and child status separately.
+1. Implement pipe readiness for `poll`. Two children run locally, but the shell `read` builtin stops at poll (ENOSYS). Compare bytes, redirected streams and wait status with Linux.
+2. The external cat pipeline stops at `open("result.bin", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666)` with EINVAL. Implement guest file creation and execve.
 
 ## Pending verification
 
-Loading additional shared objects, processes, redirection, signal delivery, peak working set, DBT performance and isolation remain unverified.
+Loading additional shared objects, concurrent processes, file redirection, signal delivery, peak working set, DBT performance and isolation remain unverified.

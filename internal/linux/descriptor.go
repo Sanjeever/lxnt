@@ -16,11 +16,12 @@ type fdEntry struct {
 
 // 复制描述符时共享打开文件的偏移和状态，FD_CLOEXEC 仍由各描述符持有。
 type openFile struct {
-	kind   descriptor
-	node   uint16
-	cursor uint32
-	flags  uint32
-	pipe   *pipe
+	kind    descriptor
+	node    uint16
+	cursor  uint32
+	flags   uint32
+	pipe    *pipe
+	readErr error
 }
 
 const (

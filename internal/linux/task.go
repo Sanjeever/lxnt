@@ -29,7 +29,9 @@ const (
 	sysDup2          = 33
 	sysGetpid        = 39
 	sysSendfile      = 40
+	sysFork          = 57
 	sysExit          = 60
+	sysWait4         = 61
 	sysFcntl         = 72
 	sysGetcwd        = 79
 	sysGetuid        = 102
@@ -52,6 +54,8 @@ const (
 	enoent       = -2
 	enametoolong = -36
 	ebadf        = -9
+	echild       = -10
+	eagain       = -11
 	enomem       = -12
 	efault       = -14
 	einval       = -22
@@ -71,6 +75,10 @@ type Memory interface {
 
 type Task struct {
 	tid            int32
+	parent         int32
+	forks          int32
+	children       []childExit
+	RunChild       func(*Task) (uint8, error)
 	uid, gid       uint32
 	clearChildTID  uint64
 	blocked        uint64
@@ -79,12 +87,11 @@ type Task struct {
 	Memory         Memory
 	Files          []File
 	Stdin          io.Reader
-	readErr        error
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
 }
 
-// 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
+// 每次执行都有独立的来宾进程编号空间。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem,
 		Stdout: stdout, Stderr: stderr, fds: [1024]fdEntry{
@@ -111,11 +118,18 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, result)
 	case sysExit, sysExitGroup:
 		return uint8(c.args[0]), true, nil
+	case sysFork:
+		pid, err := t.fork()
+		if err != nil {
+			return 0, false, err
+		}
+		complete(r, pid)
+	case sysWait4:
+		complete(r, t.wait4(int32(c.args[0]), c.args[1], uint32(c.args[2]), c.args[3]))
 	case sysGetpid, sysGettid:
 		complete(r, int64(t.tid))
 	case sysGetppid:
-		// 来宾 PID 1 的父进程在当前 PID 命名空间之外。
-		complete(r, 0)
+		complete(r, int64(t.parent))
 	case sysGetuid, sysGeteuid:
 		complete(r, int64(t.uid))
 	case sysGetgid, sysGetegid:
@@ -333,18 +347,19 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	if kind != stdinFD || t.Stdin == nil {
 		return ebadf, nil
 	}
-	if count == 0 || t.readErr == io.EOF {
+	input := t.fds[fd].openFile
+	if count == 0 || input.readErr == io.EOF {
 		return 0, nil
 	}
-	if t.readErr != nil {
-		return 0, fmt.Errorf("read guest stdin: %w", t.readErr)
+	if input.readErr != nil {
+		return 0, fmt.Errorf("read guest stdin: %w", input.readErr)
 	}
 	size := t.Memory.WritablePrefix(addr, int(min(count, uint64(len(t.buf)))))
 	if size == 0 {
 		return efault, nil
 	}
 	n, err := t.Stdin.Read(t.buf[:size])
-	t.readErr = err
+	input.readErr = err
 	if n == 0 && err != nil && err != io.EOF {
 		return 0, fmt.Errorf("read guest stdin: %w", err)
 	}

@@ -58,6 +58,24 @@ func TestResume(t *testing.T) {
 	}
 }
 
+func TestForkBudget(t *testing.T) {
+	parent := New(code{0x0f, 5, 0x0f, 5}, 0, 64, 3)
+	parent.Regs[FSBase], parent.xmm[3][5] = 1234, 42
+	if err := parent.Run(); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Fork(code{0, 0, 0x90, 0x0f, 5})
+	if child.Regs != parent.Regs || child.xmm != parent.xmm || child.flags != parent.flags {
+		t.Fatal("child register state")
+	}
+	if err := child.Run(); err != nil || child.IP != 5 || parent.IP != 2 {
+		t.Fatalf("forked execution: %v", err)
+	}
+	if err := parent.Run(); !errors.Is(err, ErrLimit) {
+		t.Fatalf("parent budget: %v", err)
+	}
+}
+
 func TestCallStack(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{

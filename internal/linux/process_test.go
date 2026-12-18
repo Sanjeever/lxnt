@@ -1,0 +1,58 @@
+package linux
+
+import (
+	"encoding/binary"
+	"errors"
+	"io"
+	"testing"
+)
+
+func TestForkAndWait(t *testing.T) {
+	mem := make(data, 32)
+	parent := NewTask(mem, io.Discard, io.Discard)
+	parent.blocked, parent.clearChildTID = 42, 123
+	if parent.pipe(0) != 0 || parent.fcntl(4, 2, 1) != 0 {
+		t.Fatal("setup")
+	}
+	parent.RunChild = func(child *Task) (uint8, error) {
+		child.Memory = data("LXNT")
+		if child.parent != 1 || child.tid != 2 || child.blocked != 42 || child.clearChildTID != 0 ||
+			child.fcntl(4, 1, 0) != 1 || child.close(3) != 0 || child.dup2(4, 1) != 1 {
+			t.Fatal("child state")
+		}
+		if n, err := child.write(1, 0, 4); n != 4 || err != nil {
+			t.Fatalf("child write: %d %v", n, err)
+		}
+		return 137, nil
+	}
+	pid, err := parent.fork()
+	if err != nil || pid != 2 || parent.close(4) != 0 {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	if n, err := parent.read(3, 8, 8); n != 4 || err != nil || string(mem[8:12]) != "LXNT" {
+		t.Fatalf("parent read: %d %v", n, err)
+	}
+	if n, err := parent.read(3, 8, 8); n != 0 || err != nil {
+		t.Fatalf("leaked writer: %d %v", n, err)
+	}
+	if parent.wait4(3, 16, 0, 0) != echild || parent.wait4(2, 16, 1, 0) != 2 ||
+		binary.LittleEndian.Uint32(mem[16:]) != 137<<8 || parent.wait4(-1, 0, 0, 0) != echild {
+		t.Fatal("wait status or double reap")
+	}
+}
+
+func TestForkFailures(t *testing.T) {
+	parent := NewTask(make(data, 4), io.Discard, io.Discard)
+	parent.RunChild = func(*Task) (uint8, error) { return 0, io.ErrUnexpectedEOF }
+	if _, err := parent.fork(); !errors.Is(err, io.ErrUnexpectedEOF) || len(parent.children) != 0 {
+		t.Fatalf("child fault: %v", err)
+	}
+	parent.RunChild = func(*Task) (uint8, error) { return 0, nil }
+	parent.forks = maxForks - 1
+	if _, err := parent.fork(); err != nil || parent.wait4(-1, 2, 0, 0) != efault || parent.wait4(-1, 0, 0, 0) != echild {
+		t.Fatal("wait status fault")
+	}
+	if pid, err := parent.fork(); pid != eagain || err != nil {
+		t.Fatalf("fork limit: %d %v", pid, err)
+	}
+}

@@ -38,14 +38,16 @@ Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the progra
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
+| `fork` | 57 | PID 1 can start up to 16 children per execution. Each runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Nested fork returns ENOSYS. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
+| `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and file status flags. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
-| `getppid` | 110 | Return 0 for PID 1, whose parent is outside the guest PID namespace. |
+| `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
-| `gettid` | 186 | The sole guest thread has the same ID as its process. |
+| `gettid` | 186 | Each process’s single thread has the same ID as its process. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
 | `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
 | `clock_gettime` | 228 | CLOCK_REALTIME writes a Linux x86-64 timespec with 64-bit seconds and nanoseconds. |
