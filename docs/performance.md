@@ -27,6 +27,20 @@ Both builds used Go 1.27.5, the Go interpreter, `CGO_ENABLED=0` and `-trimpath`.
 
 A separate Go heap profile of two ready executions attributed 76% of sampled live bytes to dynamic page allocation. Sharing zero pages alone brought the median increment to 22.70 MiB. Sharing full pages of immutable file snapshots until first write brought it below target. The [mapping tests](../internal/loader/heap_test.go) check write isolation and fault boundaries. These samples cover idle guests with no client traffic. The Go runtime can retain memory after removal.
 
+## Redis SET and GET
+
+On the same host and builds, start a fresh pipe session and use detached Compose up for each trial. Two Python 3.12 threads used redis-py 8.2.0 with RESP2, one loopback connection per service, no pipelining and zero retries. After PING, release both threads together. Each alternates 100 SET/GET pairs on `lxnt-key` with distinct ten-byte values from `cache-0000` or `queue-0000` through suffix `0099`. Time each blocking call with `perf_counter_ns`. Divide 400 commands by elapsed time across both threads. Use nearest-rank percentiles across all 400 calls and sample the API process peak working set with psutil 7.2.2 before shutdown.
+
+| Trial metric | Baseline `807002e` | Copy on write `3a6a1cd` |
+| --- | --- | --- |
+| Commands/s | 746.766, 421.278, 723.172, 780.365, 729.023 | 730.393, 741.097, 745.814, 706.606, 711.904 |
+| p50 (ms) | 2.675, 4.249, 2.719, 2.619, 2.742 | 2.687, 2.662, 2.690, 2.764, 2.811 |
+| p95 (ms) | 3.090, 7.403, 3.358, 2.859, 3.173 | 3.461, 3.419, 3.315, 3.588, 3.361 |
+| p99 (ms) | 4.726, 13.483, 4.395, 4.164, 4.447 | 4.285, 4.247, 4.129, 4.878, 4.029 |
+| Peak working set (MiB) | 107.703, 96.305, 97.824, 105.887, 104.480 | 50.574, 50.648, 51.004, 50.957, 50.664 |
+
+All ten trials verified every reply and both final values. Both services exited 0 after SHUTDOWN NOSAVE within their 20-million-instruction budgets. After Compose down the container list was empty and both ports could be rebound. Median throughput was 729 versus 730 commands/s. The short trials ran in two batches, optimized first. The slow second baseline trial remains unexplained. These samples establish a lower peak working set for this workload. They do not establish a speedup or sustained capacity.
+
 ## Phase 0 baseline
 
 [Run 50061515373](https://github.com/Sanjeever/lxnt/actions/runs/50061515373) used Windows 10.0.26100 amd64, AMD EPYC 7763, Go 1.27.5 and the Go interpreter at `7887d6a`. Each serial run of `hello` checked both streams and status 42. The first observation is separate from the next 100 samples. File caches were left intact.

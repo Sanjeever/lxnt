@@ -6,9 +6,9 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 807002e 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50272363924) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 3a6a1cd 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
-- **空闲内存。** [本机每个版本各测五轮](docs/performance.zh-CN.md#空闲-redis-内存)，每个 Redis 实例私有内存增量中位数从 34.97 MiB 降至 8.29 MiB，双服务启动期间进程峰值工作集中位数从 101.60 MiB 降至 47.92 MiB。[动态映射](internal/loader/heap_test.go)在首次写入时复制共享页，来宾配额仍为 64 MiB。
+- **Redis 内存和负载。** [本机每个版本各测五轮](docs/performance.zh-CN.md#空闲-redis-内存)，每个空闲实例私有内存增量中位数从 34.97 MiB 降至 8.29 MiB。[动态映射](internal/loader/heap_test.go)来宾配额仍为 64 MiB。[双客户端 SET/GET](docs/performance.zh-CN.md#redis-set-和-get) 的峰值工作集中位数从 104.48 MiB 降至 50.66 MiB，吞吐量中位数相近。十轮均验证了独立取值、正常退出和两个端口复用。
 - **实时日志。** [Docker CLI 27.5.1](docs/testing.zh-CN.md#跟随日志)通过私有管道跟随 queue 日志。历史就绪消息、实时 SAVE 错误和关机输出与最终快照逐字节一致。本机 [Python SDK](docs/testing.zh-CN.md#python-客户端)重新订阅并用 `tail=0` 跳过历史输出。Compose 跟随 queue 至正常退出。HTTP 测试覆盖双流、断连和空闲后推送。`dockerapi` 和 `service` 通过本机三轮竞态检测。
 - **等待容器退出。** [Docker CLI](docs/testing.zh-CN.md#等待容器退出)对两个 Redis 容器依次返回 137 和 0。本机 [Python SDK](docs/testing.zh-CN.md#python-客户端)等到 queue 退出和移除，并按服务标签筛出全部四条事件。
 - **会话事件。** [Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)在两个 Redis 容器创建、启动、退出和移除时自动刷新。Docker CLI 回放了全部十条事件。[事件流测试](internal/dockerapi/events_test.go)覆盖断连、空闲和慢读。本机 [Compose 2.40.1](docs/testing.zh-CN.md#会话事件)筛出四条 queue 事件，包括 Redis 退出码 0。限时回放结束时客户端报告 EOF，退出码为 1。
@@ -40,7 +40,7 @@
 
 ## 下一步
 
-1. 通过两个映射端口对 Redis 施加固定 SET/GET 负载，核对读写值、吞吐量、p99 延迟、峰值工作集和端口复用，记录可能出现的指令预算耗尽。
+1. 在同一长期运行的管道会话中多次执行 Compose up/down，跟踪私有内存、句柄、容器 ID、日志订阅和移除后的端口复用。
 2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制
