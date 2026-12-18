@@ -117,31 +117,33 @@ Wait for both ready messages before querying ports. Each service gets a separate
 
 **Daily development for authorized maintainers**
 
-Open the repository root and use the same goal in each Codex session. The [development guide](docs/development.md) explains how the agent resumes from the current workload and its first unmet check.
+Open the repository root and reuse this goal in each Codex session. The [development guide](docs/development.md) covers verification, batch pushes and CI.
 
 ```text
-/goal Continue LXNT under AGENTS.md from PROGRESS.md. Verify locally, commit each change, push batches to main and track CI asynchronously.
+/goal Follow AGENTS.md to independently verify and pursue the first unmet LXNT roadmap check. Commit verified changes, push to main and follow CI.
+```
+
+**Independent review · read only**
+
+```text
+Read AGENTS.md, the vision and roadmap. Independently identify the first
+unmet check from recent diffs, test inputs, assertions and run logs.
+Cross-check PROGRESS.md. Flag drift, weakened checks and unsupported
+claims. Cite evidence, distinguish hypotheses and give the next concrete
+action and why. Do not edit, commit or push.
 ```
 
 **Contribute one change**
 
 ```text
-Read AGENTS.md and PROGRESS.md. Pick one unblocked behavior from the
-current milestone. Work on a contribution branch, add a focused test,
+Follow AGENTS.md. Pick one necessary change for the first unmet roadmap
+check. Work on a contribution branch, add a focused test,
 implement the change and verify it. Summarize the diff, evidence and
 remaining gaps for a pull request. Leave publishing to me.
 ```
 
 <details>
-<summary>Check progress, review the implementation or optimize performance</summary>
-
-**Progress check**
-
-```text
-Read PROGRESS.md, recent commits and the relevant CI runs. Without
-editing files, tell me what works on Windows, what has only run on
-Linux, and which missing behavior most limits the next workload.
-```
+<summary>Review and fix the implementation or investigate a performance blocker</summary>
 
 **Review and fix**
 
@@ -155,8 +157,8 @@ regression tests. Report the evidence and any untested paths.
 **Performance investigation**
 
 ```text
-Choose a working workload from PROGRESS.md. Measure a baseline using
-docs/performance.md, locate the main cost and test one improvement.
+Verify that performance blocks the current roadmap check. If it does,
+measure a baseline using docs/performance.md and test one improvement.
 Compare under the same conditions and rerun correctness checks. Keep
 only a demonstrated improvement. Report the results and tradeoffs.
 ```

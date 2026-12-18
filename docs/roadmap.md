@@ -4,7 +4,7 @@
 
 ## Official images
 
-Run existing Linux workloads on Windows x64 as an ordinary user without WSL, a VM or a Linux kernel. Work through the following milestones in order. [Progress](../PROGRESS.md) tracks the current check. Implement shared prerequisites in the order actual failures require.
+Run existing Linux workloads on Windows x64 as an ordinary user without WSL, a VM or a Linux kernel. The first row with any unmet check is the active milestone. Advance automatically in order once all checks in that row have reproducible end-to-end evidence and the [required verification](development.md#verify-and-commit) passes.
 
 | Milestone | Acceptance on Windows |
 | --- | --- |
@@ -13,9 +13,11 @@ Run existing Linux workloads on Windows x64 as an ordinary user without WSL, a V
 | 3. nginx | Start `nginx:alpine` with its original entrypoint, command and master/worker configuration. Verify repeated HTTP 200 responses and the expected page, access logs, a successful reload, graceful stop, removal and port reuse. Repeat with a read-only mounted page and verify its contents. |
 | 4. Docker workflows | Point a stock Docker CLI at LXNT. Pull all three images from an empty image store and repeat the checks with `docker run`. Use `docker compose up` to start the services, reach them by service name from Alpine, then verify logs, `docker compose down` and cleanup. |
 
-Pin a version and the official `linux/amd64` manifest digest for each image. Compare the same image and inputs on Linux and Windows. For milestones 1–3, a local OCI layout preserving the original manifest, config and layers is sufficient. Record registry and Docker CLI results separately. Extracted binaries, repacked images, entrypoint overrides and single-process nginx are useful diagnostics and cannot satisfy these checks.
+Pin a version and the official `linux/amd64` manifest digest for each image. Compare the same image, original startup configuration and inputs on Linux and Windows. For milestones 1–3, a local OCI layout preserving the original manifest, config and layers is sufficient. Record registry and Docker CLI results separately.
 
-Automate each check as it becomes runnable. For example, feed this input to the default Alpine shell on both hosts, then run `test ! -e /tmp/lxnt-check` in a fresh container.
+Extracted binaries, custom or repacked images, entrypoint overrides, single-process nginx and focused tests are diagnostic evidence only. Never substitute easier inputs, omit a failing case or relax comparisons to pass. Keep the original failure reproducible across any necessary input refresh and revalidate the affected checks.
+
+Automate each check as it becomes runnable. Feed the following stdin to Alpine's default shell on both hosts. Compare stdout, stderr and exit status (37). Then feed `test ! -e /tmp/lxnt-check` to a fresh container on each host and require exit 0.
 
 ```sh
 set -e
