@@ -119,7 +119,7 @@ func (c *CPU) Run() error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC:
+			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
 				prefix++
 			}
 		}
@@ -371,7 +371,7 @@ func (c *CPU) Run() error {
 			}
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
-			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG, x86asm.BSF, x86asm.BSR:
+			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG, x86asm.BSF, x86asm.BSR, x86asm.BTR:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}

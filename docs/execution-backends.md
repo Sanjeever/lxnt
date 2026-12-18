@@ -31,6 +31,8 @@ The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, 
 
 Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTTSD2SI, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result.
 
+Register BTR and immediate-index memory BTR copy the old bit to CF and clear it. A failed memory write leaves the flags unchanged.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.

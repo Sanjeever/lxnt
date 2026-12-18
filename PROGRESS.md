@@ -19,7 +19,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis passes listen and stops in musl at `0x400000034789` on memory BTR.
+1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis passes listen. A Windows trace showed musl calling clone (56) with flags `0x7d0f00` at the first background thread. It returned ENOSYS and Redis exited 1. Earlier pipe2 and F_SETFL calls also returned ENOSYS.
 2. Verify thread creation and explicitly mapped host ingress, then SET, GET, shutdown and port cleanup on Windows. Test persistence separately.
 
 ## Limits

@@ -31,6 +31,8 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTTSD2SI、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。
 
+支持寄存器 BTR 和立即数索引的内存 BTR。指令将原位复制到 CF 后清零该位，写回内存失败时保留原标志。
+
 ## 参考项目
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) 探索在 Windows 用户态翻译执行 Linux 程序。

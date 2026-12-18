@@ -807,6 +807,27 @@ func TestLockedOR(t *testing.T) {
 	}
 }
 
+func TestBitReset(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0xf0, 0x48, 0x0f, 0xba, 0x37, 32, 0x0f, 5})
+	c := New(b, 0, 0, 2)
+	c.Regs[RDI] = 16
+	binary.LittleEndian.PutUint64(b[16:], 1<<32|7)
+	if err := c.Run(); err != nil || binary.LittleEndian.Uint64(b[16:]) != 7 || c.flags != 0x203 {
+		t.Fatalf("btr memory: %x, %#x, %v", b, c.flags, err)
+	}
+	c = New(readOnly{b}, 0, 0, 1)
+	c.Regs[RDI], c.flags = 16, 0x203
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.flags != 0x203 || c.IP != 0 {
+		t.Fatalf("read-only btr: %#x, %v", c.flags, err)
+	}
+	c = New(code{0x0f, 0xb3, 0xc8, 0x0f, 5}, 0, 0, 2)
+	c.Regs[RAX], c.Regs[RCX] = 0xffffffff00000003, 33
+	if err := c.Run(); err != nil || c.Regs[RAX] != 1 || c.flags != 0x203 {
+		t.Fatalf("btr register: %x %v", c.Regs, err)
+	}
+}
+
 func TestRotateAndScan(t *testing.T) {
 	for _, tc := range []struct {
 		insn            code
