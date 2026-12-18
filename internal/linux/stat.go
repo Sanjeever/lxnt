@@ -57,6 +57,18 @@ func (t *Task) lookup(addr uint64) (uint16, string, int64) {
 	return 0, "", 0
 }
 
+// 当前来宾只有根目录，所有有效目录路径均指向它。
+func (t *Task) chdir(addr uint64) int64 {
+	node, _, errno := t.lookup(addr)
+	if errno != 0 {
+		return errno
+	}
+	if node != 0 {
+		return enotdir
+	}
+	return 0
+}
+
 func (t *Task) getcwd(addr, size uint64) int64 {
 	const cwd = "/\x00"
 	if size < uint64(len(cwd)) {

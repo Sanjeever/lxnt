@@ -47,6 +47,7 @@
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | `getcwd` | 79 | 返回来宾工作目录 `/` 和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
+| `chdir` | 80 | 在来宾内部解析路径。当前目录只有根目录，普通文件返回 ENOTDIR。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 均为 1000，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |

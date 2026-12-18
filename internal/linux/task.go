@@ -36,6 +36,7 @@ const (
 	sysWait4         = 61
 	sysFcntl         = 72
 	sysGetcwd        = 79
+	sysChdir         = 80
 	sysGetuid        = 102
 	sysGetgid        = 104
 	sysSetuid        = 105
@@ -176,6 +177,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysGetcwd:
 		complete(r, t.getcwd(c.args[0], c.args[1]))
+	case sysChdir:
+		complete(r, t.chdir(c.args[0]))
 	case sysPoll:
 		complete(r, t.poll(c.args[0], uint32(c.args[1]), int32(c.args[2])))
 	case sysPipe:

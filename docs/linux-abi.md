@@ -47,6 +47,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and file status flags. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
+| `chdir` | 80 | Resolve the path within the guest. Only the root directory exists. Regular files return ENOTDIR. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |

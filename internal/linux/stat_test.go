@@ -38,6 +38,24 @@ func TestGuestRoot(t *testing.T) {
 	}
 }
 
+func TestChdirRoot(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Files = []File{{Name: "file"}}
+	for path, want := range map[string]int64{
+		".": 0, "/": 0, ".././..": 0, "": enoent, "absent/..": enoent,
+		"file": enotdir, "./file/..": enotdir, "C:/": enoent,
+	} {
+		copy(mem, path+"\x00")
+		if got := task.chdir(0); got != want || task.getcwd(64, 2) != 2 || string(mem[64:66]) != "/\x00" {
+			t.Errorf("chdir(%q) = %d, cwd %q", path, got, mem[64:66])
+		}
+	}
+	if task.chdir(128) != efault {
+		t.Fatal("accepted invalid address")
+	}
+}
+
 func TestRegularFile(t *testing.T) {
 	mem := make(data, 512)
 	copy(mem, "name\x00name/..\x00")
