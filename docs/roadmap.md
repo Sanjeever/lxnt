@@ -2,7 +2,35 @@
 
 [简体中文](roadmap.zh-CN.md) · [Home](../README.md)
 
-Phases 0–2 build the Linux runtime, 3–5 the container engine, and 6–8 the Docker-compatible developer experience. See [progress](../PROGRESS.md) for the current milestone. Advance when the listed behaviors have reproducible evidence. Keep independent research moving when a check is blocked.
+## Official images
+
+Run existing Linux workloads on Windows x64 as an ordinary user without WSL, a VM or a Linux kernel. Work through the following milestones in order. [Progress](../PROGRESS.md) tracks the current check. Implement shared prerequisites in the order actual failures require.
+
+| Milestone | Acceptance on Windows |
+| --- | --- |
+| 1. Alpine | Start the image's default shell with stdin. Read `/etc/os-release`, list `/`, run a pipeline through `/tmp` and check output and exit status against Linux. Start a fresh container and verify the file is gone. |
+| 2. Redis | Start `redis:alpine` with its original entrypoint and command. Use a host client on a published loopback port for `SET` and `GET`. Check logs, clean stop, removal and port reuse. Save to a volume and read the saved value from a replacement container. |
+| 3. nginx | Start `nginx:alpine` with its original entrypoint, command and master/worker configuration. Verify repeated HTTP 200 responses and the expected page, access logs, a successful reload, graceful stop, removal and port reuse. Repeat with a read-only mounted page and verify its contents. |
+| 4. Docker workflows | Point a stock Docker CLI at LXNT. Pull all three images from an empty image store and repeat the checks with `docker run`. Use `docker compose up` to start the services, reach them by service name from Alpine, then verify logs, `docker compose down` and cleanup. |
+
+Pin a version and the official `linux/amd64` manifest digest for each image. Compare the same image and inputs on Linux and Windows. For milestones 1–3, a local OCI layout preserving the original manifest, config and layers is sufficient. Record registry and Docker CLI results separately. Extracted binaries, repacked images, entrypoint overrides and single-process nginx are useful diagnostics and cannot satisfy these checks.
+
+Automate each check as it becomes runnable. For example, feed this input to the default Alpine shell on both hosts, then run `test ! -e /tmp/lxnt-check` in a fresh container.
+
+```sh
+set -e
+cat /etc/os-release
+ls /
+printf 'LXNT\n' | cat > /tmp/lxnt-check
+cat /tmp/lxnt-check
+exit 37
+```
+
+Keep earlier workloads in regression coverage. After these milestones, select the next gap from a reproducible failure in an existing Linux project following the [vision](vision.md). Revisit distribution and integrations when they block that workflow.
+
+## Prototype milestones
+
+Phases 0–7 established the capabilities below with specific fixtures. Phase 8 is paused. Preserve its [verified results](../PROGRESS.md#verified) while official images take priority.
 
 | Phase | Goal | Acceptance evidence |
 | --- | --- | --- |
@@ -16,6 +44,6 @@ Phases 0–2 build the Linux runtime, 3–5 the container engine, and 6–8 the 
 | 7 | Image builds | Build a pinned Dockerfile, run the resulting image and repeat with a warm cache. Evaluate BuildKit and document any external worker requirement. |
 | 8 | Distribution and integrations | Install on a clean Windows host, run a supported project and uninstall cleanly. Evaluate single-file delivery, LXNT Desktop, IDE and SDK clients against the same engine. |
 
-## Parallel research questions
+## Performance and isolation
 
-Evaluate [execution cost](execution-backends.md) early with a fixed workload. Keep the emulator available for comparisons while testing DBT. Review [isolation](security.md) before expanding the trust model. Neither milestone depends on a calendar estimate.
+Measure [execution cost](execution-backends.md) when it limits a target workload. Keep the interpreter as a baseline for DBT. Review [isolation](security.md) before expanding the trust model. Official image compatibility does not establish a sandbox.

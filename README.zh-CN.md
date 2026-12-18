@@ -2,11 +2,11 @@
 
 [English](README.md)
 
-LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux x86-64 二进制程序和 OCI 容器镜像，无需 WSL、虚拟机或 Linux 内核。Linux ABI 兼容层和运行时主体计划使用 Go 实现。
+LXNT（Linux on Windows NT）旨在让 Windows 成为 Linux 容器的一等运行平台。长期产品目标是为开发者提供 Windows 原生的 Docker Desktop 替代方案，无需 WSL、虚拟机或 Linux 内核即可运行现有 Linux 工作负载。
 
-长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
+**当前目标**是在 Windows x64 上依次运行未经修改的 [Alpine、Redis 和 nginx 官方镜像](docs/roadmap.zh-CN.md#官方镜像)，再验收 Docker CLI 和 Compose 工作流。各镜像状态见[开发进度](PROGRESS.zh-CN.md)。
 
-**Phase 8 进行中。** [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) 已验证 Docker CLI 27.5.1 和 Compose 2.40.1 运行[两个 Redis 服务](#运行双服务-compose-示例)、[外部 BuildKit 冷热构建产物](docs/testing.zh-CN.md#buildkit)和[便携 CLI](docs/testing.zh-CN.md#便携-cli)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。详见[开发进度](PROGRESS.zh-CN.md)。
+[Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) 已验证 Docker CLI 27.5.1 和 Compose 2.40.1 用项目自制镜像运行[两个 Redis 服务](#运行双服务-compose-示例)、[外部 BuildKit 冷热构建产物](docs/testing.zh-CN.md#buildkit)和[便携 CLI](docs/testing.zh-CN.md#便携-cli)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。
 
 ## 运行基准程序
 
@@ -115,7 +115,13 @@ docker context rm lxnt
 
 ## Coding Agent 任务提示词
 
-用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。
+**已获授权的维护者日常开发**
+
+在 Codex 中打开仓库根目录，每次新会话使用同一条指令。Agent 从当前工作负载首个未通过的检查接续，详见[开发流程](docs/development.zh-CN.md)。
+
+```text
+/goal 按 AGENTS.md 从 PROGRESS.md 接续开发，持续自主推进 LXNT。本地验证，逐项提交，批量推送 main，异步跟进 CI。
+```
 
 **贡献一项改动**
 
@@ -123,21 +129,6 @@ docker context rm lxnt
 阅读 AGENTS.md 和 PROGRESS.md，从当前里程碑中选择一个可以独立推进的行为。
 在贡献分支上补充针对性测试，实现改动并验证。整理适合拉取请求的变更摘要、
 验证证据和剩余缺口。由我决定何时推送和提交拉取请求。
-```
-
-**跨阶段持续开发，供已获授权的维护者使用**
-
-```text
-持续自主推进 LXNT。阅读 AGENTS.md 和 PROGRESS.md，对照代码和 CI 核对进度，
-按路线图推进。每项独立改动在本地验证、审查并提交。更新进度，批量推送到
-Sanjeever/lxnt 的 main 分支，异步跟进 CI，优先修复失败。
-阶段验收通过后直接进入下一阶段。遇到阻塞时继续独立工作，说明仍需我决定的事项。
-```
-
-在支持 Goals 的 Codex 客户端中，维护者后续可用这条短指令接续工作。
-
-```text
-/goal 按 AGENTS.md 从 PROGRESS.md 接续开发，持续自主推进 LXNT。本地验证，逐项提交，批量推送 main，异步跟进 CI。
 ```
 
 <details>
@@ -180,7 +171,7 @@ Sanjeever/lxnt 的 main 分支，异步跟进 CI，优先修复失败。
 | 如何验证兼容性？ | [测试策略](docs/testing.zh-CN.md) · [兼容性证据](docs/compatibility.zh-CN.md) |
 | 性能如何测量？ | [性能目标](docs/performance.zh-CN.md) |
 | 当前可以信任哪些输入？ | [安全边界](docs/security.zh-CN.md) |
-| 跑通第一个 ELF 后做什么？ | [路线图](docs/roadmap.zh-CN.md) |
+| 接下来要运行哪些工作负载？ | [路线图](docs/roadmap.zh-CN.md) |
 
 参与开发前请阅读 [AGENTS.md 中文版](AGENTS.zh-CN.md)。
 

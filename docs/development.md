@@ -4,23 +4,28 @@
 
 ## Resume from the repository
 
-[PROGRESS.md](../PROGRESS.md) is the single working record. Its Chinese translation mirrors the same facts. Keep the current objective, verified results, pending checks, blockers and next actions short. Link the relevant test, commit or CI run. Git holds the history. A new session should be able to start without a chat transcript or issue tracker.
+[PROGRESS.md](../PROGRESS.md) is the single working record. Mirror it in Chinese. Keep the active milestone, pinned input, last passing step, first failure, pending CI and next command at the top. Link the test or run with the exact diagnostic. Replace stale instructions as the failure moves. Git holds the history. Each session should be able to resume with the same [maintainer prompt](../README.md#coding-agent-prompts).
 
 ## Work through the roadmap
 
-1. Reconcile the record with the checkout and recent CI. Preserve local edits. Choose the smallest behavior that resolves an important uncertainty or unlocks the next workload.
-2. Define an observable result. For an uncertain ABI behavior, reproduce it on Linux. For a design choice, compare plausible options under the same constraints. For a performance change, take a baseline first.
-3. Implement the change, exercise failure paths and inspect the diff. For execution, memory, process or isolation changes, make a separate review pass against the specification and seek counterexamples beyond the implementation's own tests.
-4. Update tests and affected docs. Record evidence and any remaining gaps. A passing Linux fixture alone leaves Windows verification pending.
-5. Use the [Windows checks](testing.md) and review the staged diff. In authorized maintainer work, commit each independently verified behavior locally. Keep the tests and documentation for a behavior together. Contributors use their own branch and publish only as authorized.
-6. After a phase passes, update the working record and start the next phase without waiting for routine approval. When interrupted, leave a reproducible next step. If blocked, report what failed, the evidence and the smallest decision or resource needed.
+1. Reconcile the checkout, recent CI and progress with the first unmet [acceptance check](roadmap.md#official-images). Preserve local edits. Resume the recorded reproducer or establish one using the pinned workload. Distinguish source inspection from an observed failure.
+2. Identify the earliest failing step on Windows. Compare the same input on Linux. Isolate the missing behavior in a focused regression test and define the observable result that would unblock the workload.
+3. Fix the general behavior in the owning layer. Refactor when the current design prevents a correct implementation. Exercise failure paths and review the diff. For execution, memory, process or isolation changes, separately check the specification and seek counterexamples beyond the tests.
+4. Run focused tests and retry the original workload. Record what now succeeds and the next exact failure. When the full rerun is blocked, keep it pending. Apply the [evidence criteria](compatibility.md) separately to Linux, Windows and Docker clients.
+5. Run the [Windows checks](testing.md), update affected docs and review the staged diff. Commit each verified behavior with its tests and docs in authorized maintainer work. Continue through the remaining checks and advance automatically once the milestone passes.
+
+### When blocked
+
+Investigate the cause and try another way to reproduce or fix it. While waiting on a specific dependency, pursue another necessary part of the same milestone. Record how it advances the acceptance check and when to retry the blocked step. Prioritize regressions and required CI failures. Defer unrelated IDE, desktop, SDK, packaging, Docker API and performance work. Measure any suspected performance blocker first.
+
+If no work on the goal can continue, leave the reproducer, attempts, evidence and smallest missing decision or resource in the progress record. Ask for that input. Resume the blocked check as soon as it becomes available.
 
 ## Push and follow CI
 
 These rules apply to authorized continuous maintainer work.
 
 - Push at five unpublished commits, 15 minutes after the first unpublished commit, or a significant working feature or CI change, whichever comes first. At normal handoff push any remaining commits. Check `origin`, `main` and upstream changes before each push. Integrate compatible upstream work without rewriting published history and rerun affected checks.
-- Record each pushed SHA. Check `gh run list --commit <sha>` before the next commit and at handoff. Continue independent work while runs are pending. Inspect failing jobs with `gh run view <id> --log-failed` and prioritize repairs. CI covers the batch tip. Local verification covers every commit.
+- Record each pushed SHA. Check `gh run list --commit <sha>` before the next commit and at handoff. Continue work on the milestone while runs are pending. Inspect failing jobs with `gh run view <id> --log-failed` and prioritize repairs. CI covers the batch tip. Local verification covers every commit.
 - For changed reference inputs, run focused tests and obtain [fresh Linux results](testing.md#linux-reference-on-github-actions) on a branch or fork before integrating the updated snapshot. Keep dependent claims pending. A Linux VM and SSH are optional research tools.
 - At a phase boundary or normal handoff, confirm all applicable checks for the last relevant pushes. Check workflow path filters before concluding that no run was expected. A missing, cancelled or failed required run leaves verification open. On interruption, leave outstanding SHAs, runs and next steps in the progress record.
 

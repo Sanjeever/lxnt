@@ -2,11 +2,11 @@
 
 [简体中文](README.zh-CN.md)
 
-LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI container images on Windows without WSL, a virtual machine, or a Linux kernel. Go will implement the Linux ABI and most of the runtime.
+LXNT (Linux on Windows NT) aims to make Windows a first-class platform for Linux containers. The long-term goal is a Windows-native alternative to Docker Desktop that runs existing Linux workloads without WSL, a VM or a Linux kernel.
 
-The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
+**Current focus** · Run unmodified [official Alpine, Redis and nginx images](docs/roadmap.md#official-images) on Windows x64, then verify Docker CLI and Compose workflows. See [progress](PROGRESS.md) for the status of each image.
 
-**Phase 8 in progress.** [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) verified [two Redis services](#run-the-two-service-compose-example) with Docker CLI 27.5.1 and Compose 2.40.1, cold and warm [external BuildKit exports](docs/testing.md#buildkit) and the [portable CLI](docs/testing.md#portable-cli). Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
+[Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) verified [two Redis services](#run-the-two-service-compose-example) using a project-built image with Docker CLI 27.5.1 and Compose 2.40.1, cold and warm [external BuildKit exports](docs/testing.md#buildkit) and the [portable CLI](docs/testing.md#portable-cli). Use trusted programs only. LXNT has [no sandbox](docs/security.md).
 
 ## Run the reference
 
@@ -115,7 +115,13 @@ Wait for both ready messages before querying ports. Each service gets a separate
 
 ## Coding agent prompts
 
-Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.
+**Daily development for authorized maintainers**
+
+Open the repository root and use the same goal in each Codex session. The [development guide](docs/development.md) explains how the agent resumes from the current workload and its first unmet check.
+
+```text
+/goal Continue LXNT under AGENTS.md from PROGRESS.md. Verify locally, commit each change, push batches to main and track CI asynchronously.
+```
 
 **Contribute one change**
 
@@ -124,23 +130,6 @@ Read AGENTS.md and PROGRESS.md. Pick one unblocked behavior from the
 current milestone. Work on a contribution branch, add a focused test,
 implement the change and verify it. Summarize the diff, evidence and
 remaining gaps for a pull request. Leave publishing to me.
-```
-
-**Continue across phases · authorized maintainers**
-
-```text
-Continue LXNT autonomously. Read AGENTS.md and PROGRESS.md, reconcile
-them with the code and CI, then follow the roadmap. Verify each change
-locally, review it and commit. Update progress, push batches to
-Sanjeever/lxnt main and track CI asynchronously. Prioritize failures.
-Advance when phase criteria pass. If blocked,
-continue independent work and report any decision still needed.
-```
-
-For subsequent sessions in Codex clients with Goals, use this shortcut.
-
-```text
-/goal Continue LXNT under AGENTS.md from PROGRESS.md. Verify locally, commit each change, push batches to main and track CI asynchronously.
 ```
 
 <details>
@@ -185,7 +174,7 @@ only a demonstrated improvement. Report the results and tradeoffs.
 | How will we check compatibility? | [Testing](docs/testing.md) · [Compatibility](docs/compatibility.md) |
 | What will we measure? | [Performance](docs/performance.md) |
 | What can we trust? | [Security](docs/security.md) |
-| What comes after the first ELF? | [Roadmap](docs/roadmap.md) |
+| Which workloads come next? | [Roadmap](docs/roadmap.md) |
 
 For work in this repository, read [AGENTS.md](AGENTS.md).
 

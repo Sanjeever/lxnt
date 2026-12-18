@@ -2,7 +2,22 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 8 分发与集成进行中。**
+**当前里程碑 · 在 Windows x64 上运行[官方 Alpine 镜像](docs/roadmap.zh-CN.md#官方镜像)。** 用未经修改的 `linux/amd64` 镜像启动默认 shell，与 Linux 对比输出、退出状态和文件系统生命周期。
+
+| 官方镜像 | 加载 | 原始启动方式 | 应用验收 | 清理 |
+| --- | --- | --- | --- | --- |
+| `alpine` | 未验证 | 未验证 | 待验证 shell 管道 | 待验证新容器根目录 |
+| `redis:alpine` | 未验证 | 未验证 | 待验证 SET/GET | 待验证换容器后从卷恢复 |
+| `nginx:alpine` | 未验证 | 未验证 | 待验证 HTTP 与重载 | 待验证优雅停止 |
+
+## 从这里接续
+
+已有 [Alpine 测试](test/reference/guests.json)使用 minirootfs 归档，[Redis 镜像](internal/runner/image_test.go)由四份选定的 ELF 组装。两者均未验证官方镜像。官方镜像清单摘要尚未固定，暂无待跟进的官方镜像 CI。
+
+1. 在 Linux 参考运行器上先执行 `docker buildx imagetools inspect docker.io/library/alpine:3.22`。记录版本和 `linux/amd64` **清单**摘要。按该摘要运行[默认 shell 验收用例](docs/roadmap.zh-CN.md#官方镜像)，保存 Linux 结果，准备保留原始镜像内容的 OCI 布局供 Windows 使用。
+2. 执行 `.\verify.ps1` 构建。将镜像布局放在 `.tmp/alpine-oci`，清单摘要赋给 `$digest`，用相同的 shell 输入运行 `.\.tmp\lxnt.exe run --digest $digest .tmp/alpine-oci`。记录首个错误原文，补充回归测试，修复通用行为后重试原镜像。
+
+**代码检查结果。** [命令解析](internal/oci/process.go)拒绝 `/bin/sh` 等路径，[镜像层组装](internal/oci/layer.go)拒绝目录和链接。实际首先遇到的错误仍待复现。
 
 ## 已验证
 
@@ -39,10 +54,9 @@
 - **Phase 2。** [Alpine 3.22.8 musl 和 BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50206743696) 运行外部 cat 管道，将 `LXNT\n` 写入 `result.bin`，退出 37。独立 PIE 调用 `./libadd.so`，退出 27。
 - **Phase 0–1。** [ELF 用例](https://github.com/Sanjeever/lxnt/actions/runs/50086762099)和[静态 BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) 与 Linux 一致。详见[指令范围](docs/execution-backends.zh-CN.md)、[Linux ABI](docs/linux-abi.zh-CN.md) 和[启动性能基准](docs/performance.zh-CN.md#phase-0-实测)。
 
-## 下一步
+## 暂缓事项
 
-1. 用固定 Redis 项目验证 Container Tools 日志查看器，记录实际请求参数，核对服务选择、实时更新和关闭后的清理。暂不支持正数行数筛选和时间戳。
-2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
+阶段 8 暂停。Container Tools 日志查看器、全新消费版 Windows 安装和[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)尚待完成。暂不支持正数日志行数筛选和时间戳。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制
 

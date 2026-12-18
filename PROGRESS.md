@@ -2,7 +2,22 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 8 in progress · Distribution and integrations.**
+**Current milestone · [Official Alpine image](docs/roadmap.md#official-images) on Windows x64.** Run the default shell from an unchanged `linux/amd64` image and compare its output, exit status and filesystem lifetime with Linux.
+
+| Official image | Load | Original startup | Application check | Cleanup |
+| --- | --- | --- | --- | --- |
+| `alpine` | Unverified | Unverified | Shell pipeline pending | Fresh root pending |
+| `redis:alpine` | Unverified | Unverified | SET/GET pending | Restart with volume pending |
+| `nginx:alpine` | Unverified | Unverified | HTTP and reload pending | Graceful stop pending |
+
+## Resume here
+
+The [Alpine tests](test/reference/guests.json) use a minirootfs archive. The [Redis layout](internal/runner/image_test.go) packages four selected ELF files. Neither establishes an official image result. No official manifest is pinned yet. No official-image CI run is pending.
+
+1. On the Linux reference runner, start with `docker buildx imagetools inspect docker.io/library/alpine:3.22`. Record the version and `linux/amd64` **manifest** digest. Capture the [shell check](docs/roadmap.md#official-images) by digest and prepare the unchanged image as an OCI layout for Windows.
+2. Build with `.\verify.ps1`. With the layout at `.tmp/alpine-oci` and its manifest digest in `$digest`, run `.\.tmp\lxnt.exe run --digest $digest .tmp/alpine-oci` with the same shell input. Save the first exact diagnostic and add a regression test. Fix the underlying behavior and retry this image.
+
+**Known from inspection.** [Command resolution](internal/oci/process.go) rejects paths such as `/bin/sh`. [Layer assembly](internal/oci/layer.go) rejects directories and links. The first observed failure is still pending.
 
 ## Verified
 
@@ -39,10 +54,9 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 3a6a1cd](https://github.com/
 - **Phase 2.** [Alpine 3.22.8 musl and BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50206743696) ran an external cat pipeline, wrote `LXNT\n` to `result.bin` and exited 37. A separate PIE called `./libadd.so` and exited 27.
 - **Phases 0–1.** [ELF fixtures](https://github.com/Sanjeever/lxnt/actions/runs/50086762099) and [static BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) matched Linux. See the [instruction subset](docs/execution-backends.md), [Linux ABI](docs/linux-abi.md) and [startup baseline](docs/performance.md#phase-0-baseline).
 
-## Next actions
+## Deferred
 
-1. Check the log viewer in Container Tools against the pinned Redis project. Record the requested log options and verify service selection, live updates and cleanup on close. Positive tail counts and timestamps are unsupported.
-2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
+Phase 8 is paused. The Container Tools log viewer, clean consumer Windows installation and [desktop integration](docs/architecture.md#desktop-and-ide-integration) remain open. Positive log tail counts and timestamps are unsupported. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
 

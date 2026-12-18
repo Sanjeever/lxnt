@@ -20,6 +20,6 @@ These examples describe the intended experience. [Progress](../PROGRESS.md) trac
 4. Keep the local CLI usable offline with existing files and images. Introduce persistent services only when a workload requires them.
 5. Aim for a single executable and a daemonless CLI. Document additional runtime dependencies when measurements or licensing justify them. Start the API service and future LXNT Desktop UI on demand.
 
-Success for the first useful service means starting a pinned Redis image, completing a client write and read, and shutting down cleanly. Persistence and recovery require separate evidence.
+Measure progress with unmodified official images and existing developer workflows. Report what runs on Windows, how to reproduce it and which behavior still blocks the next workload. Verify persistence and recovery separately from a successful client request.
 
 The early project excludes arbitrary untrusted images, Linux kernel modules, additional CPU architectures and broad Docker API compatibility. The [roadmap](roadmap.md) sets the order of experiments.

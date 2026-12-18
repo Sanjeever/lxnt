@@ -6,7 +6,11 @@
 
 Read [PROGRESS.md](PROGRESS.md), the linked milestone, [vision](docs/vision.md) and [roadmap](docs/roadmap.md). Inspect Git status, recent commits, relevant tests and CI. Reconcile stale progress against evidence. Respect the requested scope, including read-only questions and focused contributions.
 
-For ongoing maintainer development, choose the highest-value unblocked behavior, define its acceptance check and follow the [development loop](docs/development.md). Research, implement, review and fix independently. Advance across phase boundaries as soon as the required evidence exists. If one check is blocked, record the gap and pursue independent work.
+## Continuous maintainer work
+
+Make Windows a first-class platform for existing Linux containers without WSL, a VM or a Linux kernel. The [roadmap](docs/roadmap.md#official-images) sets the acceptance criteria and order. [PROGRESS.md](PROGRESS.md) identifies the first unmet check and how to resume it. Resolve conflicting or stale next actions against the roadmap and verified results.
+
+Follow the [development loop](docs/development.md) autonomously. Start with the current workload's first reproducible failure. Fix its underlying cause, rerun the workload and continue to the next failure. Advance to the next milestone once the required evidence passes. While blocked or waiting for CI, work on another prerequisite of the same goal. Keep unrelated integrations and optimizations deferred.
 
 ## Implementation
 
@@ -22,6 +26,6 @@ Use the [testing strategy](docs/testing.md). Windows x64, Git and Go are suffici
 
 Keep English and Simplified Chinese docs aligned. Update the progress record when the milestone, evidence, blocker or next action changes. Review the staged diff and use English Conventional Commits.
 
-In authorized continuous maintainer work, commit each verified change locally. Follow the [batch and CI rules](docs/development.md#push-and-follow-ci). Push to `Sanjeever/lxnt` on `origin/main` at five commits, 15 minutes with unpublished work, or an important checkpoint, whichever comes first. Check the remote and branch first. Track CI by pushed SHA while continuing independent work. Prioritize failures. Confirm relevant CI before phase acceptance and normal handoff.
+In authorized continuous maintainer work, commit each verified change locally. Follow the [batch and CI rules](docs/development.md#push-and-follow-ci) for `Sanjeever/lxnt` on `origin/main`. Prioritize failures and confirm relevant CI before milestone acceptance and normal handoff.
 
 For contributions, stay on the contributor's branch and follow their publishing instructions. Never force-push or overwrite another person's work. Releases and tags require separate authorization.
