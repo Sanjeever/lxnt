@@ -26,6 +26,8 @@ func TestVolume(t *testing.T) {
 	}
 	data := []byte{0, 1, 0xff}
 	files = append(files, linux.File{Name: "result", Data: data, Created: true, Mode: 0600})
+	// 被替换但仍打开的节点没有目录项，不能随卷恢复。
+	files = append(files, linux.File{Created: true, Data: []byte("old")})
 	if err := v.Save(files); err != nil {
 		t.Fatal(err)
 	}

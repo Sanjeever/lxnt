@@ -111,7 +111,7 @@ func writeVolume(dst io.Writer, files []linux.File) error {
 		return err
 	}
 	for _, f := range files {
-		if !f.Created {
+		if !f.Created || f.Name == "" {
 			continue
 		}
 		h := &zip.FileHeader{Name: f.Name, Method: zip.Store}

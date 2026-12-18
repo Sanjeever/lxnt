@@ -56,6 +56,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | [`fsync`, `fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74, 75 | Synchronize the [whole volume](architecture.md#local-oci-images) through a guest-created file or root directory. Storage failures return EIO and leave edits pending. Imported files and roots without a volume return ENOSYS. |
 | `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
 | `chdir` | 80 | Resolve the path within the guest. Only the root directory exists. Regular files return ENOTDIR. |
+| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files in the flat root. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |

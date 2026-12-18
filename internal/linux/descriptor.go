@@ -81,10 +81,16 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	}
 	kind := rootFD
 	if missing != "" {
-		if len(t.Files) >= 256 {
+		node = uint16(len(t.Files) + 1)
+		for i, f := range t.Files {
+			if f.Name == "" && t.fileRefs[i] == 0 {
+				node = uint16(i + 1)
+				break
+			}
+		}
+		if int(node) > len(t.fileRefs) {
 			return enospc
 		}
-		node = uint16(len(t.Files) + 1)
 		kind = fileFD
 	} else if node != 0 {
 		if flags&directory != 0 {
@@ -104,7 +110,10 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		return fd
 	}
 	if missing != "" {
-		t.Files = append(t.Files, File{Name: missing, Created: true, Mode: mode & 0o755})
+		if int(node) > len(t.Files) {
+			t.Files = append(t.Files, File{})
+		}
+		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755}
 		t.FilesChanged = true
 	} else if flags&truncate != 0 {
 		f := &t.Files[node-1]
@@ -128,10 +137,17 @@ func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
 func (t *Task) setFD(fd uint32, entry fdEntry) {
 	if old := t.fds[fd].openFile; old != nil {
 		old.ref(-1)
+		if old.kind == fileFD {
+			t.fileRefs[old.node-1]--
+			t.releaseUnlinked(old.node)
+		}
 	}
 	t.fds[fd] = entry
 	if entry.openFile != nil {
 		entry.openFile.ref(1)
+		if entry.kind == fileFD {
+			t.fileRefs[entry.node-1]++
+		}
 	}
 }
 
@@ -201,6 +217,10 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 		}
 		if entry.cursor >= 2 {
 			name = t.Files[entry.cursor-2].Name
+			if name == "" {
+				entry.cursor++
+				continue
+			}
 			ino, kind = uint64(entry.cursor), 8
 		}
 		record := t.buf[:(20+len(name)+7)&^7]

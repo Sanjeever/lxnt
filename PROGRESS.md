@@ -6,7 +6,7 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Main CI at 3e74a8c](https://github.com/Sanjeever/lxnt/actions/runs/50258896618) passed all six jobs, including 29 ELF fixtures, ten static BusyBox cases, thirteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
+Windows 10.0.26100 x64, Go interpreter. [Main CI at 9bb6216](https://github.com/Sanjeever/lxnt/actions/runs/50260240580) passed all six jobs, including 29 ELF fixtures, ten static BusyBox cases, thirteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
 - **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) opened the two-layer service's JSON over a private pipe. IDs, exit 28, read-only bind and writable volume matched locally.
 - **Portable CLI and SDK.** [Fresh Windows runner](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956) installed the portable ZIP without checkout, ran the two-layer project with an empty child PATH (exit 28) and removed the installation. The [Python SDK probe](docs/testing.md#python-client) passed locally with 7.1.0 over a private pipe.
@@ -35,7 +35,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 3e74a8c](https://github.com/
 ## Next actions
 
 1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. The [Linux Redis trace](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) shows two successful SAVE calls, each using file `fsync`, `rename` and directory `fdatasync`. Restart recovered the second saved value. [Volume sync tests](internal/linux/file_test.go) cover errors and dirty state. Implement file replacement, then repeat the restart check on Windows.
+2. The [Linux Redis trace](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) shows two successful SAVE calls, each using file `fsync`, `rename` and directory `fdatasync`. Restart recovered the second saved value. [Windows unit tests](internal/linux/file_test.go) cover sync failures and replacement with open descriptors. Repeat the Redis restart check with a volume.
 
 ## Limits
 

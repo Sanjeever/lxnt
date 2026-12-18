@@ -54,6 +54,64 @@ func TestVolumeSync(t *testing.T) {
 
 func (f liveFile) Size() (int64, error) { return f.Reader.Size(), nil }
 
+func TestRenameOpenDestination(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "tmp\x00out\x00.\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "out", Created: true, Mode: 0600, Data: []byte("old")},
+		{Name: "tmp", Created: true, Mode: 0600, Data: []byte("new")},
+	})
+	if task.open(4, 0, 0) != 3 || task.dup2(3, 4) != 4 || task.open(0, 0, 0) != 5 {
+		t.Fatal("open source and duplicate destination")
+	}
+	r := cpu.Registers{cpu.RAX: 82, cpu.RDI: 0, cpu.RSI: 4}
+	if _, exit, err := task.Handle(&r); err != nil || exit || r[cpu.RAX] != 0 || !task.FilesChanged {
+		t.Fatalf("rename: %d %v", int64(r[cpu.RAX]), err)
+	}
+	if task.open(0, 0, 0) != enoent || task.open(4, 0, 0) != 6 || task.close(3) != 0 || task.written != 6 {
+		t.Fatal("replacement lost an open file")
+	}
+	if task.statNode(task.fds[4].node, 32) != 0 || binary.LittleEndian.Uint64(mem[48:]) != 0 {
+		t.Fatal("replaced file still linked")
+	}
+	for fd, want := range map[uint32]string{4: "old", 5: "new", 6: "new"} {
+		if n, err := task.read(fd, 32, 3); n != 3 || err != nil || string(mem[32:35]) != want {
+			t.Fatalf("fd %d: %q %v", fd, mem[32:35], err)
+		}
+	}
+	if task.open(8, 0, 0) != 3 || task.getdents64(3, 32, 192) != 72 || string(mem[99:102]) != "out" {
+		t.Fatal("unexpected directory after rename")
+	}
+	if task.close(4) != 0 || task.written != 3 || task.open(0, 0x41, 0600) != 4 || len(task.Files) != 2 {
+		t.Fatal("did not reclaim replaced data and node")
+	}
+}
+
+func TestRenamePaths(t *testing.T) {
+	task := NewTask(data("a\x00b\x00ro\x00.\x00bad/b\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "a", Created: true}, {Name: "ro"}})
+	for _, tc := range []struct {
+		from, to uint64
+		want     int64
+	}{
+		{0, 0, 0}, {2, 0, enoent}, {4, 2, eacces}, {0, 4, eacces},
+		{0, 7, -16}, {7, 0, -16}, {0, 9, enoent}, {0, 99, efault}, {99, 0, efault},
+	} {
+		if got := task.rename(tc.from, tc.to); got != tc.want || task.FilesChanged || task.Files[0].Name != "a" {
+			t.Fatalf("rename %+v: %d, files %+v", tc, got, task.Files)
+		}
+	}
+	if task.rename(0, 2) != 0 || !task.FilesChanged || task.Files[0].Name != "b" {
+		t.Fatal("rename to new name")
+	}
+	for range 300 {
+		if task.open(0, 0x41, 0600) != 3 || task.close(3) != 0 || task.rename(0, 2) != 0 {
+			t.Fatal("replacement leaked a node")
+		}
+	}
+}
+
 func TestReadOnlyMount(t *testing.T) {
 	mem := make(data, 256)
 	copy(mem, "file\x00")

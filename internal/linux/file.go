@@ -21,6 +21,44 @@ func (t *Task) LoadFiles(files []File) {
 	}
 }
 
+func (t *Task) rename(from, to uint64) int64 {
+	const ebusy = -16
+	src, _, errno := t.lookup(from)
+	if errno != 0 {
+		return errno
+	}
+	dst, name, errno := t.lookup(to)
+	if errno != 0 && name == "" {
+		return errno
+	}
+	if src == 0 || dst == 0 && name == "" {
+		return ebusy
+	}
+	if !t.Files[src-1].Created || dst != 0 && !t.Files[dst-1].Created {
+		return eacces
+	}
+	if src == dst {
+		return 0
+	}
+	if dst != 0 {
+		name = t.Files[dst-1].Name
+		t.Files[dst-1].Name = ""
+		t.releaseUnlinked(dst)
+	}
+	t.Files[src-1].Name = name
+	t.FilesChanged = true
+	return 0
+}
+
+// 替换后旧节点仍可通过已打开的描述符访问，最后一次关闭时才归还配额。
+func (t *Task) releaseUnlinked(node uint16) {
+	f := &t.Files[node-1]
+	if f.Name == "" && t.fileRefs[node-1] == 0 {
+		t.written -= len(f.Data)
+		*f = File{}
+	}
+}
+
 func (t *Task) syncFile(fd uint32) int64 {
 	switch t.descriptor(fd) {
 	case closedFD:
@@ -101,7 +139,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 				t.written += growth
 			}
 			copy(f.Data[at:], t.buf[:n])
-			t.FilesChanged = true
+			t.FilesChanged = t.FilesChanged || f.Name != ""
 			at += n
 			entry.cursor = uint32(at)
 			done += int64(n)

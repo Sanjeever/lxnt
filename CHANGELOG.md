@@ -6,6 +6,8 @@
 
 ### Added
 
+- Rename and replace guest-created files while keeping open descriptors to the old contents usable.
+
 - Query the guest platform and visible container and image counts with `docker info`. Container lists and inspection show read-only bind destinations and the writable root volume without disclosing host paths.
 
 - Read container lists and log snapshots using the default options in Docker SDK for Python 7.1.0.

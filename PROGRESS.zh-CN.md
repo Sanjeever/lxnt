@@ -6,7 +6,7 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 3e74a8c 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50258896618) 六个作业均通过，覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 9bb6216 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50260240580) 六个作业均通过，覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
 - **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道打开双层示例服务的 JSON。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
 - **便携 CLI 和 SDK。** [独立 Windows 运行器](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956)未检出代码，安装便携 ZIP，清空子进程 PATH 后运行双层镜像（退出码 28）并移除安装目录。本机 [Python SDK 探测](docs/testing.zh-CN.md#python-客户端)使用 7.1.0 经私有管道验证通过。
@@ -35,7 +35,7 @@
 ## 下一步
 
 1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. [Linux Redis 跟踪](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)记录了两次成功的 SAVE，每次依次执行文件 `fsync`、`rename` 和目录 `fdatasync`。重启后读取到第二次保存的值。[卷同步测试](internal/linux/file_test.go)覆盖错误和待写状态。下一步实现文件替换，再在 Windows 验证重启读取。
+2. [Linux Redis 跟踪](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)记录了两次成功的 SAVE，每次依次执行文件 `fsync`、`rename` 和目录 `fdatasync`。重启后读取到第二次保存的值。[Windows 单元测试](internal/linux/file_test.go)覆盖同步失败和替换已打开的文件。下一步使用卷验证 Redis 重启读取。
 
 ## 限制
 

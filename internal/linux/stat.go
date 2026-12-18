@@ -108,7 +108,9 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 				return eio
 			}
 		}
-		le.PutUint64(buf[16:], 1)
+		if file.Name != "" {
+			le.PutUint64(buf[16:], 1)
+		}
 		le.PutUint32(buf[24:], 0o100000|t.Files[node-1].permissions())
 		le.PutUint64(buf[48:], uint64(size))
 		le.PutUint64(buf[64:], uint64(size+511)/512)

@@ -51,6 +51,7 @@ const (
 	sysFdatasync     = 75
 	sysGetcwd        = 79
 	sysChdir         = 80
+	sysRename        = 82
 	sysGetrlimit     = 97
 	sysGetuid        = 102
 	sysGetgid        = 104
@@ -107,6 +108,7 @@ type guestRoot struct {
 	Stop         <-chan struct{}
 	lastID       int32
 	Files        []File
+	fileRefs     [256]uint16
 	FilesChanged bool
 	SyncVolume   func([]File) error
 	ports        map[uint16][]*tcpStream
@@ -240,6 +242,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.getcwd(c.args[0], c.args[1]))
 	case sysChdir:
 		complete(r, t.chdir(c.args[0]))
+	case sysRename:
+		complete(r, t.rename(c.args[0], c.args[1]))
 	case sysPoll:
 		complete(r, t.poll(c.args[0], uint32(c.args[1]), int32(c.args[2])))
 	case sysEpollCreate:
