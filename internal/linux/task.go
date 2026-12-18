@@ -56,6 +56,7 @@ const (
 	sysGetcwd        = 79
 	sysChdir         = 80
 	sysRename        = 82
+	sysMkdir         = 83
 	sysGetrlimit     = 97
 	sysGetuid        = 102
 	sysGetgid        = 104
@@ -283,6 +284,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.getcwd(c.args[0], c.args[1]))
 	case sysChdir:
 		complete(r, t.chdir(c.args[0]))
+	case sysMkdir:
+		complete(r, t.mkdir(c.args[0], uint32(c.args[1])))
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))
 	case sysPoll:

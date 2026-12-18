@@ -121,14 +121,8 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if errno := t.canCreate(missing); errno != 0 {
 			return errno
 		}
-		node = uint16(len(t.Files) + 1)
-		for i, f := range t.Files {
-			if f.Name == "" && t.fileRefs[i] == 0 {
-				node = uint16(i + 1)
-				break
-			}
-		}
-		if int(node) > len(t.fileRefs) {
+		node = t.freeNode()
+		if node == 0 {
 			return enospc
 		}
 		if t.SyncVolume != nil && parent(missing) == t.VolumeDir {

@@ -3,6 +3,7 @@ package linux
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // 绑定文件由宿主预先打开。多个来宾描述符各自维护偏移，不共享宿主游标。
@@ -36,6 +37,60 @@ func (t *Task) canCreate(name string) int64 {
 			return eacces
 		}
 	}
+	return 0
+}
+
+func (t *Task) freeNode() uint16 {
+	for i, f := range t.Files {
+		if f.Name == "" && t.fileRefs[i] == 0 {
+			return uint16(i + 1)
+		}
+	}
+	if len(t.Files) >= MaxFiles {
+		return 0
+	}
+	return uint16(len(t.Files) + 1)
+}
+
+func (t *Task) mkdir(addr uint64, mode uint32) int64 {
+	raw, errno := t.pathname(addr)
+	if errno != 0 {
+		return errno
+	}
+	path := strings.TrimRight(string(raw), "/")
+	if path == "" {
+		return eexist
+	}
+	_, name, errno := resolve(t.Files, t.CWD.node, path, false)
+	if errno == 0 {
+		return eexist
+	}
+	if name == "" {
+		return errno
+	}
+	if err := t.canCreate(name); err != 0 {
+		return err
+	}
+	dir := parent(name)
+	if t.SyncVolume != nil && dir == t.VolumeDir {
+		return enosys
+	}
+	node := t.freeNode()
+	if node == 0 {
+		return enospc
+	}
+	f := File{Name: name, Directory: true, Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
+	if parentNode := findNode(t.Files, dir); parentNode != 0 {
+		d := t.Files[parentNode-1]
+		if d.Mode&0o2000 != 0 && d.Owner != nil {
+			f.Owner.GID = d.Owner.GID
+			f.Mode |= 0o2000
+		}
+	}
+	if int(node) > len(t.Files) {
+		t.Files = append(t.Files, File{})
+	}
+	t.Files[node-1] = f
 	return 0
 }
 

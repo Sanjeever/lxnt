@@ -4,12 +4,49 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"strconv"
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 type liveFile struct{ *bytes.Reader }
+
+func TestGuestMkdir(t *testing.T) {
+	mem := make(data, 256)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "cache", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "work", Directory: true, Mode: 02777, Owner: &Owner{GID: 42}},
+		{Name: "alias", Link: "missing"},
+	})
+	check := func(path string, want int64) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		r := cpu.Registers{cpu.RAX: 83, cpu.RDI: 0, cpu.RSI: 0777}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("mkdir %q: %d, %v", path, int64(r[cpu.RAX]), err)
+		}
+	}
+	check("/cache/tmp", eacces)
+	check("/missing/tmp", enoent)
+	check("/alias", eexist)
+	check("/", eexist)
+	check("/work/tmp/", 0)
+	check("/work/tmp", eexist)
+	if len(task.Files) != 4 || task.Files[3].Mode != 02755 || task.Files[3].Owner.GID != 42 || task.chdir(0) != 0 {
+		t.Fatal("missing directory, umask or inherited group")
+	}
+	copy(mem, "item\x00")
+	if task.open(0, 0x41, 0600) != 3 || task.Files[4].Name != "work/tmp/item" {
+		t.Fatal("create file in new directory")
+	}
+	task.Files = append(task.Files, make([]File, MaxFiles-len(task.Files))...)
+	for i := 5; i < MaxFiles; i++ {
+		task.Files[i].Name = strconv.Itoa(i)
+	}
+	check("full", enospc)
+}
 
 func TestPositionedRead(t *testing.T) {
 	mem := make(data, 32)
