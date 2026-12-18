@@ -12,19 +12,23 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/Sanjeever/lxnt/internal/service"
 )
 
-// 会话只持有启动时校验的镜像。容器名和别名不参与宿主路径解析。
+// 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
-	mu         sync.Mutex
-	image      *localImage
-	current    *network
-	containers []*managed
-	history    eventLog
+	mu         sync.Mutex                 // 保护镜像列表、网络、容器和事件
+	pulling    sync.Mutex                 // 限制同时进行的下载
+	allowed    map[oci.HubImage]imagePull // 已授权的清单
+	images     []localImage               // 已校验的镜像
+	current    *network                   // 会话网络
+	containers []*managed                 // 已创建的容器
+	history    eventLog                   // 会话事件
 }
 
 type managed struct {
+	process         *oci.Process // 创建时选定的镜像进程
 	name            string
 	state           service.State
 	aliases         []string
@@ -102,7 +106,8 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "unsupported container options")
 		return
 	}
-	if req.Image != s.image.reference {
+	img := s.lookupImage(req.Image)
+	if img == nil {
 		failure(w, http.StatusNotFound, "No such image: "+req.Image)
 		return
 	}
@@ -111,12 +116,12 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	p := s.image.process
+	p := img.process
 	labels := make(map[string]string)
 	maps.Copy(labels, p.Labels)
 	maps.Copy(labels, req.Labels)
 	c := &managed{
-		name: name, exited: make(chan struct{}), removed: make(chan struct{}),
+		name: name, process: p, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
 			ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
 			Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
@@ -181,7 +186,7 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	c.run = service.Start(c.state, s.image.process)
+	c.run = service.Start(c.state, c.process)
 	s.containerEvent(c, "start", nil)
 	s.mu.Unlock()
 	go func() {

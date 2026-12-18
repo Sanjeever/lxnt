@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `lxnt api --pipe --allow-pull 名称@sha256:<摘要> ...` 授权 Docker CLI 按固定摘要拉取 Docker Hub 官方镜像。镜像保留至管道会话退出。
+
 - `run --bind` 配合 `--bind-target` 可将只读文件挂载到镜像已有文件的位置，例如 Web 服务器的首页。
 
 - 新增 `lxnt signal`，向运行中的服务提交面向来宾 PID 1 的 HUP 或 QUIT 请求。`stop` 仍用于取消执行。

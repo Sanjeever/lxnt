@@ -12,7 +12,7 @@ import (
 )
 
 func TestContainerWait(t *testing.T) {
-	s := &session{image: &localImage{"local", &oci.Process{ELF: []byte("bad")}}}
+	s := &session{images: []localImage{{"local", &oci.Process{ELF: []byte("bad")}}}}
 	h := routes(container{}, s)
 	cancelled := make(chan struct{})
 	removalDone := make(chan struct{})

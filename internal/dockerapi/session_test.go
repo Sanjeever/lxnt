@@ -36,7 +36,7 @@ func TestSessionPort(t *testing.T) {
 }
 
 func TestSessionContainers(t *testing.T) {
-	s := &session{image: &localImage{"local", &oci.Process{ImageID: "config"}}}
+	s := &session{images: []localImage{{"local", &oci.Process{ImageID: "config"}}}}
 	h := routes(container{}, s)
 	request := func(method, path, body string, code int) string {
 		t.Helper()

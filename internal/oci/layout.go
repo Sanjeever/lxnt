@@ -1,4 +1,4 @@
-// Package oci 读取本地 OCI 镜像布局，所有内容在交给运行器之前完成校验。
+// Package oci 读取 OCI 镜像，所有内容在交给运行器之前完成校验。
 package oci
 
 import (
@@ -56,19 +56,24 @@ func resolve(dir, pin string) (*image, error) {
 		if p := desc.Platform; p != nil && (p.OS != "linux" || p.Architecture != "amd64") {
 			return nil, fmt.Errorf("unsupported index platform %s/%s", p.OS, p.Architecture)
 		}
-		return readManifest(dir, desc)
+		if desc.MediaType != v1.MediaTypeImageManifest {
+			return nil, fmt.Errorf("unsupported manifest type %q", desc.MediaType)
+		}
+		read := blobReader(func(id digest.Digest, size int64) ([]byte, error) {
+			return readRegular(filepath.Join(dir, v1.ImageBlobsDir, "sha256", id.Encoded()), size)
+		})
+		raw, err := read.blob(desc, maxJSON)
+		if err != nil {
+			return nil, err
+		}
+		return read.manifest(raw)
 	}
 	return nil, fmt.Errorf("manifest %s not found in OCI index", id)
 }
 
-func readManifest(dir string, desc v1.Descriptor) (*image, error) {
-	if desc.MediaType != v1.MediaTypeImageManifest {
-		return nil, fmt.Errorf("unsupported manifest type %q", desc.MediaType)
-	}
-	raw, err := blob(dir, desc, maxJSON)
-	if err != nil {
-		return nil, err
-	}
+type blobReader func(digest.Digest, int64) ([]byte, error)
+
+func (read blobReader) manifest(raw []byte) (*image, error) {
 	var manifest v1.Manifest
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return nil, fmt.Errorf("decode manifest: %w", err)
@@ -77,7 +82,7 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 		manifest.Config.MediaType != v1.MediaTypeImageConfig || len(manifest.Layers) == 0 || len(manifest.Layers) > maxLayers {
 		return nil, fmt.Errorf("expected an OCI image manifest with 1 to %d layers", maxLayers)
 	}
-	raw, err = blob(dir, manifest.Config, maxJSON)
+	raw, err := read.blob(manifest.Config, maxJSON)
 	if err != nil {
 		return nil, fmt.Errorf("image config: %w", err)
 	}
@@ -100,7 +105,7 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 		if layer.MediaType != v1.MediaTypeImageLayer && layer.MediaType != v1.MediaTypeImageLayerGzip {
 			return nil, fmt.Errorf("unsupported layer %d type %q", i, layer.MediaType)
 		}
-		data, err := blob(dir, layer, stored)
+		data, err := read.blob(layer, stored)
 		if err != nil {
 			return nil, fmt.Errorf("layer %d: %w", i, err)
 		}
@@ -139,15 +144,14 @@ func readJSON(dir, name string, dst any) error {
 	return nil
 }
 
-func blob(dir string, desc v1.Descriptor, limit int64) ([]byte, error) {
+func (read blobReader) blob(desc v1.Descriptor, limit int64) ([]byte, error) {
 	if desc.Digest.Validate() != nil || desc.Digest.Algorithm() != digest.SHA256 {
 		return nil, fmt.Errorf("invalid sha256 blob digest %q", desc.Digest)
 	}
 	if desc.Size < 0 || desc.Size > limit {
 		return nil, fmt.Errorf("blob %s size %d outside remaining limit %d", desc.Digest, desc.Size, limit)
 	}
-	path := filepath.Join(dir, v1.ImageBlobsDir, "sha256", desc.Digest.Encoded())
-	data, err := readRegular(path, desc.Size)
+	data, err := read(desc.Digest, desc.Size)
 	if err != nil {
 		return nil, err
 	}

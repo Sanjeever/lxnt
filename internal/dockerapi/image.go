@@ -1,36 +1,110 @@
 package dockerapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
+type imagePull func(context.Context) (*oci.Process, error)
+
 type localImage struct {
-	reference string
-	process   *oci.Process
+	reference string       // 镜像名称及清单摘要
+	process   *oci.Process // 可供独立容器启动的进程配置
 }
 
-// Session 在开放管道前验证并加载镜像。请求中的名称不参与宿主路径解析。
-func Session(reference, layout string) (http.Handler, error) {
-	var image *localImage
+// Session 在开放管道前加载本地镜像或验证允许拉取的引用。
+func Session(reference, layout string, allowed ...string) (http.Handler, error) {
+	s := &session{}
 	if reference != "" || layout != "" {
 		name, digest, ok := strings.Cut(reference, "@")
-		if !ok || name == "" || layout == "" {
+		if !ok || name == "" || layout == "" || len(allowed) != 0 {
 			return nil, fmt.Errorf("expected image name@sha256:<digest> and local layout")
 		}
 		p, err := oci.Load(layout, digest)
 		if err != nil {
 			return nil, err
 		}
-		image = &localImage{reference, p}
+		s.images = []localImage{{reference, p}}
 	}
-	return routes(container{}, &session{image: image}), nil
+	if len(allowed) != 0 {
+		s.allowed = make(map[oci.HubImage]imagePull)
+		for _, ref := range allowed {
+			h, err := oci.ParseHubImage(ref)
+			if err != nil {
+				return nil, err
+			}
+			s.allowed[h] = h.Pull
+		}
+	}
+	return routes(container{}, s), nil
+}
+
+func (s *session) lookupImage(key string) *localImage {
+	if len(s.allowed) != 0 {
+		if h, err := oci.ParseHubImage(key); err == nil {
+			key = h.String()
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.images {
+		img := &s.images[i]
+		if img.reference == key || img.process.ImageID == key {
+			return img
+		}
+	}
+	return nil
+}
+
+func (s *session) pullImage(w http.ResponseWriter, r *http.Request) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q) != 2 || len(q["fromImage"]) != 1 || len(q["tag"]) != 1 || r.ContentLength != 0 {
+		failure(w, http.StatusBadRequest, "expected fromImage and manifest digest")
+		return
+	}
+	h, err := oci.ParseHubImage(q.Get("fromImage") + "@" + q.Get("tag"))
+	if err != nil {
+		failure(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	pull := s.allowed[h]
+	if pull == nil {
+		failure(w, http.StatusForbidden, "image not authorized for this pipe: "+h.String())
+		return
+	}
+	if !s.pulling.TryLock() {
+		failure(w, http.StatusConflict, "another image pull is in progress")
+		return
+	}
+	defer s.pulling.Unlock()
+	status := "Already present: "
+	if s.lookupImage(h.String()) == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+		defer cancel()
+		p, err := pull(ctx)
+		if err != nil {
+			failure(w, http.StatusBadGateway, "pull "+h.String()+": "+err.Error())
+			return
+		}
+		if ctx.Err() != nil {
+			failure(w, http.StatusRequestTimeout, ctx.Err().Error())
+			return
+		}
+		s.mu.Lock()
+		s.images = append(s.images, localImage{h.String(), p})
+		s.mu.Unlock()
+		status = "Downloaded: "
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": status + h.String()})
 }
 
 func (s *session) listImages(w http.ResponseWriter, r *http.Request) {
@@ -76,24 +150,31 @@ func (s *session) listImages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	items := []map[string]any{}
-	if s != nil && s.image != nil && !dangling {
-		p := s.image.process
+	if s != nil && !dangling {
 		s.mu.Lock()
-		count := len(s.containers)
+		for _, img := range s.images {
+			p := img.process
+			count := 0
+			for _, c := range s.containers {
+				if c.process == p {
+					count++
+				}
+			}
+			items = append(items, map[string]any{
+				"Id": p.ImageID, "ParentId": "", "RepoTags": []string{}, "RepoDigests": []string{img.reference},
+				"Created": p.Created.Unix(), "Size": p.LayerBytes, "SharedSize": -1, "Labels": p.Labels, "Containers": count,
+			})
+		}
 		s.mu.Unlock()
-		items = append(items, map[string]any{
-			"Id": p.ImageID, "ParentId": "", "RepoTags": []string{}, "RepoDigests": []string{s.image.reference},
-			"Created": p.Created.Unix(), "Size": p.LayerBytes, "SharedSize": -1, "Labels": p.Labels, "Containers": count,
-		})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(items)
 }
 
-func (img *localImage) inspect(w http.ResponseWriter, r *http.Request) {
+func (s *session) inspectImage(w http.ResponseWriter, r *http.Request) {
 	key, ok := strings.CutSuffix(r.PathValue("path"), "/json")
-	p := img.process
-	if !ok || key != img.reference && key != p.ImageID {
+	img := s.lookupImage(key)
+	if !ok || img == nil {
 		failure(w, http.StatusNotFound, "No such image: "+key)
 		return
 	}
@@ -102,6 +183,7 @@ func (img *localImage) inspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	p := img.process
 	item := map[string]any{
 		"Id": p.ImageID, "RepoDigests": []string{img.reference}, "Config": p.ImageConfig,
 		"Architecture": "amd64", "Os": "linux", "Size": p.LayerBytes,

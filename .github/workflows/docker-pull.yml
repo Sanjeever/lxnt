@@ -1,6 +1,16 @@
 name: Docker pull on Windows
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'test/reference/official-*.sh'
+      - 'test/docker-client.ps1'
+      - '.gitattributes'
+      - '.github/workflows/docker-pull.yml'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +39,13 @@ jobs:
           unset DOCKER_CONTEXT DOCKER_API_VERSION
           docker=.tmp/docker-client/docker/docker.exe
           "$docker" --version
-          .tmp/lxnt.exe api --pipe > .tmp/endpoint &
+          refs=()
+          for name in alpine redis nginx; do
+            digest=$(sed -n 's/^digest=//p' "test/reference/official-$name.sh")
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+            refs+=("docker.io/library/$name@$digest")
+          done
+          .tmp/lxnt.exe api --pipe --allow-pull "${refs[@]}" > .tmp/endpoint &
           pid=$!
           trap 'kill "$pid"' EXIT
           for i in {1..100}; do
@@ -41,12 +57,7 @@ jobs:
           [[ $DOCKER_HOST == npipe:////./pipe/lxnt-* ]]
           ids=$("$docker" image ls -q)
           test -z "$ids"
-          refs=()
-          for name in alpine redis nginx; do
-            digest=$(sed -n 's/^digest=//p' "test/reference/official-$name.sh")
-            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-            ref="docker.io/library/$name@$digest"
-            refs+=("$ref")
+          for ref in "${refs[@]}"; do
             echo "docker pull $ref"
             status=0
             "$docker" pull "$ref" || status=$?

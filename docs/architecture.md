@@ -50,7 +50,7 @@ Before accepting third-party workloads, evaluate a restricted worker process wit
 
 The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts) before adding the current layer. Each run gets a private tree of up to 4096 entries and 48 MiB of read-only image data. Parent directories must exist in the merged tree. Hard links to earlier regular files in the same layer share data and a guest inode. Guest lookup follows up to 40 symbolic links and checks permissions using the guest UID and GID. Setgid directories pass their group to new files.
 
-The Linux amd64 profile combines Entrypoint and Cmd and passes Env. Bare commands use the image's PATH. Relative paths start in WorkingDir, an existing searchable absolute guest directory that defaults to `/`. For an initial script with a short `#!` line, the guest interpreter receives its optional argument, script path and remaining command arguments. Static and self-relocating executables run directly. For dynamically linked PIEs the runner resolves PT_INTERP in the guest tree at startup and on `execve`. Registry pulls and nested indexes are unsupported.
+The Linux amd64 profile combines Entrypoint and Cmd and passes Env. Bare commands use the image's PATH. Relative paths start in WorkingDir, an existing searchable absolute guest directory that defaults to `/`. For an initial script with a short `#!` line, the guest interpreter receives its optional argument, script path and remaining command arguments. Static and self-relocating executables run directly. For dynamically linked PIEs the runner resolves PT_INTERP in the guest tree at startup and on `execve`. Nested indexes are unsupported.
 
 `run --volume <dir>` persists up to 256 direct files in one empty directory declared by the image, or in the guest root when no volume is declared. An explicit mount covers the declared directory with a private volume root owned by the guest user with mode 0700. The underlying image keeps its original metadata. Other directories stay temporary. An exclusive file handle protects each volume on Windows. Guest basenames stay inside a ZIP archive and never become host paths. The runner restores modes and bytes, charges them against the writable quota and rejects name collisions with image files or mounts.
 
@@ -58,7 +58,9 @@ Guest exit or explicit [file or directory synchronization](linux-abi.md) commits
 
 ## From runner to engine
 
-The local CLI calls the runner directly. The on-demand Docker API adapter translates API 1.47 requests into service operations. A Windows pipe session owns a verified image, one network and at most two independent interpreter runs. Compose resolves published loopback addresses by service name on the host. Guest sockets remain private to each invocation.
+The local CLI calls the runner directly. The on-demand Docker API adapter translates API 1.47 requests into service operations. A Windows pipe session owns its verified images, one network and at most two independent interpreter runs. Compose resolves published loopback addresses by service name on the host. Guest sockets remain private to each invocation.
+
+`api --pipe --allow-pull` starts empty. It uses the [Docker Hub Registry API](https://docs.docker.com/reference/api/registry/latest/) for approved direct manifests and shares the local layout's config, layer and DiffID checks. Each image uses the configured guest identity and becomes visible in memory after verification and process preparation. The session releases all images at exit.
 
 The engine will resolve registry references, check image layers, prepare private writable storage and manage ports, mounts and task lifetimes. The runtime receives a process configuration and explicit resources. Keep image formats and HTTP details out of syscall handlers.
 

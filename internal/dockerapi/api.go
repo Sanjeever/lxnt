@@ -43,8 +43,11 @@ func routes(selected container, s *session) http.Handler {
 			info(w, r, selected, s)
 		})
 		mux.HandleFunc("GET "+prefix+"/images/json", s.listImages)
-		if s != nil && s.image != nil {
-			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.image.inspect)
+		if s != nil && len(s.allowed) != 0 {
+			mux.HandleFunc("POST "+prefix+"/images/create", s.pullImage)
+		}
+		if s != nil && (len(s.images) != 0 || len(s.allowed) != 0) {
+			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.inspectImage)
 			mux.HandleFunc("POST "+prefix+"/containers/create", s.createContainer)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", s.inspectContainer)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", s.containerLogs)
@@ -218,10 +221,8 @@ func info(w http.ResponseWriter, r *http.Request, selected container, s *session
 		}
 	}
 	if s != nil {
-		if s.image != nil {
-			images = 1
-		}
 		s.mu.Lock()
+		images = len(s.images)
 		for _, c := range s.containers {
 			count(c.snapshot())
 		}

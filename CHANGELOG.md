@@ -6,6 +6,8 @@
 
 ### Added
 
+- Authorize Docker CLI pulls of pinned Docker Hub official images with `lxnt api --pipe --allow-pull name@sha256:<digest> ...`. Images live in the pipe session.
+
 - Use `--bind-target` with `run --bind` to mount a read-only file over an existing image file, including a web server's index page.
 
 - Queue HUP or QUIT for a running service's guest PID 1 with `lxnt signal`. The existing `stop` command still cancels execution.

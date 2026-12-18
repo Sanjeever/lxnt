@@ -107,7 +107,7 @@ func TestNetworkEvents(t *testing.T) {
 }
 
 func TestContainerExitEvents(t *testing.T) {
-	s := &session{image: &localImage{"local", &oci.Process{ELF: []byte("broken")}}}
+	s := &session{images: []localImage{{"local", &oci.Process{ELF: []byte("broken")}}}}
 	h := routes(container{}, s)
 	request := func(method, path, body string, code int) {
 		t.Helper()

@@ -114,6 +114,8 @@ $root = '.tmp/guests/alpine'
 
 ## Docker CLI
 
+用 `gh workflow run docker-pull.yml --ref main` 触发 [Windows 仓库拉取检查](../.github/workflows/docker-pull.yml)。将三个官方镜像的清单引用传给 `api --pipe --allow-pull`，确认初始镜像列表为空，再用 Docker CLI 27.5.1 在同一会话拉取三个镜像并逐一按摘要检查。
+
 完整验证将[官方 Windows 压缩包](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip)下载到 `.tmp/docker-client`。验证器核对压缩包和解压出的客户端 SHA-256，使用临时配置运行 Docker CLI 27.5.1（9f9e405）。[测试](../internal/runner/docker_test.go)创建并选中上下文，按 [API 1.47 定义](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) 核对 `docker version`，再于 API 进程退出后重新绑定端口。无需安装 Docker 或运行 Docker 守护进程。
 
 验证器每次核对 [Compose 2.40.1 Windows 插件](https://github.com/docker/compose/releases/tag/v2.40.1)的 SHA-256。临时 Docker 配置指定此插件。Compose 解析[两个服务](../test/compose.yaml)，两者均固定到本地组装的 Redis 清单摘要。选中无关服务时，`ps --all --quiet` 应为空。只读接口应允许 `up --no-build --pull never --detach` 查询网络，在创建网络时拒绝请求。

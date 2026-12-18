@@ -1,0 +1,97 @@
+package oci
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/opencontainers/go-digest"
+	"github.com/opencontainers/image-spec/specs-go"
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
+)
+
+type hubTransport func(*http.Request) (*http.Response, error)
+
+func (f hubTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestHubImage(t *testing.T) {
+	layer := treeLayer(t, tar.Header{Name: "app", Size: 3, Mode: 0755})
+	config := encode(t, v1.Image{
+		Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
+		Config:   v1.ImageConfig{Cmd: []string{"/app"}},
+		RootFS:   v1.RootFS{Type: "layers", DiffIDs: []digest.Digest{digest.FromBytes(layer)}},
+	})
+	desc := func(media string, data []byte) v1.Descriptor {
+		return v1.Descriptor{MediaType: media, Size: int64(len(data)), Digest: digest.FromBytes(data)}
+	}
+	manifest := encode(t, v1.Manifest{
+		Versioned: specs.Versioned{SchemaVersion: 2}, MediaType: v1.MediaTypeImageManifest,
+		Config: desc(v1.MediaTypeImageConfig, config), Layers: []v1.Descriptor{desc(v1.MediaTypeImageLayer, layer)},
+	})
+	pin := digest.FromBytes(manifest).String()
+	for _, bad := range []string{"../app@", "example.org/app@", "docker.io/library/../app@", "app?x=1@", "app:latest@"} {
+		if _, err := ParseHubImage(bad + pin); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	h, err := ParseHubImage("docker.io/library/demo@" + pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const base = "/v2/library/demo/"
+	corrupt := ""
+	client := &http.Client{CheckRedirect: hubRedirect, Transport: hubTransport(func(r *http.Request) (*http.Response, error) {
+		resp := &http.Response{StatusCode: 200, Header: make(http.Header)}
+		var data []byte
+		switch r.URL.Host {
+		case "auth.docker.io":
+			if r.URL.Query().Get("scope") != "repository:library/demo:pull" || r.Header.Get("Authorization") != "" {
+				t.Fatal("unexpected token request")
+			}
+			data = []byte(`{"token":"test"}`)
+		case "registry-1.docker.io":
+			if r.Header.Get("Authorization") != "Bearer test" {
+				t.Fatal("missing token")
+			}
+			switch r.URL.Path {
+			case base + "manifests/" + pin:
+				data = manifest
+				if corrupt == "manifest" {
+					data = []byte("{}")
+				}
+			case base + "blobs/" + digest.FromBytes(config).String():
+				data = config
+			case base + "blobs/" + digest.FromBytes(layer).String():
+				resp.StatusCode = 307
+				resp.Header.Set("Location", "https://cdn.example/blob")
+			default:
+				t.Fatal(r.URL.Path)
+			}
+		case "cdn.example":
+			if r.Header.Get("Authorization") != "" {
+				t.Fatal("forwarded token")
+			}
+			data = layer
+			if corrupt == "layer" {
+				data = make([]byte, len(layer))
+			}
+		default:
+			t.Fatal(r.URL.Host)
+		}
+		resp.Body = io.NopCloser(bytes.NewReader(data))
+		return resp, nil
+	})}
+	p, err := h.pull(context.Background(), client)
+	if err != nil || string(p.ELF) != "elf" || p.ImageID != digest.FromBytes(config).String() {
+		t.Fatalf("pull: %+v %v", p, err)
+	}
+	for _, corrupt = range []string{"manifest", "layer"} {
+		if _, err := h.pull(context.Background(), client); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+			t.Fatalf("corrupt %s: %v", corrupt, err)
+		}
+	}
+}

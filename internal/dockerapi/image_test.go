@@ -1,18 +1,76 @@
 package dockerapi
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
+func TestPullImage(t *testing.T) {
+	pin := "sha256:" + strings.Repeat("a", 64)
+	ref, err := oci.ParseHubImage("demo@" + pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	s := &session{allowed: map[oci.HubImage]imagePull{
+		ref: func(context.Context) (*oci.Process, error) {
+			calls++
+			if calls == 1 {
+				return nil, errors.New("layer 0: digest mismatch")
+			}
+			return &oci.Process{ImageID: "config"}, nil
+		},
+	}}
+	h := routes(container{}, s)
+	request := func(method, path string, code int, want string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/v1.47/images/"+path, nil))
+		if w.Code != code || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	path := "create?fromImage=demo&tag=" + url.QueryEscape(pin)
+	request("GET", "json", 200, "[]")
+	request("POST", path+"&tag=latest", 400, "expected")
+	request("POST", "create?fromImage=demo&tag=latest", 400, "expected")
+	request("POST", strings.Replace(path, "demo", "other", 1), 403, "not authorized")
+	request("POST", path, 502, "digest mismatch")
+	request("GET", "json", 200, "[]")
+	request("GET", ref.String()+"/json", 404, "No such image")
+	request("POST", path, 200, "Downloaded: "+ref.String())
+	request("POST", path, 200, "Already present")
+	request("GET", "json", 200, ref.String())
+	for _, key := range []string{"config", ref.String(), "demo@" + pin} {
+		request("GET", key+"/json", 200, `"Id":"config"`)
+	}
+	if calls != 2 || len(s.images) != 1 {
+		t.Fatalf("pulls %d, images %d", calls, len(s.images))
+	}
+	for _, args := range [][]string{nil, {ref.String()}} {
+		api, err := Session("", "", args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, httptest.NewRequest("POST", "/images/create?fromImage=other&tag="+pin, nil))
+		if len(args) == 0 && w.Code != 404 || len(args) != 0 && w.Code != 403 {
+			t.Fatalf("permissions %v: %d %s", args, w.Code, w.Body)
+		}
+	}
+}
+
 func TestListImages(t *testing.T) {
 	p := &oci.Process{ImageID: "config", Created: time.Unix(123, 0), LayerBytes: 456}
-	h := routes(container{}, &session{image: &localImage{"local@digest", p}})
+	h := routes(container{}, &session{images: []localImage{{"local@digest", p}}})
 	for _, tc := range []struct {
 		query         string
 		status, count int

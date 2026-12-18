@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+To authorize downloads, start `lxnt api --pipe --allow-pull docker.io/library/<name>@sha256:<digest> ...` with trusted linux/amd64 manifests. Any client of that pipe can request those images. LXNT requests anonymous pull tokens, ignores client registry credentials and removes authorization on HTTPS redirects. Each download has a two-minute deadline. One pull runs at a time. Image limits apply per authorized reference.
+
 `api --pipe` creates a fresh Windows named pipe with a [protected access list](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) granting access to the process user SID. [go-winio](https://github.com/microsoft/go-winio/blob/v0.6.2/pipe.go) rejects remote clients. Any process running as that user can connect. The [Windows test](../cmd/lxnt/pipe_windows_test.go) reads the actual pipe ACL. Cross-account access has not been tested with a second login.
 
 With `--pipe --image`, clients can run the selected trusted image twice concurrently with its original command. Each container has 20 million instructions and a shared 16 MiB limit for stdout and stderr. Memory holds state and logs until removal or API exit. Stop cancels the interpreter without delivering a guest signal. Recreate stopped containers to run again. Command overrides, host mounts and privileged execution are rejected.
