@@ -112,6 +112,7 @@ type guestRoot struct {
 	fileRefs     [MaxFiles]uint16
 	FilesChanged bool
 	SyncVolume   func([]File) error
+	VolumeDir    string
 	ports        map[uint16][]*tcpStream
 	pending      int
 	rootCreated  time.Time

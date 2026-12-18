@@ -101,8 +101,19 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 				break
 			}
 		}
-		if int(node) > len(t.fileRefs) || t.SyncVolume != nil && node > 256 {
+		if int(node) > len(t.fileRefs) {
 			return enospc
+		}
+		if t.SyncVolume != nil && parent(missing) == t.VolumeDir {
+			count := 0
+			for _, f := range t.Files {
+				if f.Created && f.Name != "" && parent(f.Name) == t.VolumeDir {
+					count++
+				}
+			}
+			if count >= MaxVolumeFiles {
+				return enospc
+			}
 		}
 		kind = fileFD
 	} else if node != 0 && !t.Files[node-1].Directory {

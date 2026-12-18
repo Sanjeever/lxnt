@@ -6,6 +6,8 @@
 
 ### Added
 
+- Persist files in one existing empty directory declared by an OCI image with `run --volume`. The 256-file volume quota now counts volume files separately from image entries.
+
 - Start OCI processes in an existing image working directory. Guest processes can change directories and resolve relative paths there.
 
 - Run dynamically linked PIE commands and their child programs using the ELF interpreter from the guest filesystem.

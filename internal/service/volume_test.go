@@ -13,15 +13,15 @@ func TestVolume(t *testing.T) {
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "volume")
 	root := []linux.File{{Name: "app", Executable: true}}
-	v, files, err := OpenVolume(dir, root)
+	v, files, err := OpenVolume(dir, root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { v.Close() })
-	if _, _, err := OpenVolume(dir, root); err == nil {
+	if _, _, err := OpenVolume(dir, root, ""); err == nil {
 		t.Fatal("second writer acquired volume")
 	}
-	if _, _, err := OpenVolume(parent, root); err == nil {
+	if _, _, err := OpenVolume(parent, root, ""); err == nil {
 		t.Fatal("adopted unrelated directory")
 	}
 	data := []byte{0, 1, 0xff}
@@ -34,10 +34,10 @@ func TestVolume(t *testing.T) {
 	if err := v.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := OpenVolume(dir, []linux.File{{Name: "result"}}); err == nil {
+	if _, _, err := OpenVolume(dir, []linux.File{{Name: "result"}}, ""); err == nil {
 		t.Fatal("volume masked image file")
 	}
-	again, got, err := OpenVolume(dir, root)
+	again, got, err := OpenVolume(dir, root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,9 +47,35 @@ func TestVolume(t *testing.T) {
 	}
 }
 
+func TestVolumeDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	root := make([]linux.File, 300)
+	root[0] = linux.File{Name: "work", Directory: true}
+	v, files, err := OpenVolume(dir, root, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, linux.File{Name: "work/item", Created: true, Data: []byte("saved"), Mode: 0600},
+		linux.File{Name: "item", Created: true}, linux.File{Name: "work2/other", Created: true})
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, got, err := OpenVolume(dir, root, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(got) != len(root)+1 || got[len(root)].Name != "work/item" || string(got[len(root)].Data) != "saved" {
+		t.Fatal("volume did not restore exactly its own files")
+	}
+}
+
 func TestRejectBrokenVolume(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
-	v, _, err := OpenVolume(dir, nil)
+	v, _, err := OpenVolume(dir, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +85,7 @@ func TestRejectBrokenVolume(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "files.zip"), []byte("bad"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := OpenVolume(dir, nil); err == nil {
+	if _, _, err := OpenVolume(dir, nil, ""); err == nil {
 		t.Fatal("opened corrupt volume")
 	}
 }

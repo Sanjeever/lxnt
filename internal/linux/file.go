@@ -10,10 +10,11 @@ type ReadOnlyFile interface {
 
 const MaxWritten = 16 << 20
 const MaxFiles = 1024
+const MaxVolumeFiles = 256
 
 func (t *Task) canCreate(name string) int64 {
 	if dir := parent(name); dir != "" {
-		if t.SyncVolume != nil {
+		if t.SyncVolume != nil && t.VolumeDir == "" {
 			return enosys
 		}
 		if t.Files[findNode(t.Files, dir)-1].Access()&2 == 0 {
@@ -50,6 +51,13 @@ func (t *Task) rename(from, to uint64) int64 {
 	if !t.Files[src-1].Created || dst != 0 && !t.Files[dst-1].Created {
 		return eacces
 	}
+	if dst != 0 {
+		name = t.Files[dst-1].Name
+	}
+	if t.VolumeDir != "" && (parent(t.Files[src-1].Name) == t.VolumeDir) != (parent(name) == t.VolumeDir) {
+		const exdev = -18
+		return exdev
+	}
 	if dst == 0 {
 		if errno := t.canCreate(name); errno != 0 {
 			return errno
@@ -59,7 +67,6 @@ func (t *Task) rename(from, to uint64) int64 {
 		return 0
 	}
 	if dst != 0 {
-		name = t.Files[dst-1].Name
 		t.Files[dst-1].Name = ""
 		t.releaseUnlinked(dst)
 	}
@@ -82,10 +89,15 @@ func (t *Task) syncFile(fd uint32) int64 {
 	case closedFD:
 		return ebadf
 	case fileFD:
-		if !t.Files[t.fds[fd].node-1].Created {
+		f := t.Files[t.fds[fd].node-1]
+		if !f.Created || parent(f.Name) != t.VolumeDir {
 			return enosys
 		}
 	case rootFD:
+		node := t.fds[fd].node
+		if node == 0 && t.VolumeDir != "" || node != 0 && t.Files[node-1].Name != t.VolumeDir {
+			return enosys
+		}
 	default:
 		return einval
 	}

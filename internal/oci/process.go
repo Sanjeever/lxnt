@@ -19,6 +19,7 @@ type Process struct {
 	ELF        []byte
 	Files      []linux.File
 	CWD        linux.Directory
+	VolumeDir  string
 }
 
 func Load(dir, pin string) (*Process, error) {
@@ -34,8 +35,8 @@ func (img *image) process() (*Process, error) {
 	if c.User != "" && c.User != "1000" && c.User != "1000:1000" {
 		return nil, fmt.Errorf("unsupported image user %q", c.User)
 	}
-	if len(c.Volumes) != 0 {
-		return nil, fmt.Errorf("image volumes are unsupported")
+	if len(c.Volumes) > 1 {
+		return nil, fmt.Errorf("multiple image volumes are unsupported")
 	}
 	argv := slices.Concat(c.Entrypoint, c.Cmd)
 	if len(argv) == 0 || argv[0] == "" {
@@ -57,6 +58,23 @@ func (img *image) process() (*Process, error) {
 		return nil, err
 	}
 	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd}
+	for target := range c.Volumes {
+		name, absolute := strings.CutPrefix(target, "/")
+		if !absolute || !validName(name) {
+			return nil, fmt.Errorf("invalid image volume %q", target)
+		}
+		for _, f := range files {
+			if f.Name == name && f.Directory {
+				p.VolumeDir = name
+			}
+			if strings.HasPrefix(f.Name, name+"/") {
+				return nil, fmt.Errorf("nonempty image volume %q is unsupported", target)
+			}
+		}
+		if p.VolumeDir == "" {
+			return nil, fmt.Errorf("expected existing image volume directory %q", target)
+		}
+	}
 	for _, layer := range img.layers {
 		p.LayerBytes += int64(len(layer))
 	}

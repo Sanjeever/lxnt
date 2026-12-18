@@ -14,11 +14,12 @@ import (
 
 // 卷内的名称始终属于来宾。宿主只打开固定名称的归档和锁文件。
 type Volume struct {
-	dir  string
-	lock *os.File
+	dir    string
+	lock   *os.File
+	target string
 }
 
-func OpenVolume(dir string, root []linux.File) (*Volume, []linux.File, error) {
+func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
 	err := os.Mkdir(dir, 0700)
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, nil, err
@@ -27,7 +28,7 @@ func OpenVolume(dir string, root []linux.File) (*Volume, []linux.File, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	v := &Volume{dir: dir, lock: lock}
+	v := &Volume{dir: dir, lock: lock, target: target}
 	files, err := v.load(root)
 	if err != nil {
 		v.Close()
@@ -57,7 +58,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if r.Comment != volumeFormat || len(root)+len(r.File) > 256 {
+	if r.Comment != volumeFormat || len(r.File) > linux.MaxVolumeFiles || len(root)+len(r.File) > linux.MaxFiles {
 		return nil, fmt.Errorf("invalid volume format or too many files in %q", path)
 	}
 	seen := make(map[string]bool)
@@ -68,7 +69,13 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	for _, item := range r.File {
 		name, mode := item.Name, item.Mode()
 		if name == "" || name == "." || name == ".." || len(name) > 255 || strings.ContainsAny(name, "/\x00") ||
-			seen[name] || mode&^0o755 != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
+			mode&^0o755 != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
+			return nil, fmt.Errorf("invalid or conflicting volume file %q", name)
+		}
+		if v.target != "" {
+			name = v.target + "/" + name
+		}
+		if seen[name] || len(name) >= 4096 {
 			return nil, fmt.Errorf("invalid or conflicting volume file %q", name)
 		}
 		src, err := item.Open()
@@ -95,7 +102,7 @@ func (v *Volume) Save(files []linux.File) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	err = writeVolume(tmp, files)
+	err = v.writeVolume(tmp, files)
 	if err == nil {
 		err = tmp.Sync()
 	}
@@ -105,7 +112,7 @@ func (v *Volume) Save(files []linux.File) error {
 	return os.Rename(tmp.Name(), filepath.Join(v.dir, "files.zip"))
 }
 
-func writeVolume(dst io.Writer, files []linux.File) error {
+func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 	w := zip.NewWriter(dst)
 	if err := w.SetComment(volumeFormat); err != nil {
 		return err
@@ -114,7 +121,18 @@ func writeVolume(dst io.Writer, files []linux.File) error {
 		if !f.Created || f.Name == "" {
 			continue
 		}
-		h := &zip.FileHeader{Name: f.Name, Method: zip.Store}
+		name := f.Name
+		if v.target != "" {
+			var ok bool
+			name, ok = strings.CutPrefix(name, v.target+"/")
+			if !ok {
+				continue
+			}
+		}
+		if strings.Contains(name, "/") {
+			return fmt.Errorf("unsupported nested volume file %q", name)
+		}
+		h := &zip.FileHeader{Name: name, Method: zip.Store}
 		h.SetMode(os.FileMode(f.Mode))
 		entry, err := w.CreateHeader(h)
 		if err != nil {

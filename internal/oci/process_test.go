@@ -75,6 +75,26 @@ func TestImageWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestImageVolume(t *testing.T) {
+	img := image{layers: [][]byte{treeLayer(t,
+		tar.Header{Name: "app", Mode: 0755, Size: 3},
+		tar.Header{Name: "empty/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "full/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "full/item", Mode: 0644},
+	)}}
+	img.config.Cmd = []string{"/app"}
+	img.config.Volumes = map[string]struct{}{"/empty": {}}
+	if _, err := img.process(); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"", "/", "/app", "/full", "/missing", "empty"} {
+		img.config.Volumes = map[string]struct{}{dir: {}}
+		if _, err := img.process(); err == nil {
+			t.Errorf("accepted volume at %q", dir)
+		}
+	}
+}
+
 func TestImageCommand(t *testing.T) {
 	img := image{layers: [][]byte{layer(t, entry{"app", "elf", 0555}, entry{"data", "file", 0444})}}
 	for _, cfg := range []v1.ImageConfig{

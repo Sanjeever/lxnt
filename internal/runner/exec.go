@@ -20,6 +20,7 @@ type Options struct {
 	Publish      *PortMapping
 	Stop         <-chan struct{}
 	Save         func([]linux.File) error
+	volumeDir    string
 }
 
 type Program struct {
@@ -64,6 +65,7 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 			files[i].Data = bytes.Clone(f.Data)
 		}
 	}
+	o.volumeDir = p.VolumeDir
 	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, stdin, stdout, stderr)
 	return status, err
 }
@@ -94,6 +96,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	task.LoadFiles(files)
 	task.CWD = cwd
 	task.SyncVolume = o.Save
+	task.VolumeDir = o.volumeDir
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()

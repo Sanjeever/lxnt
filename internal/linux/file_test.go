@@ -11,6 +11,24 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestMountedVolume(t *testing.T) {
+	mem := data("work/item\x00outside\x00work\x00/\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "work", Directory: true, Mode: 0777, Owner: &Owner{}}})
+	task.VolumeDir = "work"
+	task.SyncVolume = func([]File) error { return nil }
+	if task.open(0, 0x41, 0600) != 3 || task.open(10, 0x41, 0600) != 4 ||
+		task.open(18, 0, 0) != 5 || task.open(23, 0, 0) != 6 {
+		t.Fatal("open volume and temporary files")
+	}
+	if task.syncFile(4) != enosys || task.syncFile(6) != enosys || task.syncFile(3) != 0 || task.syncFile(5) != 0 {
+		t.Fatal("sync outside mount or failure to sync inside mount")
+	}
+	if task.rename(0, 10) != -18 || task.rename(10, 0) != -18 {
+		t.Fatal("cross-mount rename")
+	}
+}
+
 func TestVolumeSync(t *testing.T) {
 	mem := data("new\x00.\x00image\x00x")
 	task := NewTask(mem, io.Discard, io.Discard)

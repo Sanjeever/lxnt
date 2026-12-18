@@ -200,7 +200,7 @@ options:
 			p.Files = root
 		}
 		if volume != "" {
-			v, root, err := service.OpenVolume(volume, p.Files)
+			v, root, err := service.OpenVolume(volume, p.Files, p.VolumeDir)
 			if err != nil {
 				fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 				return 125
