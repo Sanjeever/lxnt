@@ -29,6 +29,14 @@ The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 
 Use `--executable <path>` to import a trusted program for guest `execve` under its basename. It shares the snapshot limits with `--file`. Guest paths never trigger host file lookup.
 
+## Serve one loopback connection
+
+After `.\verify.ps1 -Full`, run the pinned BusyBox HTTP server in inetd mode. The CLI prints a loopback address. Open `http://<address>/README.md` within 30 seconds. One connection uses guest stdin and stdout. Any local process can connect first, so serve public data only.
+
+```powershell
+.\.tmp\lxnt.exe exec --listen 0 --file README.md .tmp/guests/busybox httpd -i -h .
+```
+
 ## Run the local OCI example
 
 After extracting the reference above, run this trusted two-layer Linux amd64 image. Each invocation prints `OK` and exits 28. See [layout limits](docs/architecture.md#local-oci-images).

@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 22 Linux fixtures including a two-layer OCI image and check malformed input. |
-| `.\verify.ps1 -Full` | Include nine static BusyBox cases and eight Alpine cases. |
+| `.\verify.ps1 -Full` | Include ten static BusyBox cases and eight Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -40,6 +40,8 @@ The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixture
 ## Static BusyBox
 
 Full verification downloads [pinned guests](../test/reference/guests.json) on first use, caches them under `.tmp/guests/` and checks SHA-256 on every run. It uses Windows `tar.exe` for Alpine. Third-party executables stay outside Git. Linux traces BusyBox 1.35.0 under an empty environment as a non-root user without `/etc/busybox.conf`. Comparisons cover plain, empty and UTF-8 echo, binary stdin, EOF, a missing file, an empty directory, concatenation and directory sorting with two files imported in reverse order.
+
+The HTTP case runs BusyBox `httpd -i -h .` against the same request and file. Linux uses standard streams. Windows sends the request over a real loopback connection and rebinds the port after exit. Both hosts check Date, Last-Modified and the time and size in ETag independently. The remaining response bytes, stderr and exit status must match.
 
 ## Alpine user space
 

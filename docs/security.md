@@ -10,6 +10,10 @@
 - Expose explicit output streams. Keep host paths, inherited handles, credentials and network access outside the initial guest interface.
 - Require the backend to mediate syscall events. Abort on unhandled execution faults and report them separately from ordinary guest exits.
 
+## Loopback connection
+
+`exec --listen <port>` opts into one IPv4 connection on `127.0.0.1`. Port 0 lets the host select a free port. The CLI prints the address on stdout, waits up to 30 seconds, closes the listener after accept and gives the connection a 30-second I/O deadline. Only guest stdin and stdout use that stream. The guest cannot open host sockets. Any local client can send the first request, so use trusted clients and public data on a controlled host.
+
 ## Before accepting untrusted input
 
 Review the parser, image extraction, path resolution, guest code execution and every host operation as separate attack surfaces. Test that malformed inputs fail safely and that a guest cannot access unauthorized host resources. Include cleanup and resource exhaustion in the review.

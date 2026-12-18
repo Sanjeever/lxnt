@@ -29,6 +29,14 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 
 使用 `--executable <路径>` 按文件名导入可信程序，供来宾调用 `execve`。该选项与 `--file` 共用快照配额。来宾路径不会触发宿主文件查找。
 
+## 处理一次回环连接
+
+执行 `.\verify.ps1 -Full` 后，以 inetd 模式运行固定版本的 BusyBox HTTP 服务。CLI 会输出回环地址，30 秒内访问 `http://<地址>/README.md`。单个连接通过来宾标准输入输出收发数据。其他本机进程也能抢先连接，请使用公开数据。
+
+```powershell
+.\.tmp\lxnt.exe exec --listen 0 --file README.md .tmp/guests/busybox httpd -i -h .
+```
+
 ## 运行本地 OCI 示例
 
 按上文解压参考文件后，运行这份可信的双层 Linux amd64 镜像。每次运行输出 `OK`，退出 28。详见[镜像限制](docs/architecture.zh-CN.md#本地-oci-镜像)。

@@ -81,6 +81,7 @@ func TestApplications(t *testing.T) {
 				options = append(options, "--file", filepath.Join(dir, "second.txt"), "--file", filepath.Join(dir, "sample.bin"))
 				compare("joined", "", "cat", "sample.bin", "second.txt")
 				compare("nonempty", "", "ls", "-a", ".")
+				t.Run("http", func(t *testing.T) { compareHTTP(t, cli, guest, dir) })
 			}
 		})
 	}

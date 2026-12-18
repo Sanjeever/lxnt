@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/Sanjeever/lxnt/internal/oci"
@@ -24,9 +26,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--listen port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--listen 端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
 	}
 	if len(args) == 4 && args[0] == "run" && args[1] == "--digest" {
 		p, err := oci.Load(args[3], args[2])
@@ -47,12 +49,20 @@ func run(args []string) int {
 	}
 	args = args[1:]
 	var program runner.Program
-	for len(args) > 0 && (args[0] == "--file" || args[0] == "--executable" || args[0] == "--interpreter") {
+	port := -1
+	for len(args) > 0 && (args[0] == "--file" || args[0] == "--executable" || args[0] == "--interpreter" || args[0] == "--listen") {
 		if len(args) < 2 {
 			fmt.Fprintln(diag, usage)
 			return 125
 		}
 		switch args[0] {
+		case "--listen":
+			n, err := strconv.ParseUint(args[1], 10, 16)
+			if err != nil || port >= 0 {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			port = int(n)
 		case "--file":
 			program.Files = append(program.Files, args[1])
 		case "--executable":
@@ -83,7 +93,18 @@ func run(args []string) int {
 	}
 	defer f.Close()
 	program.ELF = f
-	status, err := runner.Exec(args, program, os.Stdin, os.Stdout, os.Stderr)
+	var in io.Reader = os.Stdin
+	var out io.Writer = os.Stdout
+	if port >= 0 {
+		conn, err := acceptLoopback(port, os.Stdout)
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		defer conn.Close()
+		in, out = conn, conn
+	}
+	status, err := runner.Exec(args, program, in, out, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 		return 125

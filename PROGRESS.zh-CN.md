@@ -2,9 +2,11 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 4 · 网络服务。** 使用可信来宾处理本地 HTTP 请求。
+**Phase 4 · 网络服务。** 建立固定版本的 Redis 测试负载。
 
 ## 已验证
+
+- **回环 HTTP。** Windows 10.0.26100 x64 上的 Go 解释器通过宿主提供的单次 TCP 连接运行静态 BusyBox 1.35.0 `httpd -i`。GET 返回 200 和 `second\n`，进程退出 0，标准错误和诊断为空。单独校验时间戳和 ETag 后，响应与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50208575539) 一致。退出后可重新绑定端口。完整验证覆盖 22 个 ELF、10 个静态 BusyBox 和 8 个 Alpine 用例。
 
 - **Phase 3。** [提交 540e5fa 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50208078622) 确认了固定摘要的镜像布局和 whiteout 行为。Windows 10.0.26100 x64 上的 Go 解释器与 Linux 原生 ELF 结果一致。[双层镜像示例](README.zh-CN.md#运行本地-oci-示例)复用同一份镜像运行两次，通过 CLI 运行两次，均输出 `OK`、退出 28。标准验证覆盖 22 个 ELF 用例。
 
@@ -15,9 +17,9 @@
 
 ## 下一步
 
-1. 对照 Linux 检查 BusyBox `httpd -i -h .` 的响应头和正文。通过回环连接发送请求，验证端口释放。
-2. 跟踪固定版本 Redis 的运行过程，定位首个未支持的行为。
+1. 通过 main CI 确认 HTTP 对比。
+2. 跟踪固定版本 Redis 的运行过程，定位首个未支持的行为。验证 SET、GET、关闭和端口释放，单独检查持久化。
 
 ## 待验证
 
-镜像仓库拉取、通用根文件系统、网络、并发进程、信号投递、峰值工作集、DBT 性能和隔离能力均未验证。
+Redis、来宾套接字系统调用、镜像仓库拉取、通用根文件系统、并发进程、信号投递、峰值工作集、DBT 性能和隔离能力均未验证。

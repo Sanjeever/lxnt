@@ -83,3 +83,18 @@ observe_files joined cat sample.bin second.txt
 cat sample.bin second.txt | cmp - ../results/joined.out
 observe_files nonempty ls -a .
 printf '.\n..\nsample.bin\nsecond.txt\n' | cmp - ../results/nonempty.out
+
+printf 'GET /second.txt HTTP/1.0\r\n\r\n' >../results/http.request
+before=$(date +%s)
+observe_files http httpd -i -h . <../results/http.request
+after=$(date +%s)
+response=../results/http.out
+cat "$response"
+grep -Fx $'HTTP/1.1 200 OK\r' "$response"
+tail -c 7 "$response" | cmp - second.txt
+sent=$(date -u -d "$(sed -n 's/^Date: \(.*\)\r$/\1/p' "$response")" +%s)
+test "$sent" -ge "$before" && test "$sent" -le "$after" || exit 1
+mtime=$(stat -c %Y second.txt)
+grep -Fx "Last-Modified: $(date -u -d "@$mtime" '+%a, %d %b %Y %H:%M:%S GMT')"$'\r' "$response"
+grep -Fx "ETag: \"$(printf '%x' "$mtime")-7\""$'\r' "$response"
+sed -i '/^Date: /d; /^Last-Modified: /d; /^ETag: /d' "$response"

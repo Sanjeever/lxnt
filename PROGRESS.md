@@ -2,9 +2,11 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 4 · Network services.** Serve a local HTTP request using a trusted guest.
+**Phase 4 · Network services.** Establish a pinned Redis workload.
 
 ## Verified
+
+- **Loopback HTTP.** On Windows 10.0.26100 x64 the Go interpreter ran static BusyBox 1.35.0 `httpd -i` over one host-provided TCP connection. GET returned 200 and `second\n`, status 0, with empty stderr and diagnostics. The response matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50208575539) with separate timestamp and ETag checks. The port could be rebound after exit. Full verification covers 22 ELF, ten static BusyBox and eight Alpine cases.
 
 - **Phase 3.** [CI at 540e5fa](https://github.com/Sanjeever/lxnt/actions/runs/50208078622) confirmed the pinned layout and whiteout behavior. Windows 10.0.26100 x64 matched the native ELF with the Go interpreter. The [two-layer example](README.md#run-the-local-oci-example) printed `OK` and exited 28 twice from one image and twice via the CLI. Standard verification checks 22 ELF fixtures.
 
@@ -15,9 +17,9 @@
 
 ## Next actions
 
-1. Compare BusyBox `httpd -i -h .` with Linux, including HTTP headers and response body. Exercise it over loopback and verify port cleanup.
-2. Trace a pinned Redis workload and identify the first unsupported behavior.
+1. Confirm the HTTP comparison on main CI.
+2. Trace a pinned Redis workload and identify the first unsupported behavior. Verify SET, GET, shutdown and port cleanup separately from persistence.
 
 ## Pending verification
 
-Registry pulls, general-purpose root filesystems, networking, concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.
+Redis, guest socket syscalls, registry pulls, general-purpose root filesystems, concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.
