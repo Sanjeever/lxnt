@@ -96,6 +96,12 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("version", "--format", format); err != nil || out != "27.5.1 LXNT 1.47 linux/amd64" {
 		t.Fatalf("version: %s %v", out, err)
 	}
+	if out, err := client("network", "ls", "-q", "--filter", "name=demo_default"); err != nil || out != "" {
+		t.Fatalf("named networks: %s %v", out, err)
+	}
+	if out, err := client("network", "inspect", "demo_default"); err == nil || !strings.Contains(out, "network demo_default not found") {
+		t.Fatalf("missing network: %s %v", out, err)
+	}
 	if out, err := client("ps", "-q"); err != nil || out != "" {
 		t.Fatalf("running services: %s %v", out, err)
 	}

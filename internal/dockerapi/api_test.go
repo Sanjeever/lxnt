@@ -7,6 +7,36 @@ import (
 	"testing"
 )
 
+func TestNetworkDiscovery(t *testing.T) {
+	h, err := Handler("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/networks", 200},
+		{"GET", "/v1.47/networks?filters=" + url.QueryEscape(`{"label":{"com.docker.compose.project=demo":true}}`), 200},
+		{"GET", "/networks?filters=" + url.QueryEscape(`{"name":{"demo_default":true}}`), 200},
+		{"GET", "/networks?filters=null", 400},
+		{"GET", "/networks?filters=%xx", 400},
+		{"GET", "/networks?filters={}&filters={}", 400},
+		{"GET", "/networks?filters=" + url.QueryEscape(`{"driver":{"bridge":true}}`), 400},
+		{"GET", "/networks?all=1", 400},
+		{"GET", "/v1.47/networks/demo_default", 404},
+		{"GET", "/networks/demo_default?verbose=1", 400},
+		{"POST", "/v1.47/networks/create", 404},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" ||
+			tc.status == 200 && w.Body.String() != "[]" || !json.Valid(w.Body.Bytes()) {
+			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body)
+		}
+	}
+}
+
 func TestLogSelection(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"stdout=1": true, "stdout=0&stderr=1": true, "stdout=1&stderr=1&tail=all": true,

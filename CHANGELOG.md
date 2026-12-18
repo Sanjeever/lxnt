@@ -6,6 +6,8 @@
 
 ### Added
 
+- Query the local network list by name or label with Docker CLI. Foreground services have no shared networks.
+
 - Select a local service with `api --listen <port> --state <dir>` to list it, filter by label, inspect it and retrieve saved stdout and stderr from the Docker CLI.
 
 - Start a foreground loopback endpoint with `lxnt api --listen <port>` for Docker CLI context selection and version queries using API 1.47.

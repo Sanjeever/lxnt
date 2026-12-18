@@ -35,6 +35,8 @@ func Handler(dir string) (http.Handler, error) {
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
+		mux.HandleFunc("GET "+prefix+"/networks", listNetworks)
+		mux.HandleFunc("GET "+prefix+"/networks/{id}", inspectNetwork)
 		if dir != "" {
 			mux.HandleFunc("GET "+prefix+"/containers/json", selected.list)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
