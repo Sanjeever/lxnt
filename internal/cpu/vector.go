@@ -17,7 +17,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.DIVSS, x86asm.CVTSS2SD:
+	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD:
 		width = 4
 	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MOVHPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
@@ -94,7 +94,23 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		case x86asm.CVTSS2SD:
 			v := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
 			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(v)))
-		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.UCOMISD, x86asm.COMISD, x86asm.CMPSD_XMM:
+		case x86asm.UCOMISS, x86asm.UCOMISD, x86asm.COMISD:
+			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
+			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
+			if width == 4 {
+				a = float64(math.Float32frombits(binary.LittleEndian.Uint32(reg[:])))
+				b = float64(math.Float32frombits(binary.LittleEndian.Uint32(value[:])))
+			}
+			c.flags &^= 0x8d5
+			switch {
+			case math.IsNaN(a) || math.IsNaN(b):
+				c.flags |= zeroFlag | 4 | 1
+			case a < b:
+				c.flags |= 1
+			case a == b:
+				c.flags |= zeroFlag
+			}
+		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CMPSD_XMM:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
 			switch inst.Op {
@@ -107,17 +123,6 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint64(reg[:], mask)
 				return nil
-			case x86asm.UCOMISD, x86asm.COMISD:
-				c.flags &^= 0x8d5
-				switch {
-				case math.IsNaN(a) || math.IsNaN(b):
-					c.flags |= zeroFlag | 4 | 1
-				case a < b:
-					c.flags |= 1
-				case a == b:
-					c.flags |= zeroFlag
-				}
-				return nil
 			case x86asm.ADDSD:
 				a += b
 			case x86asm.SUBSD:
@@ -128,11 +133,11 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				a /= b
 			}
 			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(a))
-		case x86asm.MOVSD_XMM:
+		case x86asm.MOVSS, x86asm.MOVSD_XMM:
 			if _, memory := inst.Args[1].(x86asm.Mem); memory {
-				clear(reg[8:])
+				clear(reg[width:])
 			}
-			copy(reg[:8], value[:8])
+			copy(reg[:width], value[:width])
 		case x86asm.SHUFPD:
 			control := byte(inst.Args[2].(x86asm.Imm))
 			copy(reg[:8], reg[(control&1)*8:])

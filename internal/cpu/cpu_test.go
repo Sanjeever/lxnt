@@ -887,6 +887,19 @@ func TestMemoryUpdate(t *testing.T) {
 	}
 }
 
+func TestLockedAND(t *testing.T) {
+	b := code{0xf0, 0x20, 0x0a, 0x0f, 5, 0xf3, 0xff}
+	c := New(b, 0, 0, 2)
+	c.Regs[RDX], c.Regs[RCX] = 5, 15
+	if err := c.Run(); err != nil || b[5] != 3 || b[6] != 0xff || c.flags != 0x206 {
+		t.Fatalf("locked AND: %x flags=%x %v", b, c.flags, err)
+	}
+	c = New(code{0xf0, 0x20, 0xca}, 0, 0, 1)
+	if err := c.Run(); err == nil || c.IP != 0 {
+		t.Fatalf("accepted LOCK with register destination: %v", err)
+	}
+}
+
 func TestLockedOR(t *testing.T) {
 	b := code{0xf0, 0x44, 0x09, 0x07, 0x0f, 5, 2, 0, 0, 0}
 	c := New(b, 0, 0, 2)

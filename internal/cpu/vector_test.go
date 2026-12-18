@@ -68,7 +68,7 @@ func TestScalarMath(t *testing.T) {
 	}
 }
 
-func TestDoubleComparison(t *testing.T) {
+func TestScalarComparison(t *testing.T) {
 	for _, tc := range []struct {
 		v     float64
 		flags uint64
@@ -80,6 +80,14 @@ func TestDoubleComparison(t *testing.T) {
 		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.v))
 		if err := c.Run(); err != nil || c.flags != tc.flags {
 			t.Errorf("%v: %x %v", tc, c.flags, err)
+		}
+		c = New(code{0x0f, 0x2e, 0x07, 0x0f, 5, 0, 0, 0, 0}, 0, 0, 2)
+		c.flags, c.Regs[RDI] = 0xad7, 5
+		binary.LittleEndian.PutUint32(c.xmm[0][:], math.Float32bits(float32(tc.v)))
+		c.xmm[0][7] = 0xff
+		before := c.xmm[0]
+		if err := c.Run(); err != nil || c.flags != tc.flags || c.xmm[0] != before {
+			t.Errorf("ucomiss %v: %x %v", tc, c.flags, err)
 		}
 	}
 }
@@ -216,6 +224,30 @@ func TestPackedArithmetic(t *testing.T) {
 		if err := c.Run(); err != nil || c.xmm[0] != tc.want || c.xmm[1] != tc.b || c.flags != 0x202 {
 			t.Errorf("%x: %x, want %x, %v", b, c.xmm[0], tc.want, err)
 		}
+	}
+}
+
+func TestScalarSingleTransfer(t *testing.T) {
+	mem := make(code, 37)
+	copy(mem, code{
+		0xf3, 0x0f, 0x11, 0x44, 0x24, 0x20, // movss [rsp+32],xmm0
+		0xf3, 0x0f, 0x10, 0x0f, // movss xmm1,[rdi]
+		0xf3, 0x0f, 0x10, 0xd1, // movss xmm2,xmm1
+		0x0f, 5,
+	})
+	c := New(mem, 0, 1, 4)
+	c.Regs[RDI], mem[32] = 33, 42
+	copy(c.xmm[0][:], "0123456789abcdef")
+	c.xmm[1][4], c.xmm[1][15] = 1, 2
+	copy(c.xmm[2][:], "abcdefghijklmnop")
+	if err := c.Run(); err != nil || mem[32] != 42 || string(mem[33:]) != "0123" ||
+		c.xmm[1] != [16]byte{'0', '1', '2', '3'} || string(c.xmm[2][:]) != "0123efghijklmnop" || c.flags != 0x202 {
+		t.Fatalf("movss: %x %x %x %v", mem, c.xmm[1], c.xmm[2], err)
+	}
+	c = New(code{0xf3, 0x0f, 0x10, 0x07}, 0, 0, 1)
+	c.Regs[RDI], c.xmm[0][15] = 1, 42
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm[0][15] != 42 {
+		t.Fatalf("short movss: %x %v", c.xmm[0], err)
 	}
 }
 

@@ -145,7 +145,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
+			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
 				prefix++
 			}
 		}
@@ -173,7 +173,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				// 虚拟 CPU 未声明 BMI1，F3 0F BC 按 BSF 执行。
 				inst.Op = x86asm.BSF
 				prefix++
-			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD:
+			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD:
 				prefix++
 			}
 		}
@@ -221,7 +221,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
-			x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
+			x86asm.MOVSS, x86asm.UCOMISS, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
