@@ -33,6 +33,8 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 支持寄存器 BTR 和立即数索引的内存 BTR。指令将原位复制到 CF 后清零该位，写回内存失败时保留原标志。
 
+Redis 请求路径支持 32 位和 64 位 SHLD、SHRD，打包双精度位掩码 ANDPD、ANDNPD、ORPD，以及标量 CMPSD 的八种传统比较条件。
+
 ## 参考项目
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) 探索在 Windows 用户态翻译执行 Linux 程序。

@@ -33,6 +33,8 @@ Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTTSD2SI, COMISD and UC
 
 Register BTR and immediate-index memory BTR copy the old bit to CF and clear it. A failed memory write leaves the flags unchanged.
 
+The Redis request path uses 32/64-bit SHLD and SHRD, packed double bit masks (ANDPD, ANDNPD and ORPD) and the eight legacy scalar CMPSD predicates.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.

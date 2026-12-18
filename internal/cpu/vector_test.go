@@ -98,6 +98,28 @@ func TestDoubleLanes(t *testing.T) {
 	}
 }
 
+func TestScalarComparisonMask(t *testing.T) {
+	for _, tc := range []struct {
+		value float64
+		mask  byte
+	}{
+		{-1, 0x96}, {0, 0xa5}, {1, 0xf0}, {math.NaN(), 0x78},
+	} {
+		for predicate := byte(0); predicate < 8; predicate++ {
+			c := New(code{0xf2, 0x0f, 0xc2, 0xc1, predicate, 0x0f, 5}, 0, 0, 2)
+			c.xmm[0][15] = 0x42
+			binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.value))
+			var want uint64
+			if tc.mask&(1<<predicate) != 0 {
+				want = ^uint64(0)
+			}
+			if err := c.Run(); err != nil || binary.LittleEndian.Uint64(c.xmm[0][:]) != want || c.xmm[0][15] != 0x42 || c.flags != 0x202 {
+				t.Errorf("cmpsd %v predicate %d: %x %v", tc.value, predicate, c.xmm[0], err)
+			}
+		}
+	}
+}
+
 func TestPackedArithmetic(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code
@@ -105,6 +127,9 @@ func TestPackedArithmetic(t *testing.T) {
 	}{
 		{code{0xd4, 0xc1}, [16]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, [16]byte{1, 8: 2}, [16]byte{8: 2}},
 		{code{0x76, 0xc1}, [16]byte{4: 1, 8: 2, 12: 3}, [16]byte{4: 1}, [16]byte{255, 255, 255, 255, 255, 255, 255, 255}},
+		{code{0x54, 0xc1}, [16]byte{0xa5}, [16]byte{0xf0}, [16]byte{0xa0}},
+		{code{0x55, 0xc1}, [16]byte{0xa5}, [16]byte{0xf0}, [16]byte{0x50}},
+		{code{0x56, 0xc1}, [16]byte{0xa5}, [16]byte{0xf0}, [16]byte{0xf5}},
 		{code{0xdb, 0xc1}, [16]byte{0xab, 15: 0xff}, [16]byte{0xf0, 15: 7}, [16]byte{0xa0, 15: 7}},
 		{code{0xeb, 0xc1}, [16]byte{0x80}, [16]byte{7}, [16]byte{0x87}},
 		{code{0xfe, 0xc1}, [16]byte{255, 255, 255, 255, 4}, [16]byte{2, 0, 0, 0, 5}, [16]byte{1, 0, 0, 0, 9}},

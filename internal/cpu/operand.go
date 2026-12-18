@@ -170,6 +170,32 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		} else {
 			dst.write(uint64(int64(int8(value))))
 		}
+	case x86asm.SHLD, x86asm.SHRD:
+		count, err := c.readOperand(inst, 2, next)
+		if err != nil {
+			return err
+		}
+		width := uint64(bits.Len64(dst.mask))
+		count &= width - 1
+		old := dst.read()
+		if count == 0 {
+			dst.write(old)
+			return nil
+		}
+		var result, carry uint64
+		if inst.Op == x86asm.SHLD {
+			result = old<<count | value>>(width-count)
+			carry = old >> (width - count) & 1
+		} else {
+			result = old>>count | value<<(width-count)
+			carry = old >> (count - 1) & 1
+		}
+		result &= dst.mask
+		c.flags = resultFlags(result, dst.mask) | carry
+		if count == 1 && (old^result)>>(width-1) != 0 {
+			c.flags |= overflowFlag
+		}
+		dst.write(result)
 	case x86asm.ROL, x86asm.ROR:
 		c.rotate(dst, value, inst.Op == x86asm.ROL)
 	case x86asm.SAR, x86asm.SHR, x86asm.SHL:

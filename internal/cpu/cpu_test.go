@@ -822,6 +822,26 @@ func TestLockedOR(t *testing.T) {
 	}
 }
 
+func TestDoubleShift(t *testing.T) {
+	for _, tc := range []struct {
+		op, count   byte
+		want, flags uint64
+	}{
+		{0xa4, 1, 3, 0xa07}, {0xac, 1, 0xc0000000, 0x287}, {0xa4, 32, 0x80000001, 0x202},
+	} {
+		c := New(code{0x0f, tc.op, 0xc8, tc.count, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.Regs[RCX] = 0xdeadbeef80000001, 0x80000001
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want || c.flags != tc.flags {
+			t.Errorf("%+v: %#x flags %#x %v", tc, c.Regs[RAX], c.flags, err)
+		}
+	}
+	c := New(code{0x48, 0x0f, 0xa4, 0xd0, 8, 0x0f, 5}, 0, 0, 2)
+	c.Regs[RAX], c.Regs[RDX] = 0x1122334455667788, 0xaa00000000000000
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0x22334455667788aa {
+		t.Fatalf("shld: %x %v", c.Regs, err)
+	}
+}
+
 func TestBitReset(t *testing.T) {
 	b := make(code, 32)
 	copy(b, code{0xf0, 0x48, 0x0f, 0xba, 0x37, 32, 0x0f, 5})
