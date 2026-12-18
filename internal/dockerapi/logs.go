@@ -67,6 +67,10 @@ func supportedLogs(query url.Values) bool {
 			if values[0] != "1" && values[0] != "0" {
 				return false
 			}
+		case "timestamps", "follow":
+			if values[0] != "0" {
+				return false
+			}
 		case "tail":
 			if values[0] != "all" {
 				return false

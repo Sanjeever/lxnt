@@ -41,12 +41,36 @@ func TestNetworkDiscovery(t *testing.T) {
 func TestLogSelection(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"stdout=1": true, "stdout=0&stderr=1": true, "stdout=1&stderr=1&tail=all": true,
+		"stderr=1&stdout=1&timestamps=0&follow=0&tail=all": true,
+		"stderr=1&timestamps=0&timestamps=0":               false, "stdout=1&follow=2": false,
 		"": false, "stdout=0": false, "stderr=1&follow=1": false, "stdout=1&tail=2": false,
 		"stdout=1&stdout=0": false, "stderr=1&timestamps=1": false, "stdout=2": false,
 	} {
 		q, err := url.ParseQuery(raw)
 		if err != nil || supportedLogs(q) != want {
 			t.Errorf("log query %q: want %v, %v", raw, want, err)
+		}
+	}
+}
+
+func TestSDKListDefaults(t *testing.T) {
+	for _, raw := range []string{"limit=-1&all=1&size=0&trunc_cmd=0", "limit=-1&all=0&size=0&trunc_cmd=0"} {
+		q, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, labels, err := listOptions(q)
+		if err != nil || all != (q.Get("all") == "1") || len(labels) != 0 {
+			t.Fatalf("list %q: %v %v %v", raw, all, labels, err)
+		}
+	}
+	for _, raw := range []string{"limit=1", "size=1", "trunc_cmd=1", "limit=-1&limit=1"} {
+		q, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := listOptions(q); err == nil {
+			t.Fatalf("accepted %q", raw)
 		}
 	}
 }

@@ -86,6 +86,10 @@ The client inspects the `hello` service by name and full ID. It checks the manif
 
 `docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. Cross-stream timing, follow, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
 
+## Python client
+
+The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.
+
 ## BuildKit
 
 The [workflow](../.github/workflows/linux-reference.yml) builds the [scratch Dockerfile](../test/buildkit/Dockerfile) twice on a fresh [external Linux worker](architecture.md#external-image-builds). It checks the bundled hello ELF digest, fixes timestamps to epoch zero, checks that the second COPY step is cached and compares manifest digests. Windows verifies the pinned manifest, user, command and ELF bytes in both layouts. Both CLI runs must match the Linux stdout, stderr and exit 42.

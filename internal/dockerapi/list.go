@@ -95,6 +95,14 @@ func listOptions(query url.Values) (bool, map[string]bool, error) {
 			return false, nil, fmt.Errorf("duplicate list option %q", key)
 		}
 		switch key {
+		case "limit":
+			if values[0] != "-1" {
+				return false, nil, fmt.Errorf("unsupported list limit %q", values[0])
+			}
+		case "size", "trunc_cmd":
+			if values[0] != "0" {
+				return false, nil, fmt.Errorf("unsupported list option %q", key)
+			}
 		case "all":
 			var err error
 			if all, err = strconv.ParseBool(values[0]); err != nil {

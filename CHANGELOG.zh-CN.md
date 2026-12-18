@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 兼容 Docker SDK for Python 7.1.0 的默认容器列表和日志快照查询参数。
+
 - 可通过 `verify.ps1 -Portable` 构建 Windows x64 便携 ZIP 包，解压到用户目录后直接运行 `lxnt.exe`。
 
 - 可用 `docker compose port` 按服务名查询分配的回环地址。每个容器支持一个 TCP 映射，宿主端口由系统在 127.0.0.1 上分配。

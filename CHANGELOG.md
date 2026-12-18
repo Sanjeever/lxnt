@@ -6,6 +6,8 @@
 
 ### Added
 
+- Read container lists and log snapshots using the default options in Docker SDK for Python 7.1.0.
+
 - Build a portable Windows x64 ZIP with `verify.ps1 -Portable`. Extract it to a user directory and run `lxnt.exe` directly.
 
 - Discover a service's assigned loopback endpoint with `docker compose port`. Each container supports one TCP mapping with an ephemeral host port on 127.0.0.1.
