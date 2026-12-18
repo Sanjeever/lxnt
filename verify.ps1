@@ -3,6 +3,7 @@ param(
     [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
     [Parameter(ParameterSetName = 'Verify')][switch]$Full,
     [Parameter(ParameterSetName = 'Verify')][switch]$Benchmark,
+    [Parameter(ParameterSetName = 'Verify')][switch]$Portable,
     [Parameter(ParameterSetName = 'Verify')][ValidateNotNullOrEmpty()][string]$BuildKitLayouts,
     [Parameter(ParameterSetName = 'Verify')][ValidateNotNullOrEmpty()][string]$CompareReference,
     [Parameter(ParameterSetName = 'Refresh', Mandatory)][string]$RefreshReference
@@ -115,6 +116,30 @@ function Install-TestClient {
     $env:LXNT_COMPOSE = $plugin
 }
 
+function New-PortableArchive {
+    $target = Join-Path $work 'portable'
+    New-Item -ItemType Directory -Path $target | Out-Null
+    Copy-Item -LiteralPath $env:LXNT_CLI, "$PSScriptRoot/LICENSE" -Destination $target
+    $modules = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' ./cmd/lxnt
+    if ($LASTEXITCODE) { throw 'Cannot identify linked modules' }
+    $goRoot = go env GOROOT
+    if ($LASTEXITCODE) { throw 'Cannot locate the Go license' }
+    $notices = foreach ($entry in @("Go|$goRoot") + @($modules | Sort-Object -Unique)) {
+        $name, $dir = $entry.Split('|', 2)
+        $name
+        Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $dir 'LICENSE')
+        foreach ($extra in 'NOTICE', 'PATENTS') {
+            $path = Join-Path $dir $extra
+            if (Test-Path -LiteralPath $path) { Get-Content -Raw -Encoding UTF8 -LiteralPath $path }
+        }
+    }
+    Set-Content -LiteralPath "$target/THIRD-PARTY.txt" -Value $notices -Encoding UTF8
+    $archive = Join-Path $work 'lxnt-windows-amd64.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($target, $archive)
+    & "$PSScriptRoot/test/portable.ps1" -Archive $archive -Layout "$env:LXNT_REFERENCE/image"
+    Move-Item -LiteralPath $archive -Destination "$PSScriptRoot/.tmp/lxnt-windows-amd64.zip" -Force
+}
+
 function Invoke-LxntTests {
     $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI',
                   'TestCLI/state', 'TestCLI/bind', 'TestCLI/log-limit', 'TestCLI/port-limit')
@@ -197,7 +222,12 @@ try {
         Install-TestGuests $env:LXNT_GUESTS $references
         Install-TestClient
     }
-    go build -o $env:LXNT_CLI ./cmd/lxnt
+    $buildFlags = @()
+    if ($Portable) {
+        if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne 'amd64') { throw 'Portable builds require Windows amd64' }
+        $buildFlags += '-trimpath'
+    }
+    go build @buildFlags -o $env:LXNT_CLI ./cmd/lxnt
     if ($LASTEXITCODE) { throw 'CLI build failed' }
     Invoke-LxntTests
     if ($Benchmark) {
@@ -220,6 +250,7 @@ try {
             Write-Host "Updated test/reference/$suite.zip"
         }
     }
+    if ($Portable) { New-PortableArchive }
 } finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
     if (Test-Path -LiteralPath $work) {

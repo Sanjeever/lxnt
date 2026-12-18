@@ -13,6 +13,7 @@
 | `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 | `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | 使用 Windows CLI 运行两份外部 [BuildKit](#buildkit) 产物，可与 `-Full` 同用。 |
+| `.\verify.ps1 -Portable` | 构建并测试 Windows x64 便携包 `.tmp/lxnt-windows-amd64.zip`，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
 
@@ -20,7 +21,7 @@
 
 ## GitHub Actions 上的 Linux 基准
 
-向 `main` 推送或提交拉取请求时，涉及 Go 源码或模块文件、测试、验证入口、Git 属性或[工作流](../.github/workflows/linux-reference.yml)本身的变更会触发验证。三个 Ubuntu 24.04 任务并行执行 [Linux 脚本](../test/reference)。Windows 使用新产物运行 `./verify.ps1 -Full -CompareReference .tmp/linux`，并逐文件核对仓库快照，排除随每次运行变化的 `build.txt`。手动触发还会测量启动性能。原有 BusyBox 和 Alpine 工作流已合并到此工作流。
+向 `main` 推送或提交拉取请求时，涉及 Go 源码或模块文件、测试、验证入口、Git 属性或[工作流](../.github/workflows/linux-reference.yml)本身的变更会触发验证。三个 Ubuntu 24.04 任务执行 [Linux 脚本](../test/reference)，与 BuildKit 作业并行。Windows 使用新基准、BuildKit 镜像和便携打包选项运行完整验证，并逐文件核对仓库快照，排除随每次运行变化的 `build.txt`。手动触发还会测量启动性能。
 
 修改测试程序、输入或构建命令时，先跑针对性测试。通过 PR 或在 fork 中获授权的分支上手动触发。使用产物前核对源码、运行 SHA、Linux 任务日志和产物内容。快照过期可能导致 Windows 任务失败，此时 Linux 任务可能已上传有效结果。14 天内用 GitHub CLI 下载指定运行，或把各产物分别解压到新目录下对应的同名子目录。
 
@@ -90,6 +91,12 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 [工作流](../.github/workflows/linux-reference.yml)在新建的[外部 Linux 工作节点](architecture.zh-CN.md#外部镜像构建)上构建两次 [scratch Dockerfile](../test/buildkit/Dockerfile)。作业核对仓库内 hello ELF 的摘要，将时间戳固定为 Unix 纪元起点，检查第二次 COPY 命中缓存并比较清单摘要。Windows 核对两个镜像的固定清单摘要、用户、命令和 ELF 字节。两次 CLI 运行的标准输出、标准错误和退出码 42 均须与 Linux 一致。
 
 使用 `gh run download <run-id> -n buildkit -D .tmp/linux/buildkit` 将可信运行的 `buildkit` 产物下载到新目录。将该目录传给 `-BuildKitLayouts`。常规离线检查沿用仓库内的基准 ZIP。
+
+## 便携 CLI
+
+`-Portable` 测试关闭 CGO 并移除本机构建路径的可执行文件，再与项目许可证和依赖声明一起打包。[便携测试](../test/portable.ps1)解压到路径含空格的新目录，清空子进程 PATH，运行双层镜像，核对标准输出 `OK`、空标准错误和退出码 28。移除三个安装文件后，要求目录为空才能删除。
+
+CI 在另一台 Windows Server 2025 托管运行器上重复测试，无需检出代码或配置 Go。测试产物保留一天。运行器预装了工具，全新消费版 Windows 环境、签名和升级行为仍待验证。
 
 ## 差分测试
 

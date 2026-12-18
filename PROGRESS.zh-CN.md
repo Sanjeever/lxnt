@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 在新的 Windows 运行器上安装便携包，从 PATH 移除开发工具后运行固定 OCI 项目并检查卸载。分别评估桌面、IDE 和 SDK 客户端。
+1. 本机 `-Full -Portable -BuildKitLayouts` 已通过[便携测试](test/portable.ps1)。清空子进程 PATH 后运行 OCI 项目，退出码 28，卸载后无残留。待确认未检出代码的独立 Windows 作业。分别评估桌面、IDE 和 SDK 客户端。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

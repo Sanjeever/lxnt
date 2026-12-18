@@ -13,6 +13,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | `.\verify.ps1 -Full` | Include ten static BusyBox cases, thirteen Alpine cases, Docker CLI and Compose discovery. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 | `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | Run both external [BuildKit](#buildkit) exports with the Windows CLI. Can combine with `-Full`. |
+| `.\verify.ps1 -Portable` | Build and test the Windows x64 ZIP in `.tmp/lxnt-windows-amd64.zip`. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
 
@@ -20,7 +21,7 @@ Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT
 
 ## Linux reference on GitHub Actions
 
-The [workflow](../.github/workflows/linux-reference.yml) runs on pushes to `main` and pull requests touching Go sources or module files, tests, the verifier, Git attributes or the workflow itself. Three Ubuntu 24.04 jobs run the [Linux scripts](../test/reference) in parallel. Windows runs `./verify.ps1 -Full -CompareReference .tmp/linux` against their artifacts and compares the bundled files with fresh results, excluding per-run `build.txt`. Manual runs also measure startup. The workflow replaces the separate BusyBox and Alpine workflows.
+The [workflow](../.github/workflows/linux-reference.yml) runs on pushes to `main` and pull requests touching Go sources or module files, tests, the verifier, Git attributes or the workflow itself. Three Ubuntu 24.04 jobs run the [Linux scripts](../test/reference) alongside the BuildKit job. Windows runs full verification with fresh references, BuildKit layouts and portable packaging. It compares bundled files with fresh results, excluding per-run `build.txt`. Manual runs also measure startup.
 
 When changing fixtures, inputs or build commands, run focused tests first. Use a PR or dispatch on an authorized branch in your fork. Review the source, run SHA, Linux job logs and artifact contents before using them. A stale bundle can fail the Windows job after Linux has uploaded valid results. Download the intended run within 14 days using GitHub CLI or extract each artifact into its own named directory in a new folder.
 
@@ -90,6 +91,12 @@ The client inspects the `hello` service by name and full ID. It checks the manif
 The [workflow](../.github/workflows/linux-reference.yml) builds the [scratch Dockerfile](../test/buildkit/Dockerfile) twice on a fresh [external Linux worker](architecture.md#external-image-builds). It checks the bundled hello ELF digest, fixes timestamps to epoch zero, checks that the second COPY step is cached and compares manifest digests. Windows verifies the pinned manifest, user, command and ELF bytes in both layouts. Both CLI runs must match the Linux stdout, stderr and exit 42.
 
 Download the `buildkit` artifact from a trusted run to a new directory with `gh run download <run-id> -n buildkit -D .tmp/linux/buildkit`. Pass that directory to `-BuildKitLayouts`. The normal offline checks use the existing reference ZIPs.
+
+## Portable CLI
+
+`-Portable` tests a path-trimmed executable built with CGO disabled, then packages it with the project license and dependency notices. The [portable test](../test/portable.ps1) extracts to a new directory containing spaces, clears the child PATH, runs the two-layer image and checks for stdout `OK`, empty stderr and exit 28. It removes the three installed files and requires the directory to be empty before removing it.
+
+CI repeats this on a separate Windows Server 2025 hosted runner without checkout or Go setup. The test artifact expires after one day. The runner has preinstalled tools. This check does not establish clean consumer Windows installation, signing or upgrade behavior.
 
 ## Differential tests
 

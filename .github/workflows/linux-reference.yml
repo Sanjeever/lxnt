@@ -124,4 +124,31 @@ jobs:
           [Environment]::OSVersion.VersionString
           go version
           $measure = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
-          ./verify.ps1 -Full -CompareReference .tmp/linux -BuildKitLayouts .tmp/linux/buildkit -Verbose -Benchmark:$measure
+          ./verify.ps1 -Full -Portable -CompareReference .tmp/linux -BuildKitLayouts .tmp/linux/buildkit -Verbose -Benchmark:$measure
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-test
+          path: |
+            .tmp/lxnt-windows-amd64.zip
+            test/portable.ps1
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  portable:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable-test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: elf
+          path: .tmp/elf
+      - name: Exercise the portable CLI on a fresh runner without checkout
+        shell: pwsh
+        run: |
+          [Environment]::OSVersion.VersionString
+          ./test/portable.ps1 -Archive .tmp/lxnt-windows-amd64.zip -Layout .tmp/elf/image
