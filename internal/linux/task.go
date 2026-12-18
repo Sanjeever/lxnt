@@ -54,6 +54,7 @@ const (
 	sysExecve        = 59
 	sysExit          = 60
 	sysWait4         = 61
+	sysKill          = 62
 	sysUname         = 63
 	sysFcntl         = 72
 	sysFsync         = 74
@@ -124,6 +125,7 @@ type guestRoot struct {
 	Ingress      *Ingress
 	Stop         <-chan struct{}
 	lastID       int32
+	processes    map[int32]*Task
 	forks        int32
 	Files        []File
 	fileRefs     [MaxFiles]uint16
@@ -260,6 +262,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysGetpid:
 		complete(r, int64(t.pid))
+	case sysKill:
+		complete(r, t.kill(int32(c.args[0]), int32(c.args[1])))
 	case sysGettid:
 		complete(r, int64(t.tid))
 	case sysGetppid:

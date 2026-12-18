@@ -73,6 +73,31 @@ func TestSignalFrameFaults(t *testing.T) {
 	}
 }
 
+func TestGuestProcessSignals(t *testing.T) {
+	root := NewTaskAs(make(data, 64), io.Discard, io.Discard, Owner{})
+	root.actions[2] = signalAction{handler: 256}
+	root.actions[16] = signalAction{handler: 512}
+	var child *Task
+	root.RunChild = func(t *Task) (uint8, error) {
+		child = t
+		return 0, ErrChildRunning
+	}
+	if pid, err := root.fork(); pid != 2 || err != nil {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	child.uid = 101
+	if root.kill(2, 0) != 0 || child.kill(1, 3) != eperm || root.kill(3, 3) != -3 ||
+		root.kill(2, 65) != einval || root.kill(2, 3) != 0 || child.nextSignal(child.thread) != 3 ||
+		child.inbox.info[2].pid != 1 {
+		t.Fatal("guest signal target, permissions or sender")
+	}
+	root.FinishChild(child, 37)
+	if root.kill(2, 0) != -3 || root.nextSignal(root.thread) != 17 ||
+		root.inbox.info[16] != (signalInfo{code: 1, pid: 2, uid: 101, status: 37}) || root.wait4(2, 0, 0, 0) != 2 {
+		t.Fatal("child signal or wait status")
+	}
+}
+
 func TestSignalAction(t *testing.T) {
 	mem := make(data, 80)
 	task := NewTask(mem, io.Discard, io.Discard)

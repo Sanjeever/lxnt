@@ -15,19 +15,65 @@ const (
 	sigSetMask  = 2
 	unblockable = 1<<(9-1) | 1<<(19-1) // SIGKILL、SIGSTOP
 	sigIO       = 29
+	sigChild    = 17
 )
 
 // 异步通知只保留所属进程的信号队列，避免延长整个地址空间的生命周期。
 type signalQueue struct {
 	pid     int32
 	pending uint64
+	info    [32]signalInfo
+}
+
+type signalInfo struct {
+	code, pid int32
+	uid       uint32
+	status    int32
 }
 
 func (t *Task) QueueSignal(sig int) {
+	t.queueSignal(sig, signalInfo{})
+}
+
+func (t *Task) queueSignal(sig int, info signalInfo) {
+	if t.actions[sig-1].handler == 1 {
+		return
+	}
 	if t.inbox == nil {
 		t.inbox = &signalQueue{pid: t.pid}
 	}
+	if t.inbox.pending&(1<<(sig-1)) == 0 {
+		t.inbox.info[sig-1] = info
+	}
 	t.inbox.pending |= 1 << (sig - 1)
+}
+
+func (t *Task) kill(pid, sig int32) int64 {
+	const esrch = -3
+	if sig < 0 || sig > 64 {
+		return einval
+	}
+	if pid <= 0 || sig > 31 {
+		return enosys
+	}
+	target := t
+	if pid != t.pid {
+		target = t.processes[pid]
+	}
+	if target == nil {
+		return esrch
+	}
+	if t.uid != 0 && target.uid != t.uid {
+		return eperm
+	}
+	if sig == 0 {
+		return 0
+	}
+	if target.actions[sig-1].handler == 0 {
+		return enosys
+	}
+	target.queueSignal(int(sig), signalInfo{pid: t.pid, uid: t.uid})
+	return 0
 }
 
 func (t *Task) nextSignal(th *thread) int {
@@ -96,6 +142,11 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	le.PutUint64(sc[168:], mask)
 	le.PutUint64(uc[296:], mask)
 	le.PutUint32(info, uint32(sig))
+	source := t.inbox.info[sig-1]
+	le.PutUint32(info[8:], uint32(source.code))
+	le.PutUint32(info[16:], uint32(source.pid))
+	le.PutUint32(info[20:], source.uid)
+	le.PutUint32(info[24:], uint32(source.status))
 	if err := t.Memory.Write(sp, raw[:]); err != nil {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}

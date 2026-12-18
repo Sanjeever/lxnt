@@ -63,6 +63,7 @@
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
+| `kill` | 62 | 向本次运行中存活的来宾 PID 发送信号。支持信号 0、已捕获和已忽略的标准信号。注册的 SIGCHLD 处理器会收到子进程号和退出状态。 |
 | [`uname`](https://man7.org/linux/man-pages/man2/uname.2.html) | 63 | 报告 Linux x86_64 来宾 ABI，节点名为 `lxnt`，发行标识与版本均为 `LXNT`，域名为 `(none)`。不返回宿主身份或 Linux 内核版本。 |
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | [`fsync`、`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74、75 | 通过卷目录或来宾在其中创建的文件同步[整个卷](architecture.zh-CN.md#本地-oci-镜像)。存储失败返回 EIO 并保留待写更改。卷外文件和目录返回 ENOSYS。 |

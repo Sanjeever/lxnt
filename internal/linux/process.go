@@ -28,9 +28,13 @@ type childWait struct {
 
 func (t *Task) FinishChild(child *Task, status uint8) {
 	child.CloseDescriptors()
+	delete(t.processes, child.pid)
 	for i := range t.children {
 		if t.children[i].pid == child.pid {
 			t.children[i] = childExit{pid: child.pid, status: status}
+			if t.actions[sigChild-1].handler > 1 {
+				t.queueSignal(sigChild, signalInfo{code: 1, pid: child.pid, uid: child.uid, status: int32(status)})
+			}
 			return
 		}
 	}
@@ -56,12 +60,17 @@ func (t *Task) fork() (int64, error) {
 			child.setFD(uint32(fd), entry)
 		}
 	}
+	if t.processes == nil {
+		t.processes = map[int32]*Task{t.pid: t}
+	}
+	t.processes[child.pid] = child
 	status, err := t.RunChild(child)
 	if err == ErrChildRunning {
 		t.children = append(t.children, childExit{pid: child.pid, running: true})
 		return int64(child.pid), nil
 	}
 	child.CloseDescriptors()
+	delete(t.processes, child.pid)
 	if err != nil {
 		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}
