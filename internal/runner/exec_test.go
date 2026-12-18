@@ -190,9 +190,13 @@ func TestCLI(t *testing.T) {
 		controlCLI(t, cli, "rm", state)
 	})
 	t.Run("state", func(t *testing.T) {
-		for _, limit := range []string{"1", "1000000"} {
+		for _, limit := range []string{"1", "1000000", ""} {
 			state := filepath.Join(t.TempDir(), "service")
-			args := []string{"run", "--state", state, "--instructions", limit, "--digest", imagePin, filepath.Join(dir, "image")}
+			args := []string{"run", "--state", state, "--digest", imagePin}
+			if limit != "" {
+				args = append(args, "--instructions", limit)
+			}
+			args = append(args, filepath.Join(dir, "image"))
 			out, errout, status, log := runCLI(t, cli, input("oci"), args...)
 			if limit == "1" {
 				if status != 125 || len(out)+len(errout) != 0 || !bytes.Contains(log, []byte("instruction limit reached")) {
@@ -208,6 +212,9 @@ func TestCLI(t *testing.T) {
 				t.Fatal("reused a state directory")
 			}
 			s := inspectCLI(t, cli, state)
+			if limit == "" && s.Instructions != 2_000_000 || limit == "1000000" && s.Instructions != 1_000_000 {
+				t.Fatalf("image instruction budget for %q: %d", limit, s.Instructions)
+			}
 			if limit == "1" {
 				if s.Status != "failed" || s.ExitCode != nil || !bytes.Contains(log, []byte(s.Error)) || s.Error == "" {
 					t.Fatalf("failure state: %+v", s)

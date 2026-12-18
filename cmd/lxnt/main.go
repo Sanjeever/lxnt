@@ -182,6 +182,9 @@ options:
 		return 125
 	}
 	if image {
+		if program.Instructions == 0 {
+			program.Instructions = 2_000_000
+		}
 		p, err := oci.Load(args[0], digest)
 		if err != nil {
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
