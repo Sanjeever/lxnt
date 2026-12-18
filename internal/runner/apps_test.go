@@ -92,6 +92,10 @@ func TestApplications(t *testing.T) {
 					dir, pin := redisLayout(t, guests)
 					checkRedis(t, cli, []string{"run", "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir})
 				})
+				t.Run("persistence", func(t *testing.T) {
+					dir, pin := redisLayout(t, guests)
+					checkRedisPersistence(t, cli, dir, pin)
+				})
 				t.Run("lifecycle", func(t *testing.T) {
 					dir, pin := redisLayout(t, guests)
 					checkRedisLifecycle(t, cli, dir, pin)

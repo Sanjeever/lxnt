@@ -62,6 +62,8 @@ Use `run --bind <path>` for a trusted regular file or a flat directory of regula
 
 Add `--volume .tmp/data` to persist files created in the guest root across runs. Use a new directory on first use and reuse the same path on subsequent runs. Each volume allows one writer and holds up to 16 MiB. Guest exits, including nonzero exits, save changes. A successful guest `fsync` or `fdatasync` saves the entire volume. Host cancellation and execution faults discard changes since the last save. Removing a service leaves its [volume](docs/architecture.md#local-oci-images) intact.
 
+To keep a Redis snapshot, add `--volume .tmp/redis-data` after `run` in the Redis example. Send `SET lxnt-key saved`, `SAVE` and `SHUTDOWN NOSAVE`. Run the same command with the same volume, reconnect to the newly printed address and send `GET lxnt-key`. The [restart test](docs/testing.md#alpine-user-space) checks that the last explicit save wins. Automatic snapshots and AOF are disabled.
+
 ## Manage a foreground service
 
 Add `--state .tmp/redis` immediately after `run` in the Redis example. Choose a new directory under a trusted, private parent. Keep that terminal open. In a second terminal at the repository root, run the following commands.

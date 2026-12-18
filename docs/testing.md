@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 30 Linux fixtures including a two-layer OCI image and check malformed input. |
-| `.\verify.ps1 -Full` | Include ten static BusyBox cases, thirteen Alpine cases, Docker CLI and Compose discovery. |
+| `.\verify.ps1 -Full` | Include ten static BusyBox cases, fourteen Alpine cases, Docker CLI and Compose discovery. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 | `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | Run both external [BuildKit](#buildkit) exports with the Windows CLI. Can combine with `-Full`. |
 | `.\verify.ps1 -Portable` | Build and test the Windows x64 ZIP in `.tmp/lxnt-windows-amd64.zip`. Can combine with `-Full`. |
@@ -69,6 +69,8 @@ The [Windows CLI test](../internal/runner/redis_test.go) runs the same server th
 ```
 
 Full verification also [assembles a single-layer Redis OCI layout](../internal/runner/image_test.go) from the verified server, loader and two OpenSSL libraries. The test checks the fixed manifest digest before repeating the three-connection check via `lxnt run`. This purpose-built flat image stays in the local guest cache.
+
+The [persistence case](../internal/runner/redis_test.go) uses the same image and a fresh `--volume`. It repeats both Linux saves, checks for a single nonempty `dump.rdb` in the volume before shutdown and writes the unsaved value. After SHUTDOWN NOSAVE a second CLI process must retrieve `saved` before any new write. Both runs must exit 0 and release their ports. Automatic snapshots, AOF and power-loss recovery remain unverified.
 
 The lifecycle case starts the same Redis image with `--state`, checks the reported digest, address and budget, performs SET and GET, reads live logs and rejects removal while running. It requests host cancellation, checks CLI status 137 and the saved log bytes, removes the state and rebinds the port. The two-layer example separately checks guest exit 28 and failure after one instruction.
 

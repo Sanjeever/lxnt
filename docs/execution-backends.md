@@ -33,7 +33,7 @@ Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTTSD2SI, COMISD and UC
 
 Register BTR and immediate-index memory BTR copy the old bit to CF and clear it. A failed memory write leaves the flags unchanged.
 
-The Redis request path uses 32/64-bit SHLD and SHRD, packed double bit masks (ANDPD, ANDNPD and ORPD) and the eight legacy scalar CMPSD predicates.
+The Redis request path uses 32/64-bit SHLD and SHRD, packed double bit masks (ANDPD, ANDNPD and ORPD) and the eight legacy scalar CMPSD predicates. RDB startup uses CVTSI2SS, DIVSS and CVTSS2SD. The interpreter rounds the division to single precision before widening the result and preserves the untouched XMM bits.
 
 ## Prior work
 

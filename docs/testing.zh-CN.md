@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 30 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
+| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 | `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | 使用 Windows CLI 运行两份外部 [BuildKit](#buildkit) 产物，可与 `-Full` 同用。 |
 | `.\verify.ps1 -Portable` | 构建并测试 Windows x64 便携包 `.tmp/lxnt-windows-amd64.zip`，可与 `-Full` 同用。 |
@@ -69,6 +69,8 @@ $root = '.tmp/guests/alpine'
 ```
 
 完整验证还会用已校验的服务端、加载器和两份 OpenSSL 库[组装单层 Redis OCI 镜像](../internal/runner/image_test.go)。测试先核对固定的清单摘要，再通过 `lxnt run` 重复三次连接验证。镜像保存在本机来宾缓存中，采用专用的单层根目录布局，未从镜像仓库拉取。
+
+[持久化用例](../internal/runner/redis_test.go)复用同一镜像并指定新卷 `--volume`。重现 Linux 的两次保存后，在关机前确认卷中只有一个非空的 `dump.rdb`，随后写入未保存的值。执行 SHUTDOWN NOSAVE 后，第二个 CLI 进程在任何新写入前必须读到 `saved`。两个进程均须以 0 退出并释放端口。自动快照、AOF 和断电恢复仍待验证。
 
 生命周期用例用 `--state` 启动同一 Redis 镜像，核对摘要、地址和预算，执行 SET 和 GET，读取运行日志，并确认运行期间拒绝移除。请求宿主取消执行后，检查 CLI 状态 137 和保存的日志字节，移除状态目录，再重新绑定端口。双层镜像用例另行验证来宾退出 28 和单条指令预算耗尽时的失败。
 

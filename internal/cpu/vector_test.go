@@ -66,6 +66,28 @@ func TestDoubleComparison(t *testing.T) {
 	}
 }
 
+func TestScalarSingle(t *testing.T) {
+	b := make(code, 36)
+	copy(b, code{
+		0xf3, 0x0f, 0x2a, 0xc0, // cvtsi2ss xmm0,eax
+		0xf3, 0x48, 0x0f, 0x2a, 0xc9, // cvtsi2ss xmm1,rcx
+		0xf3, 0x0f, 0x5e, 0x07, // divss xmm0,[rdi]
+		0xf3, 0x0f, 0x5a, 0xd0, // cvtss2sd xmm2,xmm0
+		0x0f, 5,
+	})
+	binary.LittleEndian.PutUint32(b[32:], math.Float32bits(3))
+	c := New(b, 0, 0, 5)
+	c.Regs[RAX], c.Regs[RCX], c.Regs[RDI] = 0xffffffff, 1<<33, 32
+	c.xmm[0][4], c.xmm[1][4], c.xmm[2][8] = 3, 4, 5
+	want := float32(-1.0 / 3)
+	if err := c.Run(); err != nil || c.xmm[0][4] != 3 || c.xmm[1][4] != 4 || c.xmm[2][8] != 5 ||
+		binary.LittleEndian.Uint32(c.xmm[0][:]) != math.Float32bits(want) ||
+		binary.LittleEndian.Uint32(c.xmm[1][:]) != math.Float32bits(1<<33) ||
+		binary.LittleEndian.Uint64(c.xmm[2][:]) != math.Float64bits(float64(want)) || c.flags != 0x202 {
+		t.Fatalf("scalar single %x, %v", c.xmm[:3], err)
+	}
+}
+
 func TestScalarDouble(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{

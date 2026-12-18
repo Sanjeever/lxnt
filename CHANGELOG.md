@@ -6,6 +6,8 @@
 
 ### Added
 
+- Save Redis 7.2.11 snapshots with `SAVE` and reload the latest RDB on the next `lxnt run` with the same volume.
+
 - Read regular files across multiple buffers with Linux `readv`.
 
 - Rename and replace guest-created files while keeping open descriptors to the old contents usable.

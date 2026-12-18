@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"context"
@@ -43,15 +44,40 @@ func redisExchange(t *testing.T, addr, command, expected string) {
 }
 
 func checkRedis(t *testing.T, cli string, args []string) {
-	checkRedisRun(t, cli, args, "", "")
+	checkRedisRun(t, cli, args, "", "", nil)
 }
 
 func checkRedisLifecycle(t *testing.T, cli, dir, pin string) {
 	state := filepath.Join(t.TempDir(), "redis")
-	checkRedisRun(t, cli, []string{"run", "--state", state, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}, state, pin)
+	checkRedisRun(t, cli, []string{"run", "--state", state, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}, state, pin, nil)
 }
 
-func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
+func checkRedisPersistence(t *testing.T, cli, dir, pin string) {
+	volume := filepath.Join(t.TempDir(), "data")
+	args := []string{"run", "--volume", volume, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}
+	checkRedisRun(t, cli, args, "", "", func(addr string) {
+		redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
+		redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
+		redisExchange(t, addr, "SAVE", "+OK\r\n")
+		redisExchange(t, addr, "SET lxnt-key saved", "+OK\r\n")
+		redisExchange(t, addr, "SAVE", "+OK\r\n")
+		// 退出前确认目录同步已提交最终文件名，排除仅靠退出保存的情况。
+		z, err := zip.OpenReader(filepath.Join(volume, "files.zip"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer z.Close()
+		if len(z.File) != 1 || z.File[0].Name != "dump.rdb" || z.File[0].UncompressedSize64 == 0 {
+			t.Fatalf("expected one nonempty dump.rdb, got %v", z.File)
+		}
+		redisExchange(t, addr, "SET lxnt-key unsaved", "+OK\r\n")
+	})
+	checkRedisRun(t, cli, args, "", "", func(addr string) {
+		redisExchange(t, addr, "GET lxnt-key", "$5\r\nsaved\r\n")
+	})
+}
+
+func checkRedisRun(t *testing.T, cli string, args []string, state, pin string, exchange func(string)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli, args...)
@@ -79,10 +105,14 @@ func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
 	if err != nil || !strings.HasPrefix(addr, "127.0.0.1:") {
 		t.Fatalf("publish: %q %v", line, err)
 	}
-	// 让 Redis 完成初始化并经历空闲事件轮询，再建立三个独立连接。
+	// 让 Redis 完成初始化并经历空闲事件轮询。
 	time.Sleep(600 * time.Millisecond)
-	redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
-	redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
+	if exchange != nil {
+		exchange(addr)
+	} else {
+		redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
+		redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
+	}
 	if state == "" {
 		redisExchange(t, addr, "SHUTDOWN NOSAVE", "")
 	} else {

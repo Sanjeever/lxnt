@@ -62,6 +62,8 @@ $LASTEXITCODE
 
 添加 `--volume .tmp/data` 可跨次运行保留来宾在根目录创建的文件。首次使用时指定新目录，后续运行复用该路径。每个卷由单个进程独占，容量上限为 16 MiB。来宾自行退出时保存更改，包括退出码非零的情况。来宾成功调用 `fsync` 或 `fdatasync` 时保存整个卷。宿主取消或执行故障会丢弃上次保存后的更改。移除服务后仍保留[卷](docs/architecture.zh-CN.md#本地-oci-镜像)。
 
+要保留 Redis 快照，在上例的 `run` 后加 `--volume .tmp/redis-data`，依次发送 `SET lxnt-key saved`、`SAVE` 和 `SHUTDOWN NOSAVE`。用同一命令和卷重新启动，连接新输出的地址，发送 `GET lxnt-key`。[重启测试](docs/testing.zh-CN.md#alpine-用户空间)验证读取的是最后一次显式保存的值。自动快照和 AOF 均已禁用。
+
 ## 管理前台服务
 
 在 Redis 示例的 `run` 后加上 `--state .tmp/redis`。请在可信的私有目录下指定一个新目录。保持该终端打开，在仓库根目录另开终端执行以下命令。

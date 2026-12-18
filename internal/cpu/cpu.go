@@ -156,8 +156,11 @@ func (c *CPU) runUntil(stop uint64) error {
 			case x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI:
 				prefix++
 			}
-		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU || inst.Op == x86asm.RET) {
-			prefix++
+		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP {
+			switch inst.Op {
+			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD:
+				prefix++
+			}
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
@@ -201,6 +204,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
+			x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,

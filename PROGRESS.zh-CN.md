@@ -8,6 +8,7 @@
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 9bb6216 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50260240580) 六个作业均通过，覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
+- **Redis 快照。** 固定镜像的 [Windows CLI 测试](internal/runner/redis_test.go)在本机与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) 一致。两次 SAVE 后再写入未保存的值并执行 SHUTDOWN NOSAVE，新进程读到 `saved`。[readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果与 Linux 一致（退出码 36）。
 - **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道打开双层示例服务的 JSON。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
 - **便携 CLI 和 SDK。** [独立 Windows 运行器](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956)未检出代码，安装便携 ZIP，清空子进程 PATH 后运行双层镜像（退出码 28）并移除安装目录。本机 [Python SDK 探测](docs/testing.zh-CN.md#python-客户端)使用 7.1.0 经私有管道验证通过。
 - **Phase 7。** [main 提交 8042982 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) 和本机 Windows 验证均运行了两份 [scratch Dockerfile](test/buildkit/Dockerfile) 产物。[外部 Linux 工作节点](docs/architecture.zh-CN.md#外部镜像构建)使用 Buildx 0.39.1 和 BuildKit 0.35.2。首次构建和 COPY 命中缓存后均生成固定清单 `6cca8f78…`。两次 CLI 运行均与 hello 一致（退出码 42）。暂不支持 Windows 原生镜像构建。
@@ -35,7 +36,7 @@
 ## 下一步
 
 1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. Windows 与 [Linux readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果一致（退出码 36）。Redis 探测完成了 [Linux 上的两次 SAVE](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699)，重启时加载了一个键。支持 PAUSE 后停在 `CVTSI2SS`。下一步实现单精度转换与除法，检查恢复值。
+2. 验证 SAVE 后由宿主取消执行时的恢复行为。自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制
 

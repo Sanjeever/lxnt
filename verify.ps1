@@ -147,7 +147,8 @@ function Invoke-LxntTests {
     if ($BuildKitLayouts) { $required += 'TestCLI/buildkit/cold', 'TestCLI/buildkit/warm' }
     if ($Full) {
         $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image',
-                     'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker',
+                     'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/alpine/persistence',
+                     'TestApplications/docker', 'TestApplications/docker/mounted',
                      'TestApplications/docker/compose', 'TestApplications/docker/pipe', 'TestApplications/docker/session'
     } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()

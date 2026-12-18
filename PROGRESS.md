@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Main CI at 9bb6216](https://github.com/Sanjeever/lxnt/actions/runs/50260240580) passed all six jobs, including 29 ELF fixtures, ten static BusyBox cases, thirteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
+- **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) locally. After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
 - **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) opened the two-layer service's JSON over a private pipe. IDs, exit 28, read-only bind and writable volume matched locally.
 - **Portable CLI and SDK.** [Fresh Windows runner](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956) installed the portable ZIP without checkout, ran the two-layer project with an empty child PATH (exit 28) and removed the installation. The [Python SDK probe](docs/testing.md#python-client) passed locally with 7.1.0 over a private pipe.
 - **Phase 7.** [Main CI at 8042982](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) and local Windows verification ran both [scratch Dockerfile](test/buildkit/Dockerfile) exports. An [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same pinned manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). No native Windows image builder.
@@ -35,7 +36,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 9bb6216](https://github.com/
 ## Next actions
 
 1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. Windows matched the [Linux readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) for short reads, EOF and errors (exit 36). The Redis probe completed both [Linux SAVE sequences](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) and loaded one key on restart. With PAUSE supported, it stopped at `CVTSI2SS`. Implement the scalar conversion and division sequence and check the recovered value.
+2. Check recovery after host cancellation following SAVE. Automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
 

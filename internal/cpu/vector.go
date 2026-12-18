@@ -12,12 +12,12 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	var value [16]byte
 	width := 16
 	switch inst.Op {
-	case x86asm.CVTSI2SD:
+	case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 		width = inst.DataSize / 8
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD:
+	case x86asm.MOVD, x86asm.DIVSS, x86asm.CVTSS2SD:
 		width = 4
 	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MOVHPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
@@ -77,12 +77,23 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		switch inst.Op {
 		case x86asm.MOVHPS:
 			copy(reg[8:], value[:8])
-		case x86asm.CVTSI2SD:
+		case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 			n := int64(binary.LittleEndian.Uint64(value[:]))
 			if width == 4 {
 				n = int64(int32(n))
 			}
-			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
+			if inst.Op == x86asm.CVTSI2SS {
+				binary.LittleEndian.PutUint32(reg[:], math.Float32bits(float32(n)))
+			} else {
+				binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
+			}
+		case x86asm.DIVSS:
+			a := math.Float32frombits(binary.LittleEndian.Uint32(reg[:]))
+			b := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
+			binary.LittleEndian.PutUint32(reg[:], math.Float32bits(a/b))
+		case x86asm.CVTSS2SD:
+			v := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
+			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(v)))
 		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.UCOMISD, x86asm.COMISD, x86asm.CMPSD_XMM:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
