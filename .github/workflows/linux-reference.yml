@@ -7,14 +7,18 @@ on:
       - '**/*.go'
       - 'go.mod'
       - 'go.sum'
-      - 'test/fixtures/**'
+      - 'test/**'
+      - 'verify.ps1'
+      - '.gitattributes'
       - '.github/workflows/linux-reference.yml'
   pull_request:
     paths:
       - '**/*.go'
       - 'go.mod'
       - 'go.sum'
-      - 'test/fixtures/**'
+      - 'test/**'
+      - 'verify.ps1'
+      - '.gitattributes'
       - '.github/workflows/linux-reference.yml'
   workflow_dispatch:
 
@@ -25,91 +29,32 @@ jobs:
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [elf, busybox, alpine]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Build the static x86-64 fixtures
+      - name: Record Linux observations and inputs
         shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
-          mkdir -p .tmp/reference
-          {
-            git rev-parse HEAD
-            uname -srmo
-            as --version
-            ld --version
-            for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file; do
-              echo "$name"
-              as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
-              ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
-              readelf -hW -lW ".tmp/reference/$name"
-            done
-            as --64 test/fixtures/interpreter.s -o .tmp/interpreter.o
-            ld -m elf_x86_64 -shared -e _start .tmp/interpreter.o -o .tmp/reference/interpreter
-            as --64 test/fixtures/pie.s -o .tmp/pie.o
-            ld -m elf_x86_64 -pie --dynamic-linker ./interpreter -e _start .tmp/pie.o -o .tmp/reference/pie
-            readelf -hW -lW .tmp/reference/interpreter .tmp/reference/pie
-          } | tee .tmp/reference/build.txt
-
-      - name: Check raw output and exit status on Linux
-        shell: bash
-        working-directory: .tmp/reference
-        run: |
-          status=0
-          timeout 5s ./hello >stdout.bin 2>stderr.bin || status=$?
-          printf '%s\n' "$status" | tee exit.txt
-          test "$status" -eq 42
-          printf 'LXNT\n' | cmp - stdout.bin
-          printf 'ok\n' | cmp - stderr.bin
-          status=0
-          timeout 5s ./argv 'LX NT' '' '客' >argv.stdout.bin 2>argv.stderr.bin || status=$?
-          printf '%s\n' "$status" >argv.exit.txt
-          test "$status" -eq 0
-          printf 'LX NT\x00\x00客\x00' | cmp - argv.stdout.bin
-          test ! -s argv.stderr.bin
-          status=0
-          printf 'LXNT\x00\xff\r\n' | timeout 5s ./input >input.stdout.bin 2>input.stderr.bin || status=$?
-          printf '%s\n' "$status" >input.exit.txt
-          test "$status" -eq 0
-          printf 'LXNT\x00\xff\r\n' | cmp - input.stdout.bin
-          test ! -s input.stderr.bin
-          printf 'LXNT\x00\xff\r\n' >sample.bin
-          chmod 444 sample.bin
-          status=0
-          timeout 5s ./file >file.stdout.bin 2>file.stderr.bin || status=$?
-          printf '%s\n' "$status" >file.exit.txt
-          test "$status" -eq 0
-          cmp sample.bin file.stdout.bin
-          test ! -s file.stderr.bin
-          mkdir ../empty
-          status=0
-          (cd ../empty && timeout 5s ../reference/directory) >directory.stdout.bin 2>directory.stderr.bin || status=$?
-          printf '%s\n' "$status" >directory.exit.txt
-          test "$status" -eq 23
-          test ! -s directory.stdout.bin
-          test ! -s directory.stderr.bin
-          test "$(id -u)" -ne 0
-          for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22 pie=24; do
-            name=${spec%=*}
-            status=0
-            timeout 5s "./$name" >"$name.stdout.bin" 2>"$name.stderr.bin" || status=$?
-            echo "$name exited with $status"
-            printf '%s\n' "$status" >"$name.exit.txt"
-            test "$status" -eq "${spec#*=}"
-            test ! -s "$name.stderr.bin"
-            if [[ "$name" == binary ]]; then
-              printf '\x00\xff\r\n' | cmp - "$name.stdout.bin"
-            else
-              test ! -s "$name.stdout.bin"
-            fi
-          done
-
-      - name: Save the Linux executable and observations
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          export LC_ALL=C
+          bash "test/reference/$SUITE.sh"
+          if [[ "$SUITE" == elf ]]; then
+            mv .tmp/reference .tmp/results
+            inputs=(test/fixtures/*.s)
+          else
+            inputs=(test/reference/guests.json)
+          fi
+          sha256sum "test/reference/$SUITE.sh" "${inputs[@]}" > .tmp/results/inputs.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-reference-amd64
-          path: .tmp/reference/
+          name: ${{ matrix.suite }}
+          path: .tmp/results/
           if-no-files-found: error
           retention-days: 14
 
@@ -124,25 +69,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-          cache: false
+          cache: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-reference-amd64
-          path: .tmp/reference
-      - name: Test against the Linux artifact
+          path: .tmp/linux
+      - name: Compare LXNT and bundled references with Linux
         shell: pwsh
         run: |
           [Environment]::OSVersion.VersionString
           go version
-          $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference).Path
-          $env:CGO_ENABLED = "0"
-          go build -o .tmp/lxnt.exe ./cmd/lxnt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
-          go test -v -count=1 ./...
-      - name: Measure the interpreter and CLI
-        shell: pwsh
-        run: |
-          $env:LXNT_REFERENCE = (Resolve-Path .tmp/reference).Path
-          $env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
-          go test -v -run '^$' -bench '^BenchmarkHello$' -benchmem -benchtime 100x -count 1 -timeout 60s ./internal/runner
+          $measure = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
+          ./verify.ps1 -Full -CompareReference .tmp/linux -Verbose -Benchmark:$measure

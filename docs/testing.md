@@ -2,40 +2,44 @@
 
 [简体中文](testing.zh-CN.md) · [Home](../README.md)
 
+## Windows development
+
+From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. Git and Go suffice for routine development. After Go has downloaded dependencies, standard verification works offline. No Linux VM, WSL, SSH or GitHub account is required.
+
+| Command | Coverage |
+| --- | --- |
+| `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
+| `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 19 Linux fixtures and check malformed input. |
+| `.\verify.ps1 -Full` | Include nine static BusyBox cases and three Alpine echo cases. |
+| `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
+
+Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
+
+[Snapshots](../test/reference) contain project-built ELF files and original observations from [ELF](https://github.com/Sanjeever/lxnt/actions/runs/50196228798), [BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) and [Alpine](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) runs at introduction. Each ZIP includes `inputs.sha256` covering the Linux script and its fixture sources or guest pins with LF line endings. The ELF archive includes the source commit, Linux host and binutils versions in `build.txt`. Reuse a snapshot when changing Go code against unchanged inputs. Obtain native Linux observations for new ABI cases.
+
 ## Linux reference on GitHub Actions
 
-The [Linux reference workflow](../.github/workflows/linux-reference.yml) runs on changes to Go code, Go dependencies, fixtures or the workflow in pushes to `main` and pull requests. It also supports manual dispatch. Ubuntu x86-64 builds the [fixtures](../test/fixtures), records the ELF headers and toolchain, and checks the raw streams and status. A Windows job runs the Go tests with that artifact.
+The [workflow](../.github/workflows/linux-reference.yml) runs on pushes to `main` and pull requests touching Go sources or module files, tests, the verifier, Git attributes or the workflow itself. Three Ubuntu 24.04 jobs run the [Linux scripts](../test/reference) in parallel. Windows runs `./verify.ps1 -Full -CompareReference .tmp/linux` against their artifacts and compares the bundled files with fresh results, excluding per-run `build.txt`. Manual runs also measure startup. The workflow replaces the separate BusyBox and Alpine workflows.
 
-Download the latest successful reference on `main` from the repository root with GitHub CLI. Inspect the source revision in `build.txt` before using the artifact.
-
-```powershell
-$runId = gh run list -R Sanjeever/lxnt --workflow linux-reference.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId'
-gh run download $runId -R Sanjeever/lxnt -n linux-reference-amd64 -D ".tmp/reference-$runId"
-```
-
-Artifacts are retained for 14 days. To produce a fresh pair of executable and observations, run the following in a repository where you can dispatch workflows. Select the successful run for your intended commit and substitute its ID in the download command, including the directory name. For a fork, change the repository too.
+When changing fixtures, inputs or build commands, run focused tests first. Use a PR or dispatch on an authorized branch in your fork. Review the source, run SHA, Linux job logs and artifact contents before using them. A stale bundle can fail the Windows job after Linux has uploaded valid results. Download the intended run within 14 days using GitHub CLI or extract each artifact into its own named directory in a new folder.
 
 ```powershell
-gh workflow run linux-reference.yml --ref main
-gh run list --workflow linux-reference.yml --limit 5
+gh workflow run linux-reference.yml --ref <branch> -R <owner>/lxnt
+gh run list --workflow linux-reference.yml -R <owner>/lxnt
+gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
+.\verify.ps1 -RefreshReference .tmp/linux-<run-id>
+.\verify.ps1 -Full
 ```
 
-Keep `hello`, `stdout.bin`, `stderr.bin` and `exit.txt` together. Run `go test ./...` for unit tests. Set `LXNT_REFERENCE` to the absolute artifact directory to include the Linux reference tests.
-
-```powershell
-$env:LXNT_REFERENCE = (Resolve-Path ".tmp/reference-$runId").Path
-go build -o .tmp/lxnt.exe ./cmd/lxnt
-$env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
-go test -v -count=1 ./...
-```
+Replace angle-bracket placeholders before running. The refresh directory must contain `elf/` alone or all three directories `elf/`, `busybox/` and `alpine/`. Refresh tests the downloaded data against the checkout before replacing changed ZIPs. Review the changed files and include them with their source changes. Never generate expected bytes from LXNT. Confirm a fresh CI pass on the updated revision.
 
 ## Static BusyBox
 
-The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on changes to that workflow or via `gh workflow run busybox.yml --ref main`. It downloads the upstream x86-64 musl build directly, verifies SHA-256 and logs the ELF headers and Linux syscall trace. It uses an empty environment and a non-root user with no `/etc/busybox.conf`. Linux records both streams and status for `echo`, `cat` and `ls -a` in an empty directory. Comparisons cover plain, empty and UTF-8 `echo` invocations, `cat` with a binary pipe, EOF and a missing file, and `ls -a .` in an empty directory. Two further cases transfer the original input files to Windows and import them in reverse order with `--file` to check concatenation and directory sorting. Windows downloads BusyBox separately, checks the same digest, runs the same arguments with `lxnt exec`, compares both streams byte for byte and checks the status and separate diagnostics file. The workflow does not redistribute BusyBox.
+Full verification downloads [pinned guests](../test/reference/guests.json) on first use, caches them under `.tmp/guests/` and checks SHA-256 on every run. It uses Windows `tar.exe` for Alpine. Third-party executables stay outside Git. Linux traces BusyBox 1.35.0 under an empty environment as a non-root user without `/etc/busybox.conf`. Comparisons cover plain, empty and UTF-8 echo, binary stdin, EOF, a missing file, an empty directory, concatenation and directory sorting with two files imported in reverse order.
 
 ## Alpine user space
 
-The [Alpine workflow](../.github/workflows/alpine.yml) pins the 3.22.8 x86-64 minirootfs by SHA-256 and invokes its musl interpreter explicitly on Ubuntu. It logs both ELF digests, program headers, dynamic dependencies and child processes, and checks the output and status. Dynamic echo should exit 0. The shell pipeline should redirect `LXNT\n` to `result.bin` and exit 37. Reproduce with `gh workflow run alpine.yml --ref main`. Windows downloads the same archive, verifies both ELF digests against Linux and runs BusyBox with LXNT's Go interpreter and the explicit musl path. For plain, empty and UTF-8 echo, the job compares both streams and exit status against the Linux artifact and requires an empty diagnostics file. The pipeline still runs on Linux alone.
+Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases. The redirected shell pipeline still runs on Linux alone. It writes `LXNT\n` to `result.bin` and exits 37.
 
 ## Differential tests
 

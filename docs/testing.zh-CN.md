@@ -2,40 +2,44 @@
 
 [English](testing.md) · [首页](../README.zh-CN.md)
 
+## Windows 本地开发
+
+在可信的 Windows x64 工作区使用 PowerShell 和 Go 1.23.12 或更高版本。日常开发安装 Git 和 Go 即可。Go 下载过依赖后，标准验证可离线运行，无需 Linux 虚拟机、WSL、SSH 或 GitHub 账号。
+
+| 命令 | 验证范围 |
+| --- | --- |
+| `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
+| `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 19 个 ELF 用例，检查异常输入。 |
+| `.\verify.ps1 -Full` | 加测 9 个静态 BusyBox 用例和 3 个 Alpine echo 用例。 |
+| `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
+
+用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
+
+[参考快照](../test/reference)包含项目自行构建的 ELF 和 Linux 原始观测结果。首批数据来自 [ELF](https://github.com/Sanjeever/lxnt/actions/runs/50196228798)、[BusyBox](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) 和 [Alpine](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) 工作流。每个 ZIP 的 `inputs.sha256` 记录 Linux 脚本和对应汇编源码或来宾版本配置的摘要，统一用 LF 换行。ELF 包内的 `build.txt` 记录源码提交、Linux 宿主和 binutils 版本。修改 Go 代码时可复用输入一致的快照。新增 ABI 用例需要真实 Linux 观测结果。
+
 ## GitHub Actions 上的 Linux 基准
 
-向 `main` 推送或提交拉取请求时，若 Go 代码、Go 依赖、测试程序或工作流有变化，[Linux 基准工作流](../.github/workflows/linux-reference.yml)会自动执行，也可手动触发。Ubuntu x86-64 任务构建[测试程序](../test/fixtures)，记录 ELF 头与工具链，核对原始输出和退出状态。Windows 任务使用同一份产物运行 Go 测试。
+向 `main` 推送或提交拉取请求时，涉及 Go 源码或模块文件、测试、验证入口、Git 属性或[工作流](../.github/workflows/linux-reference.yml)本身的变更会触发验证。三个 Ubuntu 24.04 任务并行执行 [Linux 脚本](../test/reference)。Windows 使用新产物运行 `./verify.ps1 -Full -CompareReference .tmp/linux`，并逐文件核对仓库快照，排除随每次运行变化的 `build.txt`。手动触发还会测量启动性能。原有 BusyBox 和 Alpine 工作流已合并到此工作流。
 
-在仓库根目录用 GitHub CLI 下载 main 最近一次成功运行的基准。使用前查看 `build.txt` 中的源码版本。
-
-```powershell
-$runId = gh run list -R Sanjeever/lxnt --workflow linux-reference.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId'
-gh run download $runId -R Sanjeever/lxnt -n linux-reference-amd64 -D ".tmp/reference-$runId"
-```
-
-产物保留 14 天。需要新的可执行文件和配套结果时，可在有工作流执行权限的仓库中运行以下命令。找到目标提交对应的成功运行，将下载命令和目录名中的编号换成新编号。使用 fork 时也要更换仓库名。
+修改测试程序、输入或构建命令时，先跑针对性测试。通过 PR 或在 fork 中获授权的分支上手动触发。使用产物前核对源码、运行 SHA、Linux 任务日志和产物内容。快照过期可能导致 Windows 任务失败，此时 Linux 任务可能已上传有效结果。14 天内用 GitHub CLI 下载指定运行，或把各产物分别解压到新目录下对应的同名子目录。
 
 ```powershell
-gh workflow run linux-reference.yml --ref main
-gh run list --workflow linux-reference.yml --limit 5
+gh workflow run linux-reference.yml --ref <branch> -R <owner>/lxnt
+gh run list --workflow linux-reference.yml -R <owner>/lxnt
+gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
+.\verify.ps1 -RefreshReference .tmp/linux-<run-id>
+.\verify.ps1 -Full
 ```
 
-将下载的 `hello` 与同批次的 `stdout.bin`、`stderr.bin` 和 `exit.txt` 放在一起。运行 `go test ./...` 执行单元测试。将 `LXNT_REFERENCE` 设为产物目录的绝对路径可一并运行 Linux 基准测试。
-
-```powershell
-$env:LXNT_REFERENCE = (Resolve-Path ".tmp/reference-$runId").Path
-go build -o .tmp/lxnt.exe ./cmd/lxnt
-$env:LXNT_CLI = (Resolve-Path .tmp/lxnt.exe).Path
-go test -v -count=1 ./...
-```
+运行前替换尖括号内的占位符。刷新目录可以单独包含 `elf/`，也可以同时包含 `elf/`、`busybox/` 和 `alpine/`。脚本先用当前代码验证下载结果，再替换有变化的 ZIP。审查变更并随源码一起提交。禁止用 LXNT 输出生成预期结果。确认更新后的版本通过新一轮 CI。
 
 ## 静态 BusyBox
 
-[BusyBox 基准工作流](../.github/workflows/busybox.yml)在自身变更时执行，也可用 `gh workflow run busybox.yml --ref main` 手动触发。工作流直接下载上游 x86-64 musl 版本，核对 SHA-256 并记录 ELF 头和 Linux 系统调用。运行时使用空环境、非 root 用户，且不存在 `/etc/busybox.conf`。Linux 记录 `echo`、`cat` 和空目录下 `ls -a` 的输出及退出状态。对照用例包括普通、无参数和 UTF-8 的 `echo`，二进制管道、空输入和缺失文件的 `cat`，以及空目录的 `ls -a .`。双文件测试会把 Linux 使用的两个文件一起传到 Windows，通过 `--file` 逆序载入，对比 `cat` 的拼接结果和 `ls -a .` 的排序。Windows 单独下载相同摘要的 BusyBox，使用 `lxnt exec` 运行相同参数，逐字节对比两个输出流，并核对退出状态和独立诊断文件。工作流不分发 BusyBox。
+完整验证首次运行时下载[固定版本的来宾程序](../test/reference/guests.json)，缓存在 `.tmp/guests/`，每次运行均核对 SHA-256。Alpine 用 Windows 自带的 `tar.exe` 解压。第三方可执行文件保留在 Git 仓库之外。Linux 使用空环境和非 root 用户跟踪 BusyBox 1.35.0，要求系统中不存在 `/etc/busybox.conf`。比较普通、无参数和 UTF-8 的 echo，二进制输入、EOF、缺失文件、空目录，以及逆序载入两个文件后的拼接与目录排序。
 
 ## Alpine 用户空间
 
-[Alpine 工作流](../.github/workflows/alpine.yml)按 SHA-256 固定 3.22.8 x86-64 minirootfs，在 Ubuntu 上显式调用其中的 musl 解释器。它记录两个 ELF 的摘要和程序头、动态依赖、子进程跟踪、输出及退出状态。动态 echo 应退出 0。shell 管道应向 `result.bin` 写入 `LXNT\n`，退出 37。用 `gh workflow run alpine.yml --ref main` 可复测。Windows 单独下载同一归档，核对 Linux 记录的两个 ELF 摘要，通过 LXNT 的 Go 解释器显式指定 musl 运行 BusyBox。普通、无参数和 UTF-8 三组 echo 均逐字节对比两个输出流，核对退出状态，并检查诊断文件为空。管道仍在 Linux 上单独验证。
+Linux 显式调用 Alpine 3.22.8 的 musl，记录两个 ELF 的摘要。Windows 核对摘要，比较三组 echo 的标准输出、标准错误、退出状态和独立诊断。带重定向的 shell 管道仍在 Linux 上单独验证，应将 `LXNT\n` 写入 `result.bin` 并退出 37。
 
 ## 差分测试
 
