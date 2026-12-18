@@ -9,7 +9,7 @@
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例和原版 Docker 客户端。
 
 - **Docker 客户端。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) 使用 Docker CLI 27.5.1 在独立配置中选中 LXNT 上下文，协商 API 1.47，按名称和 ID 查询服务并分别读回两路日志。[客户端测试](internal/runner/docker_test.go)覆盖列表、标签筛选和[运行中的 Redis 端口](internal/runner/redis_test.go)。
-- **私有会话。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50250371189) 验证 [Windows 管道 ACL](cmd/lxnt/pipe_windows_test.go) 和 Compose 网络创建与移除。本机 [Compose 2.40.1](test/compose.yaml) 已用经校验的镜像创建两个 Redis 容器、列出两个服务并移除容器和网络。TCP 接口保持只读。
+- **私有会话。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251267224) 验证 [Windows 管道 ACL](cmd/lxnt/pipe_windows_test.go)、本地 OCI 镜像查询和容器创建与移除。本机 [Compose 2.40.1](test/compose.yaml) 启动两个 Redis 实例，分别读取就绪日志，停止 cache（137）后 queue 仍在运行，最后清空容器和网络。TCP 接口保持只读。
 
 - **Phase 5。** [main 提交 a34986f 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) 验证了前台服务工作流、只读挂载、持久卷、日志和指令限制以及清理。[CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。
 - **持久卷。** [main 提交 3864f80 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) 验证移除服务、再次运行耗尽指令预算后，仍能读回与 Linux 管道一致的数据。[卷测试](internal/service/volume_test.go)覆盖独占访问、名称冲突和损坏的输入。
@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 通过解释器运行两个已创建的容器。用 Compose 验证实时日志、名称解析、停止和清理。
+1. 验证服务发现和通信。通过 Compose 服务名获取两个映射地址，检查 Redis 数据相互独立和端口复用。来宾内名称解析仍待验证。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

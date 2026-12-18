@@ -9,7 +9,7 @@
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases, plus a stock Docker client.
 
 - **Docker client.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47, inspected a service by name and ID and retrieved stdout and stderr separately. The [client checks](internal/runner/docker_test.go) cover listing, label filtering and [live Redis ports](internal/runner/redis_test.go).
-- **Private sessions.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50250371189) verified the [Windows pipe ACL](cmd/lxnt/pipe_windows_test.go) and Compose network creation and removal. Locally, [Compose 2.40.1](test/compose.yaml) created two Redis containers with the verified image, listed both services and removed both containers and the network. TCP stays read-only.
+- **Private sessions.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251267224) verified the [Windows pipe ACL](cmd/lxnt/pipe_windows_test.go), local OCI image inspection and container creation and removal. Locally, [Compose 2.40.1](test/compose.yaml) started both Redis instances, read separate ready logs, stopped cache (137) while queue kept running and removed both containers and the network. TCP stays read-only.
 
 - **Phase 5.** [Main CI at a34986f](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified the foreground service workflow, read-only mounts, volumes, log and instruction limits and cleanup. The [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions.
 - **Volumes.** [Main CI at 3864f80](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Run both created containers through the interpreter. Check live logs, name resolution, stop and teardown with Compose.
+1. Check service discovery and traffic. Resolve the two published endpoints by Compose service name, verify independent Redis data and port reuse. Guest name resolution is still pending.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

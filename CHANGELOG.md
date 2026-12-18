@@ -6,7 +6,7 @@
 
 ### Added
 
-- Create, list, inspect and remove up to two containers on one session network with Compose. Each uses the selected image's original command.
+- Create, start, list, inspect, stop and remove up to two containers on one session network with Compose. Each uses the selected image's original command and has separate log snapshots.
 
 - Inspect one verified local OCI image by pinned reference or config digest with `api --pipe --image <name>@sha256:<hash> <layout>`.
 

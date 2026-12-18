@@ -27,6 +27,7 @@ type managed struct {
 	name    string
 	state   service.State
 	aliases []string
+	run     *service.Execution
 }
 
 type containerView struct {
@@ -36,7 +37,11 @@ type containerView struct {
 }
 
 func (s *session) view(c *managed) containerView {
-	return containerView{c.name, c.state, map[string]any{
+	state := c.state
+	if c.run != nil {
+		state = c.run.Inspect()
+	}
+	return containerView{c.name, state, map[string]any{
 		s.current.Name: map[string]any{"NetworkID": s.current.ID, "Aliases": c.aliases},
 	}}
 }
@@ -126,19 +131,70 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"Id": c.state.ID, "Warnings": []string{}})
 }
 
+func (s *session) containerLogs(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	c := s.find(r.PathValue("id"))
+	if c == nil {
+		s.mu.Unlock()
+		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
+		return
+	}
+	run := c.run
+	s.mu.Unlock()
+	if run == nil {
+		failure(w, http.StatusConflict, "container has not started")
+		return
+	}
+	writeLogs(w, r, run.Logs)
+}
+
+func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" || r.ContentLength != 0 {
+		failure(w, http.StatusBadRequest, "unsupported container start options")
+		return
+	}
+	s.mu.Lock()
+	c := s.find(r.PathValue("id"))
+	if c == nil {
+		s.mu.Unlock()
+		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
+		return
+	}
+	if c.run != nil {
+		status := c.run.Inspect().Status
+		s.mu.Unlock()
+		if status == "running" {
+			w.WriteHeader(http.StatusNotModified)
+		} else {
+			failure(w, http.StatusConflict, "restart requires a new container")
+		}
+		return
+	}
+	c.run = service.Start(c.state, s.image.process)
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *session) stopContainer(w http.ResponseWriter, r *http.Request) {
-	if r.URL.RawQuery != "" {
+	if r.URL.RawQuery != "" || r.ContentLength != 0 {
 		failure(w, http.StatusBadRequest, "unsupported container stop options")
 		return
 	}
 	s.mu.Lock()
 	c := s.find(r.PathValue("id"))
-	s.mu.Unlock()
 	if c == nil {
+		s.mu.Unlock()
 		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
 		return
 	}
-	w.WriteHeader(http.StatusNotModified)
+	run := c.run
+	s.mu.Unlock()
+	if run == nil || run.Inspect().Status != "running" {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	run.Stop()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +208,11 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 	if c == nil {
 		s.mu.Unlock()
 		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
+		return
+	}
+	if c.run != nil && c.run.Inspect().Status == "running" {
+		s.mu.Unlock()
+		failure(w, http.StatusConflict, "stop the container before removal")
 		return
 	}
 	i := slices.Index(s.containers, c)

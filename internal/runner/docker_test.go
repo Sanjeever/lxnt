@@ -25,7 +25,7 @@ func apiClient(t *testing.T, cli, prefix string, args ...string) func(...string)
 	if docker == "" {
 		t.Fatal("LXNT_DOCKER is required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	server := exec.CommandContext(ctx, cli, append([]string{"api"}, args...)...)
 	server.Env = append(os.Environ(), "LXNT_DIAGNOSTICS=")
@@ -144,6 +144,48 @@ func checkDocker(t *testing.T, cli string) {
 		out, err = command("network", "ls", "--filter", "label=com.docker.compose.project=lxnt-demo", "--format", "{{.Name}} {{.Driver}}").CombinedOutput()
 		if err != nil || strings.TrimSpace(string(out)) != "lxnt-demo_default lxnt" {
 			t.Fatalf("project network: %s %v", out, err)
+		}
+		out, err = command("compose", "-f", project, "up", "--no-build", "--pull", "never", "--detach").CombinedOutput()
+		if err != nil {
+			t.Fatalf("Compose up: %s %v", out, err)
+		}
+		deadline := time.Now().Add(15 * time.Second)
+		for _, name := range []string{"cache", "queue"} {
+			for {
+				out, err = command("compose", "-f", project, "logs", "--no-color", name).CombinedOutput()
+				if err != nil || time.Now().After(deadline) {
+					t.Fatalf("Compose logs %s: %s %v", name, out, err)
+				}
+				if bytes.Contains(out, []byte("Ready to accept connections")) {
+					break
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+		}
+		out, err = command("compose", "-f", project, "ps", "--services").CombinedOutput()
+		names = strings.Fields(string(out))
+		slices.Sort(names)
+		if err != nil || !slices.Equal(names, []string{"cache", "queue"}) {
+			t.Fatalf("running services: %s %v", out, err)
+		}
+		if out, err := command("rm", "lxnt-demo-cache-1").CombinedOutput(); err == nil || !bytes.Contains(out, []byte("stop the container")) {
+			t.Fatalf("removed a running service: %s %v", out, err)
+		}
+		out, err = command("compose", "-f", project, "stop", "cache").CombinedOutput()
+		if err != nil {
+			t.Fatalf("Compose stop: %s %v", out, err)
+		}
+		out, err = command("container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", "lxnt-demo-cache-1").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "exited 137" {
+			t.Fatalf("stopped container: %s %v", out, err)
+		}
+		out, err = command("logs", "lxnt-demo-cache-1").CombinedOutput()
+		if err != nil || !bytes.Contains(out, []byte("Ready to accept connections")) {
+			t.Fatalf("saved logs: %s %v", out, err)
+		}
+		out, err = command("ps", "--format", "{{.Names}}").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "lxnt-demo-queue-1" {
+			t.Fatalf("remaining service: %s %v", out, err)
 		}
 		out, err = command("compose", "-f", project, "down").CombinedOutput()
 		if err != nil {

@@ -43,6 +43,8 @@ func routes(selected container, s *session) http.Handler {
 			mux.HandleFunc("GET "+prefix+"/images/{path...}", s.image.inspect)
 			mux.HandleFunc("POST "+prefix+"/containers/create", s.createContainer)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", s.inspectContainer)
+			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", s.containerLogs)
+			mux.HandleFunc("POST "+prefix+"/containers/{id}/start", s.startContainer)
 			mux.HandleFunc("POST "+prefix+"/containers/{id}/stop", s.stopContainer)
 			mux.HandleFunc("DELETE "+prefix+"/containers/{id}", s.removeContainer)
 		}

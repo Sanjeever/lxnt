@@ -29,6 +29,12 @@ func (c container) logs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	writeLogs(w, r, func(out, errout io.Writer) error {
+		return s.Logs(c.path, out, errout)
+	})
+}
+
+func writeLogs(w http.ResponseWriter, r *http.Request, send func(io.Writer, io.Writer) error) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || !supportedLogs(query) {
 		failure(w, http.StatusBadRequest, "expected stdout=1 or stderr=1 and tail=all")
@@ -43,7 +49,7 @@ func (c container) logs(w http.ResponseWriter, r *http.Request) {
 	if query.Get("stderr") == "1" {
 		errout = logFrame{w, 2, &started}
 	}
-	if err := s.Logs(c.path, out, errout); err != nil {
+	if err := send(out, errout); err != nil {
 		if started {
 			panic(http.ErrAbortHandler)
 		}

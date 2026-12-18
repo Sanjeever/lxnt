@@ -88,6 +88,15 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 		return 0, err
 	}
 	code, err := execute(dir, owner, p, opts, logLimit, stdout, stderr)
+	code, err = finish(&s, code, err)
+	tmp := filepath.Join(dir, "result.tmp")
+	if writeErr := writeState(tmp, s); writeErr != nil {
+		return code, errors.Join(err, writeErr)
+	}
+	return code, errors.Join(err, os.Rename(tmp, filepath.Join(dir, "result.json")))
+}
+
+func finish(s *State, code uint8, err error) (uint8, error) {
 	switch {
 	case errors.Is(err, linux.ErrStopped):
 		s.Status = "stopped"
@@ -97,11 +106,7 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 	default:
 		s.Status, s.ExitCode = "exited", &code
 	}
-	tmp := filepath.Join(dir, "result.tmp")
-	if writeErr := writeState(tmp, s); writeErr != nil {
-		return code, errors.Join(err, writeErr)
-	}
-	return code, errors.Join(err, os.Rename(tmp, filepath.Join(dir, "result.json")))
+	return code, err
 }
 
 func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, logLimit uint64, stdout, stderr io.Writer) (uint8, error) {
