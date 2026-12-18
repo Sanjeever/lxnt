@@ -48,7 +48,7 @@
 
 `lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量限 32 MiB，解压总量限 48 MiB。
 
-前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。每次运行创建独立内存目录树，最多容纳 2048 项和 48 MiB 只读镜像数据。合并后的目录树须包含父目录。硬链接可指向同层先前出现的普通文件，共享数据和来宾 inode。来宾查找路径时最多跟随 40 个符号链接，按 1000:1000 身份检查权限。新文件继承 setgid 目录的组。
+前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。每次运行创建独立内存目录树，最多容纳 4096 项和 48 MiB 只读镜像数据。合并后的目录树须包含父目录。硬链接可指向同层先前出现的普通文件，共享数据和来宾 inode。来宾查找路径时最多跟随 40 个符号链接，按 1000:1000 身份检查权限。新文件继承 setgid 目录的组。
 
 Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env。无路径的命令从镜像的 PATH 查找。相对路径从 WorkingDir 开始查找。该值须为来宾中已存在且可进入的目录绝对路径，默认为 `/`。入口脚本以简短的 `#!` 行指定来宾解释器时，依次传入解释器的可选参数、脚本路径和剩余命令参数。静态或自行重定位的程序直接运行。对于动态链接的 PIE，运行器在启动和 `execve` 时从来宾目录树解析 PT_INTERP。尚不支持仓库拉取和嵌套索引。
 

@@ -28,7 +28,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
 | `write` | 1 | Write raw bytes to guest stdout, stderr, pipes or writable guest files. Return the actual count, including short writes. |
-| `open`, `close` | 2, 3 | Open guest directories and regular files. Create, truncate and append to in-memory files with umask 0022. The guest tree holds 2048 entries, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
+| `open`, `close` | 2, 3 | Open guest directories and regular files. Create, truncate and append to in-memory files with umask 0022. The guest tree holds 4096 entries, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
 | `stat`, `fstat`, `lstat` | 4, 5, 6 | The guest owns the mode 0755 root. OCI entries retain mode and ownership. `lstat` reports the final link itself. Guest lookup never resolves host paths. |
 | `poll` | 7 | Report regular file and immediate pipe readiness, hangup and invalid descriptors. Unsupported descriptors and waits that would block return ENOSYS. |
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html), `munmap` | 9, 11 | Private anonymous pages and immutable file snapshots. Zero pages and full snapshot pages are copied on first write. PROT_EXEC requires an executable import. Whole pages past EOF fault on access. Fixed mappings can replace dynamic pages. All mapped pages count toward the 64 MiB budget shared with the heap. |

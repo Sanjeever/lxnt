@@ -3,6 +3,8 @@ package oci
 import (
 	"archive/tar"
 	"bytes"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +30,22 @@ func layer(t *testing.T, entries ...entry) []byte {
 		t.Fatal(err)
 	}
 	return b.Bytes()
+}
+
+func TestMergedEntryLimit(t *testing.T) {
+	entries := make([]entry, 4096)
+	for i := range entries {
+		entries[i] = entry{fmt.Sprintf("file%d", i), "", 0444}
+	}
+	layers := [][]byte{layer(t, entries[:2048]...), layer(t, entries[2048:]...)}
+	files, err := assemble(layers)
+	if err != nil || len(files) != len(entries) {
+		t.Fatalf("merged %d entries: %v", len(files), err)
+	}
+	extra := layer(t, entry{"extra", "", 0444})
+	if _, err := assemble(append(layers, extra)); err == nil || !strings.Contains(err.Error(), "4097/4096 entries") {
+		t.Fatalf("expected merged entry limit, got %v", err)
+	}
 }
 
 func TestWhiteoutOrdering(t *testing.T) {

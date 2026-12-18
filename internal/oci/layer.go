@@ -147,7 +147,7 @@ func apply(root map[string]linux.File, data []byte) error {
 		total += len(f.Data)
 	}
 	if len(root) > maxFiles || total > maxRootBytes {
-		return fmt.Errorf("merged image exceeds guest root limits")
+		return fmt.Errorf("merged image exceeds guest root limits: %d/%d entries, %d/%d bytes", len(root), maxFiles, total, maxRootBytes)
 	}
 	return nil
 }

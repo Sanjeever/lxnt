@@ -21,7 +21,7 @@ $LASTEXITCODE
 
 The experimental `--interpreter <path>` option supplies an interpreter for a position-independent executable with PT_INTERP. See [progress](PROGRESS.md) for verified cases.
 
-Use `--file <path>` before the ELF path to copy a regular file into the empty guest root under its basename. Snapshots are read-only and limited to 256 imports and 16 MiB total. The guest can create another 16 MiB of files in memory. Up to 2048 names fit in the root, including imports. Child processes share these files. They disappear when the invocation ends.
+Use `--file <path>` before the ELF path to copy a regular file into the empty guest root under its basename. Snapshots are read-only and limited to 256 imports and 16 MiB total. The guest can create another 16 MiB of files in memory. Up to 4096 names fit in the root, including imports. Child processes share these files. They disappear when the invocation ends.
 
 Arguments following the ELF path are passed to the guest in order. Expect `LXNT` on stdout, `ok` on stderr and exit status 42. Host failures return 125 with a diagnostic on stderr. Set `LXNT_DIAGNOSTICS` to a new file path to keep diagnostics separate, including when a guest exits with 125.
 
