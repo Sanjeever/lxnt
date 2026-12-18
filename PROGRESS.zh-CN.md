@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 用基于 scratch 的 Dockerfile 和固定的 Linux hello ELF 评估 BuildKit。在 Windows CLI 上核对冷、热两次 OCI 构建产物，记录工作节点要求。
+1. [BuildKit 探测](https://github.com/Sanjeever/lxnt/actions/runs/50252689537)和本机 Windows 完整验证已通过。[外部 Linux 工作节点](docs/architecture.zh-CN.md#外部镜像构建)使用 Buildx 0.39.1 和 BuildKit 0.35.2。首次构建和 COPY 命中缓存后均生成清单 `6cca8f78…`。两次 CLI 运行均与 hello 一致（退出码 42）。Phase 7 验收前待确认固定清单摘要后的 main CI。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

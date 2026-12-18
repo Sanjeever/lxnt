@@ -12,6 +12,7 @@
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 29 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
 | `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox、13 个 Alpine 用例、Docker CLI 和 Compose 资源查询。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
+| `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | 使用 Windows CLI 运行两份外部 [BuildKit](#buildkit) 产物，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
 
@@ -83,6 +84,12 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 客户端按名称和完整 ID 查询 `hello` 服务，核对清单引用、配置摘要、退出状态 42 和运行标志。查询未知名称和复用同一目录的新服务均须失败。
 
 `docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。暂不支持还原两路时序、跟随、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
+
+## BuildKit
+
+[工作流](../.github/workflows/linux-reference.yml)在新建的[外部 Linux 工作节点](architecture.zh-CN.md#外部镜像构建)上构建两次 [scratch Dockerfile](../test/buildkit/Dockerfile)。作业核对仓库内 hello ELF 的摘要，将时间戳固定为 Unix 纪元起点，检查第二次 COPY 命中缓存并比较清单摘要。Windows 核对两个镜像的固定清单摘要、用户、命令和 ELF 字节。两次 CLI 运行的标准输出、标准错误和退出码 42 均须与 Linux 一致。
+
+使用 `gh run download <run-id> -n buildkit -D .tmp/linux/buildkit` 将可信运行的 `buildkit` 产物下载到新目录。将该目录传给 `-BuildKitLayouts`。常规离线检查沿用仓库内的基准 ZIP。
 
 ## 差分测试
 

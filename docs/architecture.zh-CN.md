@@ -56,8 +56,12 @@ Linux amd64 镜像将 Entrypoint 和 Cmd 组合为参数，传入 Env，要求�
 
 ## 从运行器到容器引擎
 
-本地 CLI 直接调用引擎操作。未来的 Docker Engine API 适配层将不同版本的请求转换为同一组操作，在客户端需要时保持运行。可选的桌面客户端复用该接口。
+本地 CLI 直接调用运行器。按需启动的 Docker API 适配层将 API 1.47 请求转换为服务操作。每个 Windows 管道会话持有一个经校验的镜像、一个网络和最多两个独立的解释器实例。Compose 可在宿主侧按服务名查询映射的回环地址。来宾套接字仍局限于各自的执行环境。
 
 引擎负责解析镜像仓库引用、校验镜像层、准备独立可写存储，以及管理端口、挂载和任务生命周期。运行时接收进程配置和明确指定的资源。系统调用处理逻辑无需了解镜像格式和 HTTP 协议。
 
-选定构建方案前，用可复现的 Dockerfile 构建任务评估已有 OCI 工具和 BuildKit。记录宿主要求、许可条件、产物兼容性和空闲成本。若构建需要独立 Linux 工作节点，明确标注该依赖。
+## 外部镜像构建
+
+[构建测试](testing.zh-CN.md#buildkit)在独立 Linux 工作节点上使用 Docker Buildx 和 [docker-container 驱动](https://docs.docker.com/build/builders/drivers/docker-container/)。作业按镜像摘要启动 [BuildKit v0.35.2](https://github.com/moby/buildkit/blob/v0.35.2/LICENSE)（Apache-2.0），两次导出后移除构建器。工作节点需要 Docker Engine 和镜像仓库访问权限。LXNT 不分发构建器二进制文件，Windows 上无需常驻构建服务。
+
+[OCI 导出器](https://docs.docker.com/build/exporters/oci-docker/)关闭来源证明和 SBOM 证明，直接导出 Linux amd64 镜像清单。现有加载器验证配置和 gzip 层。实验覆盖从 scratch 开始的外部构建。Windows 本机构建、Docker API 构建、RUN 步骤、嵌套索引和通用基础镜像仍待验证。

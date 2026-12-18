@@ -56,8 +56,12 @@ The Linux amd64 profile combines Entrypoint and Cmd, passes Env and requires a c
 
 ## From runner to engine
 
-The local CLI should call engine operations directly. A future Docker Engine API adapter will translate versioned requests into the same operations. The adapter can stay up while clients need it. An optional desktop client should reuse that interface.
+The local CLI calls the runner directly. The on-demand Docker API adapter translates API 1.47 requests into service operations. A Windows pipe session owns a verified image, one network and at most two independent interpreter runs. Compose resolves published loopback addresses by service name on the host. Guest sockets remain private to each invocation.
 
 The engine will resolve registry references, check image layers, prepare private writable storage and manage ports, mounts and task lifetimes. The runtime receives a process configuration and explicit resources. Keep image formats and HTTP details out of syscall handlers.
 
-Evaluate existing OCI tooling and BuildKit against a reproducible Dockerfile build before committing to an integration. Record host requirements, licensing, output compatibility and idle cost. A build that needs a separate Linux worker must be identified as such.
+## External image builds
+
+The [build test](testing.md#buildkit) uses Docker Buildx with the [docker-container driver](https://docs.docker.com/build/builders/drivers/docker-container/) on a separate Linux worker. It starts [BuildKit v0.35.2](https://github.com/moby/buildkit/blob/v0.35.2/LICENSE) (Apache-2.0) by image digest and removes the builder after both exports. The worker needs Docker Engine and registry access. LXNT distributes no builder binaries and starts no idle build service on Windows.
+
+The [OCI exporter](https://docs.docker.com/build/exporters/oci-docker/) provides a direct Linux amd64 manifest with provenance and SBOM attestations disabled. The existing loader verifies its config and gzip layer. This experiment covers an external build from scratch. A local Windows builder, Docker API builds, RUN steps, nested indexes and general base images remain open.

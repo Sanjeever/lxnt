@@ -12,6 +12,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 29 Linux fixtures including a two-layer OCI image and check malformed input. |
 | `.\verify.ps1 -Full` | Include ten static BusyBox cases, thirteen Alpine cases, Docker CLI and Compose discovery. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
+| `.\verify.ps1 -BuildKitLayouts .tmp/linux/buildkit` | Run both external [BuildKit](#buildkit) exports with the Windows CLI. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
 
@@ -83,6 +84,12 @@ With `api --pipe --image`, Compose creates the default network and two container
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.
 
 `docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. Cross-stream timing, follow, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
+
+## BuildKit
+
+The [workflow](../.github/workflows/linux-reference.yml) builds the [scratch Dockerfile](../test/buildkit/Dockerfile) twice on a fresh [external Linux worker](architecture.md#external-image-builds). It checks the bundled hello ELF digest, fixes timestamps to epoch zero, checks that the second COPY step is cached and compares manifest digests. Windows verifies the pinned manifest, user, command and ELF bytes in both layouts. Both CLI runs must match the Linux stdout, stderr and exit 42.
+
+Download the `buildkit` artifact from a trusted run to a new directory with `gh run download <run-id> -n buildkit -D .tmp/linux/buildkit`. Pass that directory to `-BuildKitLayouts`. The normal offline checks use the existing reference ZIPs.
 
 ## Differential tests
 

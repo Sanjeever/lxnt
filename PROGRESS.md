@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Evaluate BuildKit with a scratch Dockerfile and the pinned Linux hello ELF. Check the cold and warm OCI exports on the Windows CLI and record worker requirements.
+1. [BuildKit probe](https://github.com/Sanjeever/lxnt/actions/runs/50252689537) and local Windows full verification passed. The [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). Confirm main CI with the pinned manifest before Phase 7 acceptance.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits
