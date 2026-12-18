@@ -2,6 +2,7 @@ package service
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -40,6 +41,12 @@ func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.
 func (v *Volume) Close() error { return v.lock.Close() }
 
 const volumeFormat = "lxnt-volume-v1"
+
+// 文件注释记录来宾身份。旧卷中的空注释沿用加载时的来宾身份。
+type volumeOwner struct {
+	UID *uint32 `json:"uid"` // 来宾文件的用户编号
+	GID *uint32 `json:"gid"` // 来宾文件的组编号
+}
 
 func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	path := filepath.Join(v.dir, "files.zip")
@@ -89,7 +96,15 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		if uint64(len(data)) != item.UncompressedSize64 {
 			return nil, fmt.Errorf("invalid volume file size for %q", name)
 		}
-		root = append(root, linux.File{Name: name, Data: data, Mode: uint32(mode), Created: true})
+		f := linux.File{Name: name, Data: data, Mode: uint32(mode), Created: true}
+		if item.Comment != "" {
+			var owner volumeOwner
+			if json.Unmarshal([]byte(item.Comment), &owner) != nil || owner.UID == nil || owner.GID == nil {
+				return nil, fmt.Errorf("invalid volume owner for %q", name)
+			}
+			f.Owner = &linux.Owner{UID: *owner.UID, GID: *owner.GID}
+		}
+		root = append(root, f)
 		seen[name] = true
 		remaining -= uint64(len(data))
 	}
@@ -134,6 +149,13 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		}
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
 		h.SetMode(os.FileMode(f.Mode))
+		if f.Owner != nil {
+			raw, err := json.Marshal(volumeOwner{UID: &f.Owner.UID, GID: &f.Owner.GID})
+			if err != nil {
+				return err
+			}
+			h.Comment = string(raw)
+		}
 		entry, err := w.CreateHeader(h)
 		if err != nil {
 			return err

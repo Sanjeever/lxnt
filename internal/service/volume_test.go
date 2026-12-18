@@ -1,6 +1,7 @@
 package service
 
 import (
+	"archive/zip"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -55,7 +56,8 @@ func TestVolumeDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, linux.File{Name: "work/item", Created: true, Data: []byte("saved"), Mode: 0600},
+	owner := linux.Owner{UID: 812, GID: 34}
+	files = append(files, linux.File{Name: "work/item", Created: true, Data: []byte("saved"), Mode: 0600, Owner: &owner},
 		linux.File{Name: "item", Created: true}, linux.File{Name: "work2/other", Created: true})
 	if err := v.Save(files); err != nil {
 		t.Fatal(err)
@@ -70,6 +72,37 @@ func TestVolumeDirectory(t *testing.T) {
 	defer again.Close()
 	if len(got) != len(root)+1 || got[len(root)].Name != "work/item" || string(got[len(root)].Data) != "saved" {
 		t.Fatal("volume did not restore exactly its own files")
+	}
+	if f := got[len(root)]; f.Owner == nil || *f.Owner != owner || f.Mode != 0600 {
+		t.Fatalf("volume lost guest ownership or permissions: %+v", f)
+	}
+}
+
+func TestRejectIncompleteVolumeOwner(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := OpenVolume(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	if err := w.SetComment(volumeFormat); err != nil {
+		t.Fatal(err)
+	}
+	h := &zip.FileHeader{Name: "entry", Comment: `{"uid":0}`}
+	h.SetMode(0600)
+	if _, err := w.CreateHeader(h); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "files.zip"), buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.load(nil); err == nil {
+		t.Fatal("accepted partial owner")
 	}
 }
 

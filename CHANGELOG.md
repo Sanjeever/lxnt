@@ -6,6 +6,8 @@
 
 ### Added
 
+- Persist each volume file's guest UID and GID across container replacement. Older archives without owner metadata retain their previous behavior.
+
 - Use `api --pipe --volume-root <dir> --allow-pull ...` to create an anonymous disk volume with Docker CLI and reuse it across containers in the session. Pulled images can publish a fixed IPv4 loopback port.
 
 - Run a verified image's original command with `docker run --rm -i` through a Windows pipe. LXNT forwards stdin, separates stdout and stderr and removes the container after exit.

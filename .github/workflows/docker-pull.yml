@@ -32,7 +32,6 @@ jobs:
           fi
           bash test/reference/official-alpine.sh linux
       - name: Record the Redis save and recovery replies
-        if: github.event_name == 'workflow_dispatch'
         run: |
           bash test/reference/official-redis.sh linux
           digest=$(sed -n 's/^digest=//p' test/reference/official-redis.sh)
@@ -40,7 +39,6 @@ jobs:
           trap 'docker rm -v "$container"' EXIT
           docker cp -a "$container:/data" - | tar --numeric-owner -tvf -
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'workflow_dispatch'
         with:
           name: redis-replies
           path: .tmp/official-redis/*.replies
@@ -76,11 +74,10 @@ jobs:
           name: alpine-streams
           path: .tmp/linux
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: github.event_name == 'workflow_dispatch'
         with:
           name: redis-replies
           path: .tmp/official-redis
-      - name: Pull the pinned images into a fresh pipe session
+      - name: Pull all three images and compare Alpine and Redis with Linux
         shell: bash
         run: |
           set -euo pipefail
@@ -139,7 +136,6 @@ jobs:
           remaining=$("$docker" ps -aq)
           test -z "$remaining"
           test "$failed" = 0
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
-            PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-redis.sh docker
-            test -z "$(ls -A .tmp/volumes)"
-          fi
+          PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-redis.sh docker
+          volumes=$(ls -A .tmp/volumes)
+          test -z "$volumes"
