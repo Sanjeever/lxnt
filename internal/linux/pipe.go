@@ -85,6 +85,14 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 type pipe struct {
 	data             bytes.Buffer
 	readers, writers int
+	async            bool
+	owner            *signalQueue
+}
+
+func (p *pipe) notifyInput() {
+	if p.async && p.owner != nil && p.readers != 0 {
+		p.owner.pending |= 1 << (sigIO - 1)
+	}
 }
 
 func (p *pipe) ref(kind descriptor, delta int) {

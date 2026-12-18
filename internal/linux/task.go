@@ -70,6 +70,7 @@ const (
 	sysGetegid       = 108
 	sysGetppid       = 110
 	sysGetgroups     = 115
+	sysRtSigpending  = 127
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
@@ -140,6 +141,7 @@ type Task struct {
 	parent         int32
 	children       []childExit
 	actions        [64]signalAction
+	inbox          *signalQueue
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
@@ -264,6 +266,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysArchPrctl:
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
+	case sysRtSigpending:
+		complete(r, t.sigpending(c.args[0], c.args[1]))
 	case sysRtSigaction:
 		complete(r, t.sigaction(int32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysRtSigprocmask:

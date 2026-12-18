@@ -122,6 +122,7 @@ func (t *Task) writeStream(f *openFile, vectors []buffer) (int64, error) {
 			return efault, nil
 		}
 		p.data.Write(b)
+		p.notifyInput()
 		written += int64(n)
 		if n < v.size {
 			break

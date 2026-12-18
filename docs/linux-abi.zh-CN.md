@@ -74,6 +74,7 @@
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |
+| `rt_sigpending` | 127 | 查询 AF_UNIX 流套接字对产生的被屏蔽 SIGIO。FIOASYNC 和 F_SETOWN 启用面向调用进程的输入和对端关闭通知。F_GETOWN 查询来宾所有者。未屏蔽且未忽略的 SIGIO 会停止执行并报告诊断。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
 | `futex` | 202 | 支持同一进程内无超时的 WAIT 和 WAKE，包括私有标志。值不匹配时返回 EAGAIN。无可运行线程时报告诊断。 |

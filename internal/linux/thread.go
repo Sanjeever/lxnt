@@ -77,7 +77,7 @@ func (t *Task) exitThread() error {
 // NextThread 轮转至下一个可执行线程。所有线程都在等待时不伪造唤醒。
 func (t *Task) NextThread() (int32, error) {
 	if len(t.threads) == 0 && !t.waiting {
-		return t.tid, nil
+		return t.tid, t.checkSignals()
 	}
 	start := slices.Index(t.threads, t.thread) + 1
 	for {
@@ -99,7 +99,7 @@ func (t *Task) NextThread() (int32, error) {
 				next.pollWait = nil
 			}
 			t.thread = next
-			return next.tid, nil
+			return next.tid, t.checkSignals()
 		}
 		if until.IsZero() {
 			return 0, errors.New("all guest threads are waiting on futexes")

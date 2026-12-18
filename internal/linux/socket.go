@@ -59,6 +59,7 @@ func (s *tcpStream) ref(delta int) {
 	if s.rx != nil {
 		s.rx.readers = 0
 		s.tx.writers = 0
+		s.tx.notifyInput()
 	}
 	if s.root == nil {
 		return
@@ -206,6 +207,7 @@ func (t *Task) socketCall(c call) int64 {
 			return enosys
 		}
 		s.tx.writers = 0
+		s.tx.notifyInput()
 		return 0
 	case sysGetpeername:
 		if s.peer == 0 {

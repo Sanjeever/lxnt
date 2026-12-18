@@ -1,13 +1,50 @@
 package linux
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"errors"
+)
 
 const (
 	sigBlock    = 0
 	sigUnblock  = 1
 	sigSetMask  = 2
 	unblockable = 1<<(9-1) | 1<<(19-1) // SIGKILL、SIGSTOP
+	sigIO       = 29
 )
+
+// 异步通知只保留所属进程的信号队列，避免延长整个地址空间的生命周期。
+type signalQueue struct {
+	pid     int32
+	pending uint64
+}
+
+func (t *Task) checkSignals() error {
+	if t.inbox == nil || t.inbox.pending == 0 {
+		return nil
+	}
+	if t.actions[sigIO-1].handler == 1 {
+		t.inbox.pending &^= 1 << (sigIO - 1)
+	}
+	if t.inbox.pending&^t.blocked != 0 {
+		return errors.New("guest SIGIO delivery is unsupported")
+	}
+	return nil
+}
+
+func (t *Task) sigpending(addr, size uint64) int64 {
+	var b [8]byte
+	if size > uint64(len(b)) {
+		return einval
+	}
+	if t.inbox != nil {
+		binary.LittleEndian.PutUint64(b[:], t.inbox.pending&t.blocked)
+	}
+	if t.Memory.Write(addr, b[:size]) != nil {
+		return efault
+	}
+	return 0
+}
 
 // x86-64 内核 ABI 中处理器和恢复入口均为来宾地址。
 type signalAction struct {

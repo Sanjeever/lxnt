@@ -8,6 +8,39 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestPairAsyncInput(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socketpair(afUnix, sockStream|sockNonblock, 0, 0) != 0 || task.dup2(3, 5) != 5 {
+		t.Fatal("socketpair")
+	}
+	mem[8] = 1
+	if task.ioctl(5, 0x5452, 8) != 0 || task.fcntl(3, 3, 0) != 2|0x800|0x2000 ||
+		task.fcntl(3, 8, 1) != 0 || task.fcntl(5, 9, 0) != 1 {
+		t.Fatal("FIOASYNC or F_SETOWN")
+	}
+	task.blocked = 1 << 28
+	if n, err := task.write(4, 8, 1); n != 1 || err != nil {
+		t.Fatalf("write: %d %v", n, err)
+	}
+	r := cpu.Registers{cpu.RAX: 127, cpu.RDI: 16, cpu.RSI: 8}
+	if _, exit, err := task.Handle(&r); err != nil || exit || r[cpu.RAX] != 0 || binary.LittleEndian.Uint64(mem[16:]) != 1<<28 {
+		t.Fatalf("missing pending SIGIO: %x %v", mem[16:24], err)
+	}
+	task.blocked = 0
+	if _, err := task.NextThread(); err == nil {
+		t.Fatal("silently dropped unblocked SIGIO")
+	}
+	task.actions[sigIO-1].handler = 1
+	if _, err := task.NextThread(); err != nil || task.inbox.pending != 0 {
+		t.Fatal("ignored SIGIO still pending")
+	}
+	clear(mem[8:12])
+	if task.ioctl(3, 0x5452, 8) != 0 || task.fcntl(5, 3, 0) != 2|0x800 || task.fcntl(3, 8, 0) != 0 || task.fcntl(5, 9, 0) != 0 {
+		t.Fatal("disable asynchronous input")
+	}
+}
+
 func TestLocalSocketPair(t *testing.T) {
 	mem := make(data, 32)
 	task := NewTask(mem, io.Discard, io.Discard)

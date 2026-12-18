@@ -72,6 +72,7 @@ const (
 	enospc        = -28
 	appendFlag    = 0x400
 	nonblockFlag  = 0x800
+	asyncFlag     = 0x2000
 	largefileFlag = 0x8000
 	cloexecFlag   = 0x80000
 )
@@ -226,22 +227,28 @@ func (t *Task) close(fd uint32) int64 {
 }
 
 func (t *Task) ioctl(fd, request uint32, addr uint64) int64 {
-	const fionbio = 0x5421
+	const fionbio, fioasync = 0x5421, 0x5452
 	if t.descriptor(fd) == closedFD {
 		return ebadf
 	}
-	if request != fionbio {
+	flag := uint32(nonblockFlag)
+	if request == fioasync {
+		flag = asyncFlag
+		if s := t.fds[fd].stream; s == nil || !s.localPair {
+			return enosys
+		}
+	} else if request != fionbio {
 		return enotty
 	}
 	var on [4]byte
 	if t.Memory.Read(addr, on[:]) != nil {
 		return efault
 	}
-	var flag uint64
+	flags := t.fds[fd].flags &^ flag
 	if binary.LittleEndian.Uint32(on[:]) != 0 {
-		flag = nonblockFlag
+		flags |= flag
 	}
-	return t.fcntl(fd, 4, flag)
+	return t.fcntl(fd, 4, uint64(flags))
 }
 
 func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
@@ -262,11 +269,40 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		t.fds[fd].cloexec = arg&1 != 0
 	case 4: // F_SETFL
 		entry := t.fds[fd].openFile
+		mutable := uint32(nonblockFlag)
+		if entry.stream != nil && entry.stream.localPair {
+			mutable |= asyncFlag
+		}
 		// musl 可附带 O_LARGEFILE。F_SETFL 不改访问模式和该标志。
-		if entry.stream == nil && entry.pipe == nil || uint32(arg)&^(nonblockFlag|largefileFlag|3) != 0 {
+		if entry.stream == nil && entry.pipe == nil || uint32(arg)&^(mutable|largefileFlag|3) != 0 {
 			return enosys
 		}
-		entry.flags = entry.flags&^nonblockFlag | uint32(arg)&nonblockFlag
+		entry.flags = entry.flags&^mutable | uint32(arg)&mutable
+		if mutable&asyncFlag != 0 {
+			entry.stream.rx.async = entry.flags&asyncFlag != 0
+		}
+	case 8, 9: // F_SETOWN, F_GETOWN
+		s := t.fds[fd].stream
+		if s == nil || !s.localPair {
+			return enosys
+		}
+		if cmd == 9 {
+			if s.rx.owner != nil {
+				return int64(s.rx.owner.pid)
+			}
+			return 0
+		}
+		switch int32(arg) {
+		case 0:
+			s.rx.owner = nil
+		case t.pid:
+			if t.inbox == nil {
+				t.inbox = &signalQueue{pid: t.pid}
+			}
+			s.rx.owner = t.inbox
+		default:
+			return enosys
+		}
 	case 3: // F_GETFL
 		return int64(t.fds[fd].flags)
 	default:
