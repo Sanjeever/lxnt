@@ -16,7 +16,7 @@
 
 ## Next actions
 
-1. Implement pipe readiness for `poll`. Two children run locally, but the shell `read` builtin stops at poll (ENOSYS). Compare bytes, redirected streams and wait status with Linux.
+1. Compare the two-child pipeline `printf "LXNT\n" | { read line && echo "$line" >&2 && echo done && exit 37; }` with Linux. Local output is `done\n` on stdout and `LXNT\n` on stderr, status 37.
 2. The external cat pipeline stops at `open("result.bin", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666)` with EINVAL. Implement guest file creation and execve.
 
 ## Pending verification

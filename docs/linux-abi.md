@@ -28,6 +28,7 @@ Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the progra
 | `write` | 1 | Write raw bytes to guest stdout or stderr. Return the actual count, including short writes. |
 | `open`, `close` | 2, 3 | Open the guest root or a regular file read-only. Each task has up to 1024 descriptors and reuses the lowest free number. |
 | `stat`, `fstat`, `lstat` | 4, 5, 6 | The guest root doubles as the working directory. Regular files are mode 0444 snapshots. Guest lookup never resolves host paths. |
+| `poll` | 7 | Report immediate guest pipe readiness, hangup and invalid descriptors. Unsupported descriptors and waits that would block return ENOSYS. |
 | `mmap`, `munmap` | 9, 11 | Private anonymous data pages between the image and stack, including PROT_NONE guards. Fixed mappings can replace dynamic pages. The 64 MiB budget is shared with the heap. |
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |

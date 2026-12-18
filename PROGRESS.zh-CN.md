@@ -16,7 +16,7 @@
 
 ## 下一步
 
-1. 实现 `poll` 管道就绪检查。本机两个子进程均能执行，但 shell 内建 `read` 调用 poll 时返回 ENOSYS。对照 Linux 核对数据、重定向输出和等待状态。
+1. 对照 Linux 验证双子进程管道 `printf "LXNT\n" | { read line && echo "$line" >&2 && echo done && exit 37; }`。本机标准输出为 `done\n`，标准错误为 `LXNT\n`，退出 37。
 2. 外部 cat 管道执行到 `open("result.bin", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666)` 返回 EINVAL。实现来宾文件创建和 execve。
 
 ## 待验证

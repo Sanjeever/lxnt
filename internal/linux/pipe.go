@@ -8,6 +8,67 @@ import (
 
 const pipeCapacity = 64 << 10
 
+// poll 仅处理可立即确定结果的来宾管道，不阻塞宿主。
+func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
+	const (
+		in      = 0x001 | 0x040
+		out     = 0x004 | 0x100
+		pollErr = 0x008
+		hup     = 0x010
+		invalid = 0x020
+	)
+	if count > uint32(len(t.fds)) {
+		return einval
+	}
+	raw := t.buf[:count*8]
+	if err := t.Memory.Read(addr, raw); err != nil {
+		return efault
+	}
+	var ready int64
+	for i := 0; i < len(raw); i += 8 {
+		fd := binary.LittleEndian.Uint32(raw[i:])
+		events := binary.LittleEndian.Uint16(raw[i+4:])
+		var result uint16
+		if int32(fd) >= 0 {
+			switch t.descriptor(fd) {
+			case closedFD:
+				result = invalid
+			case pipeReadFD:
+				p := t.fds[fd].pipe
+				if p.data.Len() > 0 {
+					result = events & in
+				}
+				if p.writers == 0 {
+					result |= hup
+				}
+			case pipeWriteFD:
+				p := t.fds[fd].pipe
+				if p.data.Len() < pipeCapacity {
+					result = events & out
+				}
+				if p.readers == 0 {
+					result |= pollErr
+				}
+			default:
+				return enosys
+			}
+		}
+		if result != 0 {
+			ready++
+		}
+		binary.LittleEndian.PutUint16(raw[i+6:], result)
+	}
+	if ready == 0 && timeout != 0 {
+		return enosys
+	}
+	for i := 6; i < len(raw); i += 8 {
+		if err := t.Memory.Write(addr+uint64(i), raw[i:i+2]); err != nil {
+			return efault
+		}
+	}
+	return ready
+}
+
 type pipe struct {
 	data             bytes.Buffer
 	readers, writers int

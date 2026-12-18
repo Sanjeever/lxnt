@@ -6,6 +6,33 @@ import (
 	"testing"
 )
 
+func TestPollPipes(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.pipe(40) != 0 {
+		t.Fatal("pipe")
+	}
+	for i, fd := range []uint32{3, 4, 5, ^uint32(0)} {
+		binary.LittleEndian.PutUint32(mem[i*8:], fd)
+		binary.LittleEndian.PutUint16(mem[i*8+4:], 5)
+		binary.LittleEndian.PutUint16(mem[i*8+6:], 0xffff)
+	}
+	if task.poll(0, 1, 0) != 0 || task.poll(0, 1, -1) != enosys || task.poll(0, 4, -1) != 2 ||
+		mem[6] != 0 || mem[14] != 4 || mem[22] != 32 || mem[30] != 0 {
+		t.Fatalf("events: %x", mem[:32])
+	}
+	if n, err := task.write(4, 40, 1); n != 1 || err != nil || task.close(4) != 0 ||
+		task.poll(0, 1, -1) != 1 || mem[6] != 17 {
+		t.Fatal("POLLIN and POLLHUP")
+	}
+	if n, err := task.read(3, 40, 1); n != 1 || err != nil || task.poll(0, 1, 0) != 1 || mem[6] != 16 {
+		t.Fatal("drained pipe")
+	}
+	if task.poll(0, 1025, 0) != einval || task.poll(57, 1, 0) != efault {
+		t.Fatal("invalid poll range")
+	}
+}
+
 func TestPipeLifetime(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)
