@@ -38,6 +38,19 @@ jobs:
           container=$(docker create "docker.io/library/redis@$digest")
           trap 'docker rm -v "$container"' EXIT
           docker cp -a "$container:/data" - | tar --numeric-owner -tvf -
+      - name: Record the nginx pages before and after reload
+        if: github.event_name == 'workflow_dispatch'
+        run: bash test/reference/official-nginx.sh linux full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: nginx-pages
+          path: |
+            .tmp/official-nginx/page*
+            .tmp/official-nginx/mounted/page*
+            .tmp/official-nginx/mounted/index.html
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: redis-replies
@@ -77,6 +90,11 @@ jobs:
         with:
           name: redis-replies
           path: .tmp/official-redis
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: nginx-pages
+          path: .tmp/official-nginx
       - name: Pull all three images and compare Alpine and Redis with Linux
         shell: bash
         run: |
@@ -139,3 +157,6 @@ jobs:
           PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-redis.sh docker
           volumes=$(ls -A .tmp/volumes)
           test -z "$volumes"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            PATH="$PWD/.tmp/docker-client/docker:$PATH" bash test/reference/official-nginx.sh docker full
+          fi

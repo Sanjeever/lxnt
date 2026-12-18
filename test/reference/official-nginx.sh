@@ -45,6 +45,18 @@ case "${1:-}" in
     fi
     run=(docker start -a "$state")
     ;;
+  docker)
+    [[ $DOCKER_HOST == npipe:////./pipe/lxnt-* ]]
+    out=$(mktemp -d .tmp/docker-nginx-XXXXXX)
+    state=lxnt-nginx-$check
+    cli=docker
+    export MSYS_NO_PATHCONV=1
+    run=(docker run --name "$state" -p 127.0.0.1:18080:80)
+    if [[ $check == mounted ]]; then
+      run+=(--mount "type=bind,src=$(cygpath -aw "$ref/index.html"),dst=$target,readonly")
+    fi
+    run+=("$image")
+    ;;
   lxnt)
     mkdir -p .tmp/lxnt-nginx
     out=$(mktemp -d .tmp/lxnt-nginx/run-XXXXXX)
@@ -59,7 +71,7 @@ case "${1:-}" in
     fi
     run+=(--digest "$digest" "$layout")
     ;;
-  *) echo "Usage: $0 linux|lxnt [startup|lifecycle|full]" >&2; exit 2 ;;
+  *) echo "Usage: $0 linux|lxnt|docker [startup|lifecycle|full]" >&2; exit 2 ;;
 esac
 
 send_signal() {
@@ -98,13 +110,17 @@ if wait_log 'start worker process [0-9]'; then
   done
 fi
 if kill -0 "$pid" 2>/dev/null; then
-  if [[ $1 == linux || $ok == 3 ]]; then
+  if [[ $cli == docker || $ok == 3 ]]; then
     if send_signal QUIT; then
       for ((i=0; i<300; i++)); do
         if ! kill -0 "$pid" 2>/dev/null; then break; fi
         sleep 0.1
       done
     fi
+  fi
+  if [[ $1 == docker ]] && kill -0 "$pid" 2>/dev/null; then
+    echo 'nginx still running after QUIT' >&2
+    docker stop "$state" || kill "$pid"
   fi
   if [[ $1 == lxnt ]] && kill -0 "$pid" 2>/dev/null; then
     # stop 取消解释器，用于清理，不能证明来宾已优雅退出。
@@ -138,7 +154,7 @@ for n in "${requests[@]}"; do
   else
     grep -Fq '<title>Welcome to nginx!</title>' "$out/page$n"
   fi
-  if [[ $1 == lxnt ]]; then cmp "$ref/page$n" "$out/page$n"; fi
+  if [[ $1 != linux ]]; then cmp "$ref/page$n" "$out/page$n"; fi
 done
 cmp "$out/page1" "$out/page2"
 bytes=$(wc -c <"$out/page1")
@@ -164,9 +180,17 @@ if [[ $check != startup ]]; then
   cmp "$out/stdout" "$out/logs"
   cmp "$out/stderr" "$out/errors"
 fi
-if [[ $1 == linux ]]; then
+if [[ $cli == docker ]]; then
   test "$status" = 0
   test "$(docker inspect -f '{{.State.ExitCode}}' "$state")" = 0
+  if [[ $1 == docker ]]; then
+    if [[ $check == mounted ]]; then
+      docker inspect "$state" | jq -e --arg target "$target" '.[0].Mounts | any(.Destination == $target and .RW == false)'
+    fi
+    docker rm "$state"
+    remaining=$(docker ps -aq)
+    test -z "$remaining"
+  fi
 else
   if [[ $check == startup ]]; then test "$status" = 137; fi
   echo '127.0.0.1:18080' | diff -u - "$out/diag"
