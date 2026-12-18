@@ -2,11 +2,14 @@ package dockerapi
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/service"
 )
 
 type eventActor struct {
@@ -15,6 +18,9 @@ type eventActor struct {
 }
 
 type event struct {
+	Status       string `json:"status,omitempty"`
+	ID           string `json:"id,omitempty"`
+	From         string `json:"from,omitempty"`
 	Type, Action string
 	Actor        eventActor
 	Scope        string `json:"scope"`
@@ -45,6 +51,29 @@ func (s *session) networkEvent(action string) {
 	s.history.publish(event{Type: "network", Action: action, Actor: eventActor{n.ID, map[string]string{
 		"name": n.Name, "type": n.Driver,
 	}}})
+}
+
+func (s *session) containerEvent(c *managed, action string, code *uint8) {
+	attrs := make(map[string]string, len(c.state.Labels)+3)
+	maps.Copy(attrs, c.state.Labels)
+	attrs["name"], attrs["image"] = c.name, c.state.Digest
+	if code != nil {
+		attrs["exitCode"] = strconv.Itoa(int(*code))
+	}
+	s.history.publish(event{
+		Type: "container", Action: action, Actor: eventActor{c.state.ID, attrs},
+		Status: action, ID: c.state.ID, From: c.state.Digest,
+	})
+}
+
+// 执行结束、停止和移除可能同时观察到退出。会话锁保证 die 只发一次且先于 destroy。
+func (s *session) reportExit(c *managed, state service.State) {
+	if c.exitReported {
+		return
+	}
+	_, code := outcome(state)
+	s.containerEvent(c, "die", code)
+	c.exitReported = true
 }
 
 type eventOptions struct {

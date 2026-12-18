@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -220,6 +222,7 @@ func checkDocker(t *testing.T, cli string) {
 		if err != nil {
 			t.Fatalf("Compose down: %s %v", out, err)
 		}
+		checkComposeEvents(t, command, ref)
 		out, err = command("network", "ls", "-q").CombinedOutput()
 		if err != nil || len(out) != 0 {
 			t.Fatalf("remaining networks: %s %v", out, err)
@@ -353,5 +356,53 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	if out, err := client("logs", "demo"); err == nil || strings.Contains(out, "LXNT\n") {
 		t.Fatalf("exposed replacement logs: %s", out)
+	}
+}
+
+func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref string) {
+	t.Helper()
+	now := time.Now()
+	until := fmt.Sprintf("%d.%09d", now.Unix(), now.Nanosecond())
+	out, err := command("events", "--since", "0", "--until", until, "--format", "{{json .}}",
+		"--filter", "type=container", "--filter", "type=network", "--filter", "event=create",
+		"--filter", "event=start", "--filter", "event=die", "--filter", "event=destroy").CombinedOutput()
+	if err != nil {
+		t.Fatalf("Docker events: %s %v", out, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	ids := make(map[string]string)
+	actions := make(map[string][]string)
+	for {
+		var e struct {
+			Type, Action string
+			Actor        struct {
+				ID         string
+				Attributes map[string]string
+			}
+		}
+		if err := dec.Decode(&e); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("Docker event: %s %v", out, err)
+		}
+		a := e.Actor.Attributes
+		name := a["name"]
+		if len(e.Actor.ID) != 64 || ids[name] != "" && ids[name] != e.Actor.ID {
+			t.Fatalf("event identity: %+v", e)
+		}
+		ids[name] = e.Actor.ID
+		actions[name] = append(actions[name], e.Action)
+		if e.Type == "network" && name == "lxnt-demo_default" {
+			continue
+		}
+		if e.Type != "container" || a["image"] != ref || a["com.docker.compose.project"] != "lxnt-demo" ||
+			name != "lxnt-demo-"+a["com.docker.compose.service"]+"-1" || e.Action == "die" && a["exitCode"] != "137" {
+			t.Fatalf("Compose event: %+v", e)
+		}
+	}
+	want := []string{"create", "start", "die", "destroy"}
+	if len(actions) != 3 || !slices.Equal(actions["lxnt-demo_default"], []string{"create", "destroy"}) ||
+		!slices.Equal(actions["lxnt-demo-cache-1"], want) || !slices.Equal(actions["lxnt-demo-queue-1"], want) {
+		t.Fatalf("Compose lifecycle: %v", actions)
 	}
 }

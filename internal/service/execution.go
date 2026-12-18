@@ -81,6 +81,10 @@ func (e *Execution) Inspect() State {
 
 func (e *Execution) Stop() {
 	e.cancel.Do(func() { close(e.stop) })
+	e.Wait()
+}
+
+func (e *Execution) Wait() {
 	<-e.done
 }
 

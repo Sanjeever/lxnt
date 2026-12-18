@@ -25,10 +25,11 @@ type session struct {
 }
 
 type managed struct {
-	name    string
-	state   service.State
-	aliases []string
-	run     *service.Execution
+	name         string
+	state        service.State
+	aliases      []string
+	run          *service.Execution
+	exitReported bool
 }
 
 type containerView struct {
@@ -130,6 +131,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.containers = append(s.containers, c)
+	s.containerEvent(c, "create", nil)
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -176,7 +178,14 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.run = service.Start(c.state, s.image.process)
+	s.containerEvent(c, "start", nil)
 	s.mu.Unlock()
+	go func() {
+		c.run.Wait()
+		s.mu.Lock()
+		s.reportExit(c, c.run.Inspect())
+		s.mu.Unlock()
+	}()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -199,6 +208,9 @@ func (s *session) stopContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run.Stop()
+	s.mu.Lock()
+	s.reportExit(c, run.Inspect())
+	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -215,13 +227,18 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
 		return
 	}
-	if c.run != nil && c.run.Inspect().Status == "running" {
-		s.mu.Unlock()
-		failure(w, http.StatusConflict, "stop the container before removal")
-		return
+	if c.run != nil {
+		state := c.run.Inspect()
+		if state.Status == "running" {
+			s.mu.Unlock()
+			failure(w, http.StatusConflict, "stop the container before removal")
+			return
+		}
+		s.reportExit(c, state)
 	}
 	i := slices.Index(s.containers, c)
 	s.containers = slices.Delete(s.containers, i, i+1)
+	s.containerEvent(c, "destroy", nil)
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

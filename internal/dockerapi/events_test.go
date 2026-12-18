@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
 func TestEventQueries(t *testing.T) {
@@ -95,6 +97,62 @@ func TestNetworkEvents(t *testing.T) {
 	}
 	if err := dec.Decode(&got); err != io.EOF {
 		t.Fatalf("extra event: %+v %v", got, err)
+	}
+}
+
+func TestContainerExitEvents(t *testing.T) {
+	s := &session{image: &localImage{"local", &oci.Process{ELF: []byte("broken")}}}
+	h := routes(container{}, s)
+	request := func(method, path, body string, code int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != code {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	request("POST", "/networks/create", `{"Name":"demo"}`, 201)
+	server := httptest.NewServer(h)
+	defer server.Close()
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	res, err := client.Get(server.URL + "/events?filters=" + url.QueryEscape(`{"type":{"container":true}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	dec := json.NewDecoder(res.Body)
+	const spec = `{"Image":"local","Labels":{"service":"one","name":"label"},"HostConfig":{"NetworkMode":"demo"},"NetworkingConfig":{"EndpointsConfig":{"demo":{}}}}`
+	for i := range 2 {
+		request("POST", "/containers/create?name=test", spec, 201)
+		c := s.containers[0]
+		check := func(action, code string) {
+			t.Helper()
+			var e event
+			if err := dec.Decode(&e); err != nil {
+				t.Fatal(err)
+			}
+			a := e.Actor.Attributes
+			if e.Type != "container" || e.Action != action || e.Status != action || e.Actor.ID != c.state.ID ||
+				e.ID != c.state.ID || e.From != "local" || a["image"] != "local" || a["service"] != "one" ||
+				a["name"] != "test" || a["exitCode"] != code || c.state.Labels["name"] != "label" {
+				t.Fatalf("want %s %s, got %+v", action, code, e)
+			}
+		}
+		request("POST", "/containers/test/start", "", 204)
+		check("create", "")
+		check("start", "")
+		if i == 0 {
+			check("die", "125")
+		} else {
+			c.run.Wait()
+		}
+		request("POST", "/containers/test/stop", "", 304)
+		request("DELETE", "/containers/test", "", 204)
+		if i == 1 {
+			check("die", "125")
+		}
+		check("destroy", "")
 	}
 }
 

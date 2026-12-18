@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 支持在 Windows 管道会话中通过 `docker events` 订阅网络创建和移除事件，按类型、动作和 Unix 时间范围筛选。
+- 支持在 Windows 管道会话中通过 `docker events` 订阅容器和网络生命周期事件，按类型、动作和 Unix 时间范围筛选。
 
 - 支持 Redis 7.2.11 通过 `SAVE` 保存快照，下次使用同一卷执行 `lxnt run` 时加载最新 RDB。
 

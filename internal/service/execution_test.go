@@ -17,6 +17,7 @@ func TestExecutionFailure(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("invalid image did not terminate")
 	}
+	e.Wait()
 	e.Stop()
 	e.Stop()
 	s := e.Inspect()

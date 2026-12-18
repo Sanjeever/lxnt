@@ -8,6 +8,8 @@
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 baf3e97 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50263456118) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
+- **会话事件。** [Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)在两个 Redis 容器创建、启动、退出和移除时自动刷新。本机完整验证通过 Docker CLI 回放了全部十条事件。[事件流测试](internal/dockerapi/events_test.go)覆盖断连、空闲和慢读。
+
 - **Redis 快照。** 固定镜像的 [Windows CLI 测试](internal/runner/redis_test.go)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) 一致。两次 SAVE 后再写入未保存的值并执行 SHUTDOWN NOSAVE，新进程读到 `saved`。卷归档被占用时 SAVE 返回 `-ERR`，宿主取消执行（137）并移除服务后仍能恢复上次快照。[本机中断探针](docs/testing.zh-CN.md#redis-保存中断)在文件同步后、改名前停止执行，重启也读到先前保存的值。
 - **向量读取。** [readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果与 Linux 一致（退出码 36）。
 - **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道检查双层示例服务和固定 Redis 镜像。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
@@ -36,7 +38,7 @@
 
 ## 下一步
 
-1. 评估 Container Tools 通过 `/events` 自动刷新。验证 Compose 会话中的创建、启动、退出和移除事件，覆盖客户端断开和读取缓慢的情形。
+1. 使用 `docker compose events` 验证项目和服务筛选，检查 Redis 来宾主动退出。
 2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制

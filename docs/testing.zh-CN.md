@@ -100,6 +100,8 @@ $root = '.tmp/guests/alpine'
 
 使用 `api --pipe` 时，在创建网络前运行 `docker --context lxnt events --filter type=network`。应收到网络 ID 相同的 `create` 和 `destroy`。[事件流测试](../internal/dockerapi/events_test.go)覆盖空闲后的实时推送、客户端断连、回放和读取阻塞。支持 `type` 和 `event` 过滤器以及最多九位小数的 Unix 时间戳。指定时间范围时从本次会话最近 256 条事件中回放。读者落后超过此范围时连接断开。只读 `--state` 接口没有事件流。
 
+Compose 清理后，[Docker CLI 测试](../internal/runner/docker_test.go)通过私有管道回放本次会话。每个服务的 `create`、`start`、`die`（137）和 `destroy` 都应保留相同的 ID 和 Compose 标签。网络应各有一次 `create` 和 `destroy`。独立 API 测试检查执行失败（125）和立即移除。
+
 ## Python 客户端
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。
@@ -110,7 +112,9 @@ Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-
 
 在 VS Code 1.151.0 的独立配置中，[Container Tools](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers) 2.5.3 通过 Docker CLI 27.5.1 和临时上下文连接 `api --pipe --state`。运行双层示例时指定 `--state`，用 `--bind` 挂载参考文件 `sample.bin`，用 `--volume` 指定新卷。刷新容器列表，执行 Inspect 并选择已退出的服务。只读 JSON 中的容器 ID、镜像 ID、退出码 28、只读文件 `/sample.bin` 和位于 `/` 的可写卷均符合预期。每个绑定文件单独列出目标，隐藏宿主源路径。缺少完整挂载信息的旧记录省略 `Mounts`。附加和调试仍待验证。
 
-用 `--pipe --image` 加载固定 Redis 镜像，刷新镜像列表，对按摘要引用的镜像执行 Inspect。编辑器打开的 JSON 包含预期配置 ID 和清单引用。CLI 测试检查 `dangling=false`、Compose 创建前后的容器数和镜像层解压后的 9,082,880 字节。仅选择服务状态时，镜像列表为空。OCI 缺少创建时间时，Docker CLI 显示零值日期，保留时间间隔为空。暂不支持按事件自动刷新。
+用 `--pipe --image` 加载固定 Redis 镜像，刷新镜像列表，对按摘要引用的镜像执行 Inspect。编辑器打开的 JSON 包含预期配置 ID 和清单引用。CLI 测试检查 `dangling=false`、Compose 创建前后的容器数和镜像层解压后的 9,082,880 字节。仅选择服务状态时，镜像列表为空。OCI 缺少创建时间时，Docker CLI 显示零值日期，保留时间间隔为空。
+
+验证[自动刷新](https://github.com/microsoft/vscode-containers/blob/72b669ea2ae9e49afaae681098da183dc472dd5a/extensions/vscode-containers/src/tree/RefreshManager.ts)时，打开容器视图，关闭分组并显示容器名、State 和 Status。扩展启动了时间窗口为五分钟的 `docker events`。空闲 14 秒后，在另一终端依次执行 Compose create、后台 up、stop cache 和 down。无需手动刷新，两个 Redis 条目先后显示已创建、运行中。cache 退出码为 137，queue 仍在运行。down 后两个条目消失。本机在六秒内观察到这四次变化，早于一分钟的定时轮询。
 
 ## BuildKit
 
