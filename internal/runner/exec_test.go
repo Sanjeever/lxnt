@@ -129,6 +129,20 @@ func TestCLI(t *testing.T) {
 			t.Fatalf("unverified image: status %d, stdout %q, stderr %q, diagnostics %q", status, out, errout, log)
 		}
 	})
+	t.Run("instructions", func(t *testing.T) {
+		for _, limit := range []string{"0", "1", "100000001"} {
+			out, errout, status, log := runCLI(t, cli, input("hello"), "exec", "--instructions", limit, filepath.Join(dir, "hello"))
+			if status != 125 || len(out)+len(errout) != 0 || len(log) == 0 ||
+				(limit == "1") != bytes.Contains(log, []byte("instruction limit reached")) {
+				t.Fatalf("limit %s: status %d, stdout %q, stderr %q, diagnostics %q", limit, status, out, errout, log)
+			}
+		}
+		out, errout, status, log := runCLI(t, cli, input("hello"), "exec", "--instructions", "100000000", filepath.Join(dir, "hello"))
+		if len(log) != 0 {
+			t.Fatalf("diagnostics: %s", log)
+		}
+		checkOutput(t, dir, "hello", out, errout, status)
+	})
 	for _, name := range append(fixtures, "build.txt") {
 		t.Run(name, func(t *testing.T) {
 			args := []string{"exec"}

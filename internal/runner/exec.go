@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"slices"
 
@@ -11,11 +12,13 @@ import (
 )
 
 const instructionLimit = 1_000_000
+const MaxInstructions = 100_000_000
 
 type Program struct {
 	ELF, Interpreter io.Reader
 	Files            []string
 	Executables      []string
+	Instructions     uint64
 }
 
 func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
@@ -24,6 +27,13 @@ func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Wri
 }
 
 func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+	limit := program.Instructions
+	if limit == 0 {
+		limit = instructionLimit
+	}
+	if limit > MaxInstructions {
+		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
+	}
 	img, err := loader.Load(program.ELF, program.Interpreter)
 	if err != nil {
 		return 0, nil, err
@@ -32,7 +42,7 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	return start(img, argv, nil, files, stdin, stdout, stderr)
+	return start(img, argv, nil, files, limit, stdin, stdout, stderr)
 }
 
 // ExecRoot 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
@@ -41,16 +51,16 @@ func ExecRoot(elf []byte, argv, env []string, files []linux.File, stdin io.Reade
 	if err != nil {
 		return 0, err
 	}
-	status, _, err := start(img, argv, env, slices.Clone(files), stdin, stdout, stderr)
+	status, _, err := start(img, argv, env, slices.Clone(files), instructionLimit, stdin, stdout, stderr)
 	return status, err
 }
 
-func start(img *loader.Image, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func start(img *loader.Image, argv, env []string, files []linux.File, limit uint64, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	m, err := img.MapEnv(argv, env)
 	if err != nil {
 		return 0, nil, err
 	}
-	c := cpu.New(m, img.Start, m.StackPointer, instructionLimit)
+	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	task := linux.NewTask(m, stdout, stderr)
 	task.Files = files
 	task.Stdin = stdin

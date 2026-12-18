@@ -6,6 +6,7 @@
 
 ### Added
 
+- Set the shared guest instruction budget with `exec --instructions <count>`. The default remains one million.
 - Serve one local TCP client with `exec --listen <port>` and an inetd-style program such as BusyBox `httpd -i`.
 - Run a trusted local Linux amd64 OCI layout with `lxnt run --digest sha256:<hash> <layout>`. Verify layers, apply whiteouts and start the configured command with fresh writable state. See [supported layouts](docs/architecture.md#local-oci-images).
 - Import trusted programs with `--executable` for guest `execve`. Image replacement copies arguments and environment and closes descriptors marked close-on-exec.

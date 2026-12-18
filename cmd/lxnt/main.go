@@ -26,9 +26,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--listen port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--listen 端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
 	}
 	if len(args) == 4 && args[0] == "run" && args[1] == "--digest" {
 		p, err := oci.Load(args[3], args[2])
@@ -50,12 +50,25 @@ func run(args []string) int {
 	args = args[1:]
 	var program runner.Program
 	port := -1
-	for len(args) > 0 && (args[0] == "--file" || args[0] == "--executable" || args[0] == "--interpreter" || args[0] == "--listen") {
+options:
+	for len(args) > 0 {
+		switch args[0] {
+		case "--file", "--executable", "--interpreter", "--listen", "--instructions":
+		default:
+			break options
+		}
 		if len(args) < 2 {
 			fmt.Fprintln(diag, usage)
 			return 125
 		}
 		switch args[0] {
+		case "--instructions":
+			n, err := strconv.ParseUint(args[1], 10, 64)
+			if err != nil || n == 0 || n > runner.MaxInstructions || program.Instructions != 0 {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			program.Instructions = n
 		case "--listen":
 			n, err := strconv.ParseUint(args[1], 10, 16)
 			if err != nil || port >= 0 {

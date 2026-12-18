@@ -29,6 +29,8 @@ The [Phase 0 plan](docs/phase-0.md) defines the fixture and acceptance criteria.
 
 Use `--executable <path>` to import a trusted program for guest `execve` under its basename. It shares the snapshot limits with `--file`. Guest paths never trigger host file lookup.
 
+The process tree shares a default budget of one million instructions. Set `exec --instructions <count>` to choose a budget from 1 through 100,000,000 for a trusted workload.
+
 ## Serve one loopback connection
 
 After `.\verify.ps1 -Full`, run the pinned BusyBox HTTP server in inetd mode. The CLI prints a loopback address. Open `http://<address>/README.md` within 30 seconds. One connection uses guest stdin and stdout. Any local process can connect first, so serve public data only.
