@@ -6,9 +6,9 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Main CI at 3392cc6](https://github.com/Sanjeever/lxnt/actions/runs/50268160842) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
+Windows 10.0.26100 x64, Go interpreter. [Main CI at 57b2879](https://github.com/Sanjeever/lxnt/actions/runs/50271130087) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
-- **Live logs.** [Docker CLI 27.5.1](docs/testing.md#following-logs) followed the queue over a private pipe locally. The saved ready message, live SAVE error and shutdown bytes matched the final snapshot. Both streams, disconnect and idle delivery passed HTTP tests. Three local race detection runs passed for `dockerapi` and `service`.
+- **Live logs.** [Docker CLI 27.5.1](docs/testing.md#following-logs) followed the queue over a private pipe. The saved ready message, live SAVE error and shutdown bytes matched the final snapshot. Locally the [Python SDK](docs/testing.md#python-client) reconnected and skipped replay with `tail=0`. Compose followed queue to exit 0. Both streams, disconnect and idle delivery passed HTTP tests. Three local race detection runs passed for `dockerapi` and `service`.
 - **Container waits.** [Docker CLI](docs/testing.md#waiting-for-containers) returned 137 and 0 for the Redis pair. The local [Python SDK](docs/testing.md#python-client) waited for queue exit and removal and selected all four events by service label.
 - **Session events.** [Container Tools 2.5.3](docs/testing.md#ide-client-library) refreshed both Redis entries on create, start, exit and removal without manual refresh. Docker CLI replayed all ten events. [Stream tests](internal/dockerapi/events_test.go) cover disconnect, idle and slow readers. Locally, [Compose 2.40.1](docs/testing.md#session-events) selected four queue events including Redis exit 0, then reported EOF and exited 1 on bounded replay.
 - **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. A blocked archive replacement returned `-ERR`. The previous snapshot survived host cancellation (137) and service removal. A [local interruption probe](docs/testing.md#interrupted-redis-save) also recovered the previous value after file sync but before rename.
@@ -39,7 +39,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 3392cc6](https://github.com/
 
 ## Next actions
 
-1. Check Python SDK log streaming, cancellation and resubscription in the Redis pipe session. Check whether clients can follow new output without replaying saved logs.
+1. Exercise the installed portable CLI's private pipe with Docker CLI, verify the saved service identity and logs, then close the endpoint and uninstall.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits

@@ -94,9 +94,11 @@ With `api --pipe --image`, Compose creates the default network and two container
 
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.
 
-`docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. The read-only `--state` endpoint rejects `--follow`. Cross-stream timing, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
+`docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. The read-only `--state` endpoint rejects `--follow`. Cross-stream timing, timestamps and positive line counts are unsupported. The client checks rejection of `--tail 1`.
 
 ### Following logs
+
+Use `docker logs --tail 0 --follow lxnt-demo-queue-1` for new output. LXNT records both stream positions before sending the response headers. Without `--follow`, or after exit, `--tail 0` returns an empty response.
 
 In the [Compose test](../internal/runner/docker_test.go), `docker logs --follow lxnt-demo-queue-1` reads the saved Redis ready message over the private pipe. The test issues `SAVE` and waits for its error log before sending `SHUTDOWN NOSAVE`. Image sessions have no volume, so file synchronization fails and Redis returns `-ERR`. The client must receive the shutdown message, reach EOF and exit 0 with empty stderr. Its stdout must match a new snapshot byte for byte.
 
@@ -115,6 +117,8 @@ The `label` filter matches event attributes. [Compose 2.40.1](https://github.com
 The Docker CLI test starts `docker wait lxnt-demo-cache-1 lxnt-demo-queue-1` before stopping either service. It expects two lines in argument order, 137 and 0, with empty stderr. [API tests](../internal/dockerapi/wait_test.go) cover `not-running`, `next-exit` and `removed`, cancellation, name reuse and execution errors. A created container is already non-running. A wait for its next exit completes on exit or removal. After exit, a new `next-exit` wait can complete only on removal because sessions do not support restart.
 
 ## Python client
+
+In a local Redis session, close `queue.logs(stream=True)` after the ready message and verify that Redis still answers PING. Reopen with `stderr=False` and start another stream with `tail=0`. The first replayed startup. Both delivered the same SAVE failure and shutdown bytes. A simultaneous stderr-only stream ended empty. The full stream matched `queue.logs()` byte for byte. With `compose logs --follow --no-color --no-log-prefix queue`, Compose 2.40.1 appended a carriage return, a clear-line escape and `queue-1 exited with code 0` to those bytes and exited 0 with empty stderr.
 
 The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.
 

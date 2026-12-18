@@ -422,6 +422,9 @@ func checkFollowLogs(t *testing.T, command func(...string) *exec.Cmd, addr strin
 	if err != nil || !bytes.Equal(saved, got.Bytes()) {
 		t.Fatalf("saved %q followed %q: %v", saved, got.Bytes(), err)
 	}
+	if out, err := command("logs", "--follow", "--tail", "0", name).CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("new logs after exit: %q %v", out, err)
+	}
 }
 
 func checkComposeEvents(t *testing.T, command func(...string) *exec.Cmd, ref, project string) {

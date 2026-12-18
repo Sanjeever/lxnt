@@ -52,11 +52,13 @@ func TestFollowLogs(t *testing.T) {
 	e := &Execution{done: make(chan struct{})}
 	e.stdout.Write([]byte("saved"))
 	e.stderr.Write([]byte("warning"))
+	live := e.SubscribeLogs(true)
+	all := e.SubscribeLogs(false)
 	r, w := io.Pipe()
 	defer r.Close()
 	var stderr bytes.Buffer
 	go func() {
-		w.CloseWithError(e.FollowLogs(context.Background(), w, &stderr))
+		w.CloseWithError(all(context.Background(), w, &stderr))
 	}()
 	// 读走首字节后，读者仍阻塞在历史日志的写入中。
 	first := make([]byte, 1)
@@ -71,8 +73,13 @@ func TestFollowLogs(t *testing.T) {
 	e.stderr.Write([]byte("!"))
 	var other bytes.Buffer
 	close(e.done)
-	if err := e.FollowLogs(context.Background(), &other, nil); err != nil || other.String() != "saved-live" {
+	late := e.SubscribeLogs(false)
+	if err := late(context.Background(), &other, nil); err != nil || other.String() != "saved-live" {
 		t.Fatalf("late reader: %q %v", other.Bytes(), err)
+	}
+	var newOut, newErr bytes.Buffer
+	if err := live(context.Background(), &newOut, &newErr); err != nil || newOut.String() != "-live" || newErr.String() != "!" {
+		t.Fatalf("new output: %q %q %v", newOut.Bytes(), newErr.Bytes(), err)
 	}
 	rest, err := io.ReadAll(r)
 	if err != nil || string(rest) != "aved-live" || stderr.String() != "warning!" {
@@ -89,7 +96,8 @@ func TestFollowLogsDisconnect(t *testing.T) {
 	defer r.Close()
 	defer w.Close()
 	done := make(chan error, 1)
-	go func() { done <- e.FollowLogs(ctx, nil, w) }()
+	follow := e.SubscribeLogs(false)
+	go func() { done <- follow(ctx, nil, w) }()
 	read := func(want string) {
 		t.Helper()
 		got := make([]byte, len(want))
@@ -110,7 +118,7 @@ func TestFollowLogsDisconnect(t *testing.T) {
 		t.Fatal("reader remained subscribed")
 	}
 	r.Close()
-	if err := e.FollowLogs(context.Background(), nil, w); !errors.Is(err, io.ErrClosedPipe) {
+	if err := follow(context.Background(), nil, w); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("closed pipe: %v", err)
 	}
 }

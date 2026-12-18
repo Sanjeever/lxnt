@@ -94,9 +94,11 @@ $root = '.tmp/guests/alpine'
 
 客户端按名称和完整 ID 查询 `hello` 服务，核对清单引用、配置摘要、退出状态 42 和运行标志。查询未知名称和复用同一目录的新服务均须失败。
 
-`docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。只读 `--state` 接口拒绝 `--follow`。暂不支持还原两路时序、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
+`docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。只读 `--state` 接口拒绝 `--follow`。暂不支持还原两路时序、时间戳和正数行数筛选。客户端验证 `--tail 1` 会被拒绝。
 
 ### 跟随日志
+
+使用 `docker logs --tail 0 --follow lxnt-demo-queue-1` 从新输出开始读取。LXNT 在发送响应头前记录两路日志的读取位置。未指定 `--follow` 或容器已退出时，`--tail 0` 返回空响应。
 
 [Compose 测试](../internal/runner/docker_test.go)通过私有管道运行 `docker logs --follow lxnt-demo-queue-1`，读取已保存的 Redis 就绪消息。测试发出 `SAVE`，收到错误日志后再发送 `SHUTDOWN NOSAVE`。镜像会话未挂载卷，文件同步失败，Redis 返回 `-ERR`。客户端应收到关机消息，读到 EOF 并以 0 退出，标准错误为空。标准输出须与重新读取的快照逐字节一致。
 
@@ -115,6 +117,8 @@ Compose 清理后，[Docker CLI 测试](../internal/runner/docker_test.go)通过
 Docker CLI 测试在停止任一服务前启动 `docker wait lxnt-demo-cache-1 lxnt-demo-queue-1`。标准输出应按参数顺序分两行返回 137 和 0，标准错误为空。[API 测试](../internal/dockerapi/wait_test.go)覆盖 `not-running`、`next-exit` 和 `removed`、客户端取消、名称复用和执行错误。已创建但未启动的容器满足非运行条件。等待它下一次退出时，退出或移除均会结束等待。会话不支持重启，容器退出后新发起的 `next-exit` 需等到容器被移除。
 
 ## Python 客户端
+
+本机 Redis 会话中，`queue.logs(stream=True)` 读到就绪消息后关闭订阅，Redis 仍响应 PING。用 `stderr=False` 重新订阅，同时以 `tail=0` 开启另一路订阅。前者回放启动日志，随后两者收到相同的 SAVE 错误和关机输出。同时订阅的标准错误流结束时为空。完整输出与 `queue.logs()` 逐字节相同。执行 `compose logs --follow --no-color --no-log-prefix queue` 时，Compose 2.40.1 在相同内容后追加回车、清行转义序列和 `queue-1 exited with code 0`，退出码为 0，标准错误为空。
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。
 

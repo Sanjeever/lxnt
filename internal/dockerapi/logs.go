@@ -1,12 +1,13 @@
 package dockerapi
 
 import (
-	"context"
 	"encoding/binary"
 	"io"
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/service"
 )
 
 // Docker 非终端日志使用 8 字节帧头。流编号 1 和 2 分别对应标准输出和标准错误。
@@ -49,15 +50,16 @@ func (c container) logs(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeLogs(w http.ResponseWriter, r *http.Request, send func(io.Writer, io.Writer) error,
-	follow func(context.Context, io.Writer, io.Writer) error) {
+	subscribe func(bool) service.LogFollower) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || !supportedLogs(query) || r.Method != http.MethodGet || r.ContentLength != 0 {
-		failure(w, http.StatusBadRequest, "expected stdout=1 or stderr=1 and tail=all")
+		failure(w, http.StatusBadRequest, "expected stdout=1 or stderr=1 and tail=all or tail=0")
 		return
 	}
 	var live *http.ResponseController
+	newOnly := query.Get("tail") == "0"
 	if query.Get("follow") == "1" {
-		if follow == nil {
+		if subscribe == nil {
 			failure(w, http.StatusBadRequest, "follow requires an image session")
 			return
 		}
@@ -73,6 +75,7 @@ func writeLogs(w http.ResponseWriter, r *http.Request, send func(io.Writer, io.W
 		errout = logFrame{w, 2, &started, live}
 	}
 	if live != nil {
+		follow := subscribe(newOnly)
 		// 即使来宾还没有输出也先确认订阅，空闲期间取消普通响应的写入时限。
 		if live.Flush() != nil || live.SetWriteDeadline(time.Time{}) != nil {
 			panic(http.ErrAbortHandler)
@@ -81,6 +84,9 @@ func writeLogs(w http.ResponseWriter, r *http.Request, send func(io.Writer, io.W
 			panic(http.ErrAbortHandler)
 		}
 		live.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		return
+	}
+	if newOnly {
 		return
 	}
 	if err := send(out, errout); err != nil {
@@ -106,7 +112,7 @@ func supportedLogs(query url.Values) bool {
 				return false
 			}
 		case "tail":
-			if values[0] != "all" {
+			if values[0] != "all" && values[0] != "0" {
 				return false
 			}
 		default:

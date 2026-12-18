@@ -101,31 +101,48 @@ func (e *Execution) Wait() {
 }
 
 func (e *Execution) Logs(stdout, stderr io.Writer) error {
-	return e.sendLogs(context.Background(), stdout, stderr, false)
+	return logReader{run: e}.send(context.Background(), stdout, stderr, false)
 }
 
-func (e *Execution) FollowLogs(ctx context.Context, stdout, stderr io.Writer) error {
-	return e.sendLogs(ctx, stdout, stderr, true)
+type logReader struct {
+	run            *Execution
+	outPos, errPos int
 }
 
-func (e *Execution) sendLogs(ctx context.Context, stdout, stderr io.Writer, follow bool) error {
-	var outPos, errPos int
+type LogFollower func(context.Context, io.Writer, io.Writer) error
+
+// SubscribeLogs 在客户端收到订阅确认前固定两路起点，随后写入的字节都可读取。
+func (e *Execution) SubscribeLogs(newOnly bool) LogFollower {
+	reader := logReader{run: e}
+	if newOnly {
+		e.stdout.mu.Lock()
+		e.stderr.mu.Lock()
+		reader.outPos, reader.errPos = len(e.stdout.data), len(e.stderr.data)
+		e.stderr.mu.Unlock()
+		e.stdout.mu.Unlock()
+	}
+	return func(ctx context.Context, stdout, stderr io.Writer) error {
+		return reader.send(ctx, stdout, stderr, true)
+	}
+}
+
+func (l logReader) send(ctx context.Context, stdout, stderr io.Writer, follow bool) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		out, err := e.stdout.send(stdout, &outPos, follow)
+		out, err := l.run.stdout.send(stdout, &l.outPos, follow)
 		if err != nil {
 			return err
 		}
-		errout, err := e.stderr.send(stderr, &errPos, follow)
+		errout, err := l.run.stderr.send(stderr, &l.errPos, follow)
 		if err != nil || !follow {
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-e.done:
+		case <-l.run.done:
 			// 退出和追加可能同时就绪，最后再读取一次两个流。
 			follow = false
 		case <-out:

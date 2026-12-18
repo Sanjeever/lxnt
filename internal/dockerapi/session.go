@@ -156,7 +156,7 @@ func (s *session) containerLogs(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusConflict, "container has not started")
 		return
 	}
-	writeLogs(w, r, run.Logs, run.FollowLogs)
+	writeLogs(w, r, run.Logs, run.SubscribeLogs)
 }
 
 func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {

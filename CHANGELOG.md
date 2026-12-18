@@ -6,7 +6,7 @@
 
 ### Added
 
-- Follow saved and live output with `docker logs --follow` in a Windows pipe image session. The stream ends when the container exits.
+- Follow saved and live output with `docker logs --follow` in a Windows pipe image session. Add `--tail 0` to skip saved output. The stream ends when the container exits.
 
 - Wait for container exit or removal in a pipe session. `docker wait` prints each exit code in argument order.
 
