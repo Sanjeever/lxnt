@@ -57,6 +57,12 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 用 `gh run download <id> -n official-redis -D .tmp/official-redis` 下载到新目录，再运行 `bash test/reference/official-redis.sh lxnt`，每个容器的预算为 1 亿条指令。在 `.tmp/lxnt-redis/` 下查看输出流、退出码和独立诊断。
 
+## 在 Windows 上验证官方 nginx
+
+用 `gh workflow run official-nginx.yml --ref main` 发起[启动对照](../.github/workflows/official-nginx.yml)。[脚本](../test/reference/official-nginx.sh)使用官方 nginx 1.28.0 Alpine 的 linux/amd64 镜像，保留原入口、命令和工作进程配置。两端都需要回环端口 18080 空闲。检查工作进程启动、两次 HTTP 200 响应、相同的欢迎页和两条访问日志。Linux 发送 QUIT，Windows 取消解释器以清理现场。重载、Windows 优雅退出、替换容器和只读挂载页面仍待单独验证。
+
+用 `gh run download <id> -n official-nginx -D .tmp/official-nginx` 下载到新目录，再执行 `bash test/reference/official-nginx.sh lxnt`。在 `.tmp/lxnt-nginx/` 下查看输出流、退出码和独立诊断。
+
 ## 本地 OCI 镜像
 
 [Linux 参考脚本](../test/reference/elf.sh)将 [oci.s](../test/fixtures/oci.s) 编译产物和旧文件 `state` 放入 gzip 层，再用 tar 层中的 whiteout 删除 `state`。Linux 在没有 `state` 的工作目录中用相同参数和环境直接运行 ELF。Windows 比对镜像内外的 ELF，复用同一份已加载镜像运行两次，再通过 CLI 运行两次。每次都应确认 `state` 不存在，创建文件并写入环境变量值，读回后输出 `OK`，退出 28。CI 递归比较镜像目录内的全部文件，包括固定摘要的清单。

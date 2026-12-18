@@ -57,6 +57,12 @@ The [script](../test/reference/official-redis.sh) uses the official Redis 7.2.11
 
 Download into a fresh directory with `gh run download <id> -n official-redis -D .tmp/official-redis`. Run `bash test/reference/official-redis.sh lxnt` to retry with 100 million instructions per container. Inspect streams, exit status and separate diagnostics under `.tmp/lxnt-redis/`.
 
+## Official nginx on Windows
+
+Run `gh workflow run official-nginx.yml --ref main` for the [startup comparison](../.github/workflows/official-nginx.yml). The [script](../test/reference/official-nginx.sh) uses the official nginx 1.28.0 Alpine linux/amd64 image with its original entrypoint, command and worker configuration. Both hosts need free loopback port 18080. Check worker startup, two HTTP 200 responses, matching welcome pages and both access log entries. Linux sends QUIT. Windows uses interpreter cancellation for cleanup. Reload, graceful shutdown on Windows, replacement and a read-only mounted page remain separate checks.
+
+Download into a fresh directory with `gh run download <id> -n official-nginx -D .tmp/official-nginx` and run `bash test/reference/official-nginx.sh lxnt`. Inspect streams, status and separate diagnostics under `.tmp/lxnt-nginx/`.
+
 ## Local OCI image
 
 The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixtures/oci.s) and an old `state` file in a gzip layer. A tar layer removes `state` with a whiteout. Linux runs the ELF directly with the same argument and environment in a clean working directory. Windows checks the embedded ELF against that executable, runs twice with the same loaded image and twice via the CLI. Each invocation must find `state` missing, create it, write the environment value and read back `OK` on stdout with status 28. CI compares all nested layout files, including the pinned manifest.
