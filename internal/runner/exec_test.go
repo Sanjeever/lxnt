@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -115,6 +116,42 @@ func TestCLI(t *testing.T) {
 	if dir == "" || cli == "" {
 		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
 	}
+	t.Run("state", func(t *testing.T) {
+		for _, limit := range []string{"1", "1000000"} {
+			state := filepath.Join(t.TempDir(), "service")
+			args := []string{"run", "--state", state, "--instructions", limit, "--digest", imagePin, filepath.Join(dir, "image")}
+			out, errout, status, log := runCLI(t, cli, input("oci"), args...)
+			if limit == "1" {
+				if status != 125 || len(out)+len(errout) != 0 || !bytes.Contains(log, []byte("instruction limit reached")) {
+					t.Fatalf("limit: %d %q %q %q", status, out, errout, log)
+				}
+			} else {
+				checkOutput(t, dir, "oci", out, errout, status)
+				if len(log) != 0 {
+					t.Fatalf("diagnostics: %s", log)
+				}
+			}
+			if _, _, status, log := runCLI(t, cli, input("oci"), args...); status != 125 || len(log) == 0 {
+				t.Fatal("reused a state directory")
+			}
+			s := inspectCLI(t, cli, state)
+			if limit == "1" {
+				if s.Status != "failed" || s.ExitCode != nil || !bytes.Contains(log, []byte(s.Error)) || s.Error == "" {
+					t.Fatalf("failure state: %+v", s)
+				}
+			} else if s.Status != "exited" || s.ExitCode == nil || *s.ExitCode != 28 || s.Error != "" {
+				t.Fatalf("exit state: %+v", s)
+			}
+			got, gotErr := controlCLI(t, cli, "logs", state)
+			if !bytes.Equal(got, out) || !bytes.Equal(gotErr, errout) {
+				t.Fatalf("logs: %q %q", got, gotErr)
+			}
+			controlCLI(t, cli, "rm", state)
+			if _, err := os.Stat(state); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("state after rm: %v", err)
+			}
+		}
+	})
 	t.Run("oci", func(t *testing.T) {
 		layout := filepath.Join(dir, "image")
 		for _, args := range [][]string{
@@ -183,6 +220,32 @@ func TestCLI(t *testing.T) {
 			checkOutput(t, dir, name, out, errout, status)
 		})
 	}
+}
+
+type serviceInfo struct {
+	Status, Digest, Address, Error string
+	GuestPort                      uint16 `json:"guest_port"`
+	ExitCode                       *uint8 `json:"exit_code"`
+	Instructions                   uint64
+}
+
+func inspectCLI(t *testing.T, cli, state string) serviceInfo {
+	t.Helper()
+	out, errout := controlCLI(t, cli, "inspect", state)
+	var s serviceInfo
+	if err := json.Unmarshal(out, &s); err != nil || len(errout) != 0 {
+		t.Fatalf("inspect: %q %q %v", out, errout, err)
+	}
+	return s
+}
+
+func controlCLI(t *testing.T, cli, command, state string) ([]byte, []byte) {
+	t.Helper()
+	out, errout, status, log := runCLI(t, cli, bytes.NewReader(nil), command, state)
+	if status != 0 || len(log) != 0 {
+		t.Fatalf("%s: status %d, diagnostics %s", command, status, log)
+	}
+	return out, errout
 }
 
 func runCLI(t *testing.T, cli string, stdin *bytes.Reader, args ...string) ([]byte, []byte, int, []byte) {

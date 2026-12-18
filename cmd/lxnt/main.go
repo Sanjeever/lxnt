@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/Sanjeever/lxnt/internal/runner"
+	"github.com/Sanjeever/lxnt/internal/service"
 )
 
 func main() {
@@ -26,16 +28,41 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
+	}
+	if len(args) == 2 && args[0] != "run" && args[0] != "exec" {
+		var err error
+		switch args[0] {
+		case "inspect":
+			var s service.State
+			s, err = service.Inspect(args[1])
+			if err == nil {
+				err = json.NewEncoder(os.Stdout).Encode(s)
+			}
+		case "logs":
+			err = service.Logs(args[1], os.Stdout, os.Stderr)
+		case "stop":
+			err = service.Stop(args[1])
+		case "rm":
+			err = service.Remove(args[1])
+		default:
+			fmt.Fprintln(diag, usage)
+			return 125
+		}
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		return 0
 	}
 	if len(args) < 2 || args[0] != "exec" && args[0] != "run" {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
 	image := args[0] == "run"
-	var digest string
+	var digest, state string
 	args = args[1:]
 	var program runner.Program
 	port := -1
@@ -43,6 +70,11 @@ options:
 	for len(args) > 0 {
 		switch args[0] {
 		case "--instructions", "--publish":
+		case "--state":
+			if !image || state != "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
 		case "--digest":
 			if !image || digest != "" {
 				fmt.Fprintln(diag, usage)
@@ -61,6 +93,12 @@ options:
 			return 125
 		}
 		switch args[0] {
+		case "--state":
+			if args[1] == "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			state = args[1]
 		case "--digest":
 			if args[1] == "" {
 				fmt.Fprintln(diag, usage)
@@ -119,7 +157,12 @@ options:
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 			return 125
 		}
-		status, err := program.Options.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
+		var status uint8
+		if state != "" {
+			status, err = service.Run(state, digest, p, program.Options, os.Stdout, os.Stderr)
+		} else {
+			status, err = program.Options.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
+		}
 		if err != nil {
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 			return 125

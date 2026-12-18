@@ -54,11 +54,15 @@ func (o Options) ExecRoot(elf []byte, argv, env []string, files []linux.File, st
 	return status, err
 }
 
-func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
-	limit := o.Instructions
-	if limit == 0 {
-		limit = instructionLimit
+func (o Options) Budget() uint64 {
+	if o.Instructions == 0 {
+		return instructionLimit
 	}
+	return o.Instructions
+}
+
+func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+	limit := o.Budget()
 	if limit > MaxInstructions {
 		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
 	}

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Manage a foreground OCI service with `run --state <dir>`, `inspect`, `logs`, `stop` and `rm`. Inspect the published port, instruction budget and outcome after exit.
+
 - Run the pinned Redis OCI example with `lxnt run --instructions 20000000 --publish 0:16379 --digest <digest> <layout>`. Full verification prepares the layout in the local cache.
 - Publish one guest listener on host loopback with `--publish host_port:guest_port`. Redis 7.2.11 accepts SET, GET and SHUTDOWN NOSAVE over separate connections.
 - Run up to 16 guest threads per process with separate TLS, a shared descriptor table and untimed futex waits.

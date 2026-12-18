@@ -6,7 +6,7 @@ LXNT (Linux on Windows NT) aims to run unmodified Linux x86-64 binaries and OCI 
 
 The long-term goal is a Windows-native alternative to Docker Desktop that can run existing Docker CLI and Compose workflows.
 
-**Phase 4 complete.** The Go interpreter on Windows x64 runs a pinned local Redis 7.2.11 OCI image. [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) verified loopback HTTP, Redis reads and writes, shutdown and port reuse. Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
+**Phase 5 in progress.** The Go interpreter on Windows x64 runs a pinned local Redis 7.2.11 OCI image. [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) verified loopback HTTP, Redis reads and writes, shutdown and port reuse. Use trusted programs only. LXNT has [no sandbox](docs/security.md). See [progress](PROGRESS.md).
 
 ## Run the reference
 
@@ -57,6 +57,20 @@ Full verification creates a pinned Redis 7.2.11 OCI layout locally. The followin
 ```powershell
 .\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
 ```
+
+## Manage a foreground service
+
+Add `--state .tmp/redis` immediately after `run` in the Redis example. Choose a new directory under a trusted, private parent. Keep that terminal open. In a second terminal at the repository root, run the following commands.
+
+```powershell
+.\.tmp\lxnt.exe inspect .tmp/redis
+.\.tmp\lxnt.exe logs .tmp/redis
+.\.tmp\lxnt.exe stop .tmp/redis
+.\.tmp\lxnt.exe inspect .tmp/redis
+.\.tmp\lxnt.exe rm .tmp/redis
+```
+
+The foreground process owns the guest and the port. Guest stdin is empty. Logs retain stdout and stderr separately on disk until removal. `stop` cancels execution and waits for cleanup. The foreground CLI returns 137 with state `stopped`. For an application shutdown use `SHUTDOWN NOSAVE` instead. A normal guest exit records `exited` and its exit code. No daemon remains.
 
 ## Coding agent prompts
 

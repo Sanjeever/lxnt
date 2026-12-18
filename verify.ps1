@@ -82,7 +82,7 @@ function Install-TestGuests($directory, $reference) {
 function Invoke-LxntTests {
     $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI')
     $options = @()
-    if ($Full) { $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image' } else { $options += '-skip=^TestApplications$' }
+    if ($Full) { $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image', 'TestApplications/alpine/lifecycle' } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()
     go test -json -count=1 @options ./... | ForEach-Object {
         $event = $_ | ConvertFrom-Json

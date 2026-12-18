@@ -2,11 +2,13 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 4 网络服务已完成。** 下一阶段为 Phase 5 容器工作流。
+**Phase 5 容器工作流进行中。**
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 11 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 12 个 Alpine 用例。
+
+- **服务生命周期。** 本地 [Redis 测试](internal/runner/redis_test.go)验证了[前台服务管理](README.zh-CN.md#管理前台服务)、运行中和退出后的日志、运行中拒绝移除、宿主取消执行、移除与端口复用。退出后无常驻守护进程。双层镜像用例区分退出 28 与指令耗尽。待确认 main CI。
 
 - **Phase 4。** [main 提交 1254713 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) 验证了 Redis 7.2.11 通过 `lxnt exec` 和 `lxnt run` 两种方式启动，后者使用[固定摘要的本地 OCI 镜像](README.zh-CN.md#运行本地-oci-示例)。[Windows CLI 用例](internal/runner/redis_test.go)通过三个独立回环连接执行 SET、GET 和 SHUTDOWN NOSAVE，读回 `LXNT`，确认 EOF 和退出状态 0，再重新绑定宿主端口。持久化已禁用。
 
@@ -23,8 +25,8 @@
 
 ## 下一步
 
-1. 从固定摘要的 Redis 镜像接续 Phase 5，验证服务生命周期、日志和清理，确保没有空闲守护进程。
-2. 验证挂载、卷和资源限制。单独测试 Redis 重启后的持久化。
+1. 在单层 OCI 根目录验证只读文件挂载和持久卷。
+2. 验证资源限制和失败清理。单独测试 Redis 重启后的持久化。
 
 ## 限制
 

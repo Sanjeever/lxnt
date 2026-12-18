@@ -1,0 +1,255 @@
+// Package service 管理前台 OCI 运行的本地状态。容器退出后无需常驻进程。
+package service
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/oci"
+	"github.com/Sanjeever/lxnt/internal/runner"
+)
+
+type State struct {
+	Digest       string `json:"digest"`
+	Instructions uint64 `json:"instructions"`
+	GuestPort    uint16 `json:"guest_port,omitempty"`
+	Address      string `json:"address,omitempty"`
+	Status       string `json:"status"`
+	ExitCode     *uint8 `json:"exit_code,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+func writeState(path string, s State) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0600)
+}
+
+// 每次运行独占一个新目录。先关闭日志并写入最终结果，再释放 owner。
+func Run(dir, digest string, p *oci.Process, opts runner.Options, stdout, stderr io.Writer) (uint8, error) {
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return 0, err
+	}
+	owner, err := createOwner(filepath.Join(dir, "owner"))
+	if err != nil {
+		return 0, err
+	}
+	defer owner.Close()
+	s := State{Digest: digest, Instructions: opts.Budget(), Status: "running"}
+	if opts.Publish != nil {
+		s.GuestPort = opts.Publish.Guest
+	}
+	if err := writeState(filepath.Join(dir, "lxnt.json"), s); err != nil {
+		return 0, err
+	}
+	code, err := execute(dir, owner, p, opts, stdout, stderr)
+	switch {
+	case errors.Is(err, linux.ErrStopped):
+		s.Status = "stopped"
+		code, err = 137, nil
+	case err != nil:
+		s.Status, s.Error = "failed", err.Error()
+	default:
+		s.Status, s.ExitCode = "exited", &code
+	}
+	tmp := filepath.Join(dir, "result.tmp")
+	if writeErr := writeState(tmp, s); writeErr != nil {
+		return code, errors.Join(err, writeErr)
+	}
+	return code, errors.Join(err, os.Rename(tmp, filepath.Join(dir, "result.json")))
+}
+
+func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, stdout, stderr io.Writer) (uint8, error) {
+	out, err := os.OpenFile(filepath.Join(dir, "stdout"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+	errout, err := os.OpenFile(filepath.Join(dir, "stderr"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return 0, err
+	}
+	defer errout.Close()
+	if opts.Publish != nil {
+		port := *opts.Publish
+		port.Ready = publication(dir)
+		if opts.Publish.Ready != nil {
+			port.Ready = io.MultiWriter(port.Ready, opts.Publish.Ready)
+		}
+		opts.Publish = &port
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	watched := make(chan error, 1)
+	go func() {
+		tick := time.NewTicker(100 * time.Millisecond)
+		defer tick.Stop()
+		defer close(watched)
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				var b [1]byte
+				_, err := owner.ReadAt(b[:], 0)
+				if err != io.EOF {
+					watched <- err
+					close(stop)
+					return
+				}
+			}
+		}
+	}()
+	opts.Stop = stop
+	code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil), io.MultiWriter(out, stdout), io.MultiWriter(errout, stderr))
+	close(done)
+	if watchErr := <-watched; watchErr != nil {
+		return 0, watchErr
+	}
+	return code, err
+}
+
+type publication string
+
+func (dir publication) Write(b []byte) (int, error) {
+	if err := os.WriteFile(filepath.Join(string(dir), "address"), b, 0600); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
+func Inspect(dir string) (State, error) {
+	var s State
+	data, err := os.ReadFile(filepath.Join(dir, "lxnt.json"))
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(data, &s); err != nil || s.Status != "running" || s.Digest == "" {
+		return s, fmt.Errorf("invalid LXNT state in %q", dir)
+	}
+	running, err := active(filepath.Join(dir, "owner"))
+	if err != nil {
+		return s, err
+	}
+	if !running {
+		result, err := os.ReadFile(filepath.Join(dir, "result.json"))
+		if errors.Is(err, os.ErrNotExist) {
+			s.Status = "interrupted"
+		} else if err != nil {
+			return s, err
+		} else if err := json.Unmarshal(result, &s); err != nil {
+			return s, err
+		}
+	}
+	addr, err := os.ReadFile(filepath.Join(dir, "address"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return s, err
+	}
+	s.Address = strings.TrimSpace(string(addr))
+	return s, nil
+}
+
+func Logs(dir string, stdout, stderr io.Writer) error {
+	if _, err := Inspect(dir); err != nil {
+		return err
+	}
+	for name, dst := range map[string]io.Writer{"stdout": stdout, "stderr": stderr} {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		info, err := f.Stat()
+		if err == nil {
+			_, err = io.CopyN(dst, f, info.Size())
+		}
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func Stop(dir string) error {
+	s, err := Inspect(dir)
+	if err != nil {
+		return err
+	}
+	if s.Status != "running" {
+		return fmt.Errorf("service is %s", s.Status)
+	}
+	path := filepath.Join(dir, "owner")
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write([]byte{1})
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(35 * time.Second)
+	for time.Now().Before(deadline) {
+		running, err := active(path)
+		if err != nil {
+			return err
+		}
+		if !running {
+			s, err := Inspect(dir)
+			if err != nil {
+				return err
+			}
+			if s.Status != "stopped" {
+				return fmt.Errorf("service ended with status %s", s.Status)
+			}
+			return nil
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return errors.New("service stop timed out")
+}
+
+func Remove(dir string) error {
+	dir = filepath.Clean(dir)
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("expected a service directory: %q", dir)
+	}
+	s, err := Inspect(dir)
+	if err != nil {
+		return err
+	}
+	if s.Status == "running" {
+		return errors.New("service is running")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "lxnt.json", "owner", "stdout", "stderr", "address", "result.json", "result.tmp":
+			if entry.Type().IsRegular() {
+				continue
+			}
+		}
+		return fmt.Errorf("unexpected service entry %q", entry.Name())
+	}
+	for _, name := range []string{"stdout", "stderr", "address", "result.json", "result.tmp", "owner", "lxnt.json"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return os.Remove(dir)
+}

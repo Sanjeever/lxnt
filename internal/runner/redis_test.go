@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,15 @@ var redisCommand = []string{"--library-path", ".", "./redis-server",
 	"--bind", "127.0.0.1", "--port", "16379", "--save", "", "--appendonly", "no"}
 
 func checkRedis(t *testing.T, cli string, args []string) {
+	checkRedisRun(t, cli, args, "", "")
+}
+
+func checkRedisLifecycle(t *testing.T, cli, dir, pin string) {
+	state := filepath.Join(t.TempDir(), "redis")
+	checkRedisRun(t, cli, []string{"run", "--state", state, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}, state, pin)
+}
+
+func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli, args...)
@@ -72,10 +82,38 @@ func checkRedis(t *testing.T, cli string, args []string) {
 	time.Sleep(600 * time.Millisecond)
 	exchange("SET lxnt-key LXNT", "+OK\r\n")
 	exchange("GET lxnt-key", "$4\r\nLXNT\r\n")
-	exchange("SHUTDOWN NOSAVE", "")
+	if state == "" {
+		exchange("SHUTDOWN NOSAVE", "")
+	} else {
+		s := inspectCLI(t, cli, state)
+		if s.Status != "running" || s.Digest != pin || s.GuestPort != 16379 || s.Address != addr || s.ExitCode != nil || s.Instructions != 20000000 {
+			t.Fatalf("running state: %+v", s)
+		}
+		out, errout := controlCLI(t, cli, "logs", state)
+		if !bytes.Contains(out, []byte("Ready to accept connections")) || len(errout) != 0 {
+			t.Fatalf("Redis logs: %q, %q", out, errout)
+		}
+		if _, _, status, diag := runCLI(t, cli, bytes.NewReader(nil), "rm", state); status != 125 || len(diag) == 0 {
+			t.Fatal("removed running service")
+		}
+		controlCLI(t, cli, "stop", state)
+	}
 	tail, err := io.ReadAll(reader)
 	waitErr := cmd.Wait()
-	if len(tail) != 0 || err != nil || waitErr != nil {
+	if state != "" && cmd.ProcessState.ExitCode() == 137 {
+		s := inspectCLI(t, cli, state)
+		if s.Status != "stopped" || s.ExitCode != nil || s.Error != "" {
+			t.Fatalf("stopped state: %+v", s)
+		}
+		out, errout := controlCLI(t, cli, "logs", state)
+		if !bytes.Equal(log.Bytes(), out) || len(errout) != 0 {
+			t.Fatalf("saved logs: %q, %q", out, errout)
+		}
+		controlCLI(t, cli, "rm", state)
+	} else if state != "" || waitErr != nil {
+		t.Fatalf("wait %v, stdout %s, stderr %s", waitErr, log.String(), tail)
+	}
+	if len(tail) != 0 || err != nil {
 		t.Fatalf("wait %v, stdout %s, stderr %s (%v)", waitErr, log.String(), tail, err)
 	}
 	ln, err := net.Listen("tcp4", addr)

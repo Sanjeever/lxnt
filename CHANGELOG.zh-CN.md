@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `run --state <目录>`、`inspect`、`logs`、`stop` 和 `rm` 管理前台 OCI 服务。退出后仍可查看端口映射、指令预算和执行结果。
+
 - 通过 `lxnt run --instructions 20000000 --publish 0:16379 --digest <摘要> <镜像目录>` 运行固定摘要的 Redis OCI 示例。完整验证会在本地缓存中生成镜像。
 - 使用 `--publish 宿主端口:来宾端口` 在宿主回环地址映射一个来宾监听端口。Redis 7.2.11 可通过不同连接处理 SET、GET 和 SHUTDOWN NOSAVE。
 - 每个进程最多运行 16 个来宾线程，支持独立 TLS、共享描述符表和无超时的 futex 等待。

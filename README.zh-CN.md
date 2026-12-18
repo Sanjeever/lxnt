@@ -6,7 +6,7 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 长期目标是提供 Windows 原生的 Docker Desktop 替代方案，支持现有 Docker CLI 和 Compose 工作流。
 
-**Phase 4 已完成。** Windows x64 上的 Go 解释器可运行固定摘要的本地 Redis 7.2.11 OCI 镜像。[Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) 已验证回环 HTTP、Redis 读写、服务关闭和端口复用。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。详见[开发进度](PROGRESS.zh-CN.md)。
+**Phase 5 进行中。** Windows x64 上的 Go 解释器可运行固定摘要的本地 Redis 7.2.11 OCI 镜像。[Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) 已验证回环 HTTP、Redis 读写、服务关闭和端口复用。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。详见[开发进度](PROGRESS.zh-CN.md)。
 
 ## 运行基准程序
 
@@ -57,6 +57,20 @@ $LASTEXITCODE
 ```powershell
 .\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
 ```
+
+## 管理前台服务
+
+在 Redis 示例的 `run` 后加上 `--state .tmp/redis`。请在可信的私有目录下指定一个新目录。保持该终端打开，在仓库根目录另开终端执行以下命令。
+
+```powershell
+.\.tmp\lxnt.exe inspect .tmp/redis
+.\.tmp\lxnt.exe logs .tmp/redis
+.\.tmp\lxnt.exe stop .tmp/redis
+.\.tmp\lxnt.exe inspect .tmp/redis
+.\.tmp\lxnt.exe rm .tmp/redis
+```
+
+前台进程管理来宾和端口。来宾标准输入为空，标准输出和标准错误分别保存在磁盘上，直到移除状态目录。`stop` 取消执行并等待清理，前台 CLI 返回 137，状态为 `stopped`。要让 Redis 自行关闭，可改用 `SHUTDOWN NOSAVE`。来宾正常退出时记录 `exited` 和退出码。退出后没有常驻守护进程。
 
 ## Coding Agent 任务提示词
 
