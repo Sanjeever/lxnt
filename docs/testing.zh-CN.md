@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 29 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 10 个 Alpine 用例。 |
+| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 11 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
@@ -61,6 +61,8 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 ```powershell
 .\.tmp\lxnt.exe exec --instructions 20000000 --publish 0:16379 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no
 ```
+
+完整验证还会用已校验的服务端、加载器和两份 OpenSSL 库[组装单层 Redis OCI 镜像](../internal/runner/image_test.go)。测试先核对固定的清单摘要，再通过 `lxnt run` 重复三次连接验证。镜像保存在本机来宾缓存中，采用专用的单层根目录布局，未从镜像仓库拉取。
 
 ## 差分测试
 

@@ -6,7 +6,7 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and ten Alpine cases.
+Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and eleven Alpine cases.
 
 - **Redis service.** The [Windows CLI test](internal/runner/redis_test.go) publishes a free port on 127.0.0.1, sends SET, GET and SHUTDOWN NOSAVE over three connections, checks the value `LXNT`, status 0, EOF and successful port reuse. Persistence is disabled.
 
@@ -23,7 +23,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Confirm the [service check](docs/testing.md#alpine-user-space) on main CI and repeat it through `lxnt run` with a digest-pinned OCI layout.
+1. [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50220617644) passed the Redis ELF check. Confirm the same round trip on main for the [local OCI layout](README.md#run-the-local-oci-example) before phase acceptance.
 2. Test persistence separately.
 
 ## Limits

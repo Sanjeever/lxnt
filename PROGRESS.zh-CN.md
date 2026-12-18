@@ -6,7 +6,7 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 10 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 11 个 Alpine 用例。
 
 - **Redis 服务。** [Windows CLI 用例](internal/runner/redis_test.go)在 127.0.0.1 上分配空闲端口，通过三个连接分别发送 SET、GET 和 SHUTDOWN NOSAVE，核对读回的 `LXNT`、退出状态 0、EOF 和端口复用。持久化已禁用。
 
@@ -23,7 +23,7 @@
 
 ## 下一步
 
-1. 核对 main CI 的[服务验证](docs/testing.zh-CN.md#alpine-用户空间)，通过 `lxnt run` 运行固定摘要的 OCI 镜像并重复检查。
+1. [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50220617644) 已通过 Redis ELF 服务验证。阶段验收前还需确认[本地 OCI 镜像](README.zh-CN.md#运行本地-oci-示例)在 main CI 通过相同检查。
 2. 单独验证持久化。
 
 ## 限制

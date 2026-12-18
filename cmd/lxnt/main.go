@@ -26,34 +26,33 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run --digest sha256:<hash> <layout>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run --digest sha256:<摘要> <镜像目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>", "执行失败"
 	}
-	if len(args) == 4 && args[0] == "run" && args[1] == "--digest" {
-		p, err := oci.Load(args[3], args[2])
-		if err != nil {
-			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
-			return 125
-		}
-		status, err := runner.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
-		if err != nil {
-			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
-			return 125
-		}
-		return int(status)
-	}
-	if len(args) < 2 || args[0] != "exec" {
+	if len(args) < 2 || args[0] != "exec" && args[0] != "run" {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
+	image := args[0] == "run"
+	var digest string
 	args = args[1:]
 	var program runner.Program
 	port := -1
 options:
 	for len(args) > 0 {
 		switch args[0] {
-		case "--file", "--executable", "--interpreter", "--listen", "--instructions", "--publish":
+		case "--instructions", "--publish":
+		case "--digest":
+			if !image || digest != "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+		case "--file", "--executable", "--interpreter", "--listen":
+			if image {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
 		default:
 			break options
 		}
@@ -62,6 +61,12 @@ options:
 			return 125
 		}
 		switch args[0] {
+		case "--digest":
+			if args[1] == "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			digest = args[1]
 		case "--instructions":
 			n, err := strconv.ParseUint(args[1], 10, 64)
 			if err != nil || n == 0 || n > runner.MaxInstructions || program.Instructions != 0 {
@@ -104,9 +109,22 @@ options:
 		}
 		args = args[2:]
 	}
-	if len(args) == 0 {
+	if len(args) == 0 || image && (len(args) != 1 || digest == "") {
 		fmt.Fprintln(diag, usage)
 		return 125
+	}
+	if image {
+		p, err := oci.Load(args[0], digest)
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		status, err := program.Options.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
+		if err != nil {
+			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
+			return 125
+		}
+		return int(status)
 	}
 	f, err := os.Open(args[0])
 	if err != nil {

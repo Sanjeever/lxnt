@@ -52,6 +52,12 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 $LASTEXITCODE
 ```
 
+完整验证会在本地生成固定摘要的 Redis 7.2.11 OCI 镜像。以下命令映射一个回环端口并禁用持久化。使用本机 Redis 客户端连接诊断流输出的地址，结束时执行 `SHUTDOWN NOSAVE`。
+
+```powershell
+.\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
+```
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

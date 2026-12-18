@@ -52,6 +52,12 @@ After extracting the reference above, run this trusted two-layer Linux amd64 ima
 $LASTEXITCODE
 ```
 
+Full verification creates a pinned Redis 7.2.11 OCI layout locally. The following command publishes one loopback port and disables persistence. Use the address printed on the diagnostic stream with a local Redis client. End the session with `SHUTDOWN NOSAVE`.
+
+```powershell
+.\.tmp\lxnt.exe run --instructions 20000000 --publish 0:16379 --digest sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89 .tmp/guests/redis-oci
+```
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

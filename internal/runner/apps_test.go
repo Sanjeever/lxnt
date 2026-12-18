@@ -83,7 +83,14 @@ func TestApplications(t *testing.T) {
 					options = append(options, "--executable", filepath.Join(guests, "alpine", file))
 				}
 				compare("redis", "", "--library-path", ".", "./redis-server", "--version")
-				t.Run("service", func(t *testing.T) { checkRedis(t, cli, guest, options) })
+				t.Run("service", func(t *testing.T) {
+					args := append(options, "--publish", "0:16379", guest)
+					checkRedis(t, cli, append(args, redisCommand...))
+				})
+				t.Run("image", func(t *testing.T) {
+					dir, pin := redisLayout(t, guests)
+					checkRedis(t, cli, []string{"run", "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir})
+				})
 			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")

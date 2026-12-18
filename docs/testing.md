@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 29 Linux fixtures including a two-layer OCI image and check malformed input. |
-| `.\verify.ps1 -Full` | Include ten static BusyBox cases and ten Alpine cases. |
+| `.\verify.ps1 -Full` | Include ten static BusyBox cases and eleven Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -61,6 +61,8 @@ On Linux the Alpine job also starts Redis on loopback, checks SET and GET, reque
 ```powershell
 .\.tmp\lxnt.exe exec --instructions 20000000 --publish 0:16379 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no
 ```
+
+Full verification also [assembles a single-layer Redis OCI layout](../internal/runner/image_test.go) from the verified server, loader and two OpenSSL libraries. The test checks the fixed manifest digest before repeating the three-connection check via `lxnt run`. This purpose-built flat image stays in the local guest cache.
 
 ## Differential tests
 

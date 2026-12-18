@@ -6,6 +6,7 @@
 
 ### Added
 
+- Run the pinned Redis OCI example with `lxnt run --instructions 20000000 --publish 0:16379 --digest <digest> <layout>`. Full verification prepares the layout in the local cache.
 - Publish one guest listener on host loopback with `--publish host_port:guest_port`. Redis 7.2.11 accepts SET, GET and SHUTDOWN NOSAVE over separate connections.
 - Run up to 16 guest threads per process with separate TLS, a shared descriptor table and untimed futex waits.
 - Bind, listen, connect and exchange data over IPv4 loopback streams within a guest invocation. Host listeners require explicit opt-in.

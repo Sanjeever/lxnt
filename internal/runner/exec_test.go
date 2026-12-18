@@ -55,7 +55,7 @@ func TestLinuxFixtures(t *testing.T) {
 		}
 		for range 2 {
 			var out, errout bytes.Buffer
-			status, err := ExecRoot(p.ELF, p.Argv, p.Env, p.Files, input("oci"), &out, &errout)
+			status, err := (Options{}).ExecRoot(p.ELF, p.Argv, p.Env, p.Files, input("oci"), &out, &errout)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,6 +117,19 @@ func TestCLI(t *testing.T) {
 	}
 	t.Run("oci", func(t *testing.T) {
 		layout := filepath.Join(dir, "image")
+		for _, args := range [][]string{
+			{"run", layout},
+			{"run", "--digest", imagePin, "--digest", imagePin, layout},
+			{"run", "--digest", imagePin, "--publish", "0:0", layout},
+			{"run", "--digest", imagePin, "--publish", "127.0.0.1:6379:6379", layout},
+			{"run", "--digest", imagePin, "--file", filepath.Join(dir, "sample.bin"), layout},
+			{"run", "--digest", imagePin, "--instructions", "1", layout},
+		} {
+			out, errout, status, log := runCLI(t, cli, input("oci"), args...)
+			if status != 125 || len(out)+len(errout) != 0 || len(log) == 0 {
+				t.Fatalf("%v: status %d stdout %q stderr %q log %q", args, status, out, errout, log)
+			}
+		}
 		for range 2 {
 			out, errout, status, log := runCLI(t, cli, input("oci"), "run", "--digest", imagePin, layout)
 			if len(log) != 0 {

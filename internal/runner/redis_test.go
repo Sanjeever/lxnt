@@ -13,11 +13,12 @@ import (
 	"time"
 )
 
-func checkRedis(t *testing.T, cli, loader string, options []string) {
+var redisCommand = []string{"--library-path", ".", "./redis-server",
+	"--bind", "127.0.0.1", "--port", "16379", "--save", "", "--appendonly", "no"}
+
+func checkRedis(t *testing.T, cli string, args []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	args := append(options, "--publish", "0:16379", loader, "--library-path", ".", "./redis-server",
-		"--bind", "127.0.0.1", "--port", "16379", "--save", "", "--appendonly", "no")
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS=")
 	var log bytes.Buffer
