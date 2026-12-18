@@ -72,6 +72,8 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 完整验证将[官方 Windows 压缩包](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip)下载到 `.tmp/docker-client`。验证器核对压缩包和解压出的客户端 SHA-256，使用临时配置运行 Docker CLI 27.5.1（9f9e405）。[测试](../internal/runner/docker_test.go)创建并选中上下文，按 [API 1.47 定义](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) 核对 `docker version`，确认 `docker ps` 返回失败，再于 API 进程退出后重新绑定端口。无需安装 Docker 或运行 Docker 守护进程。
 
+客户端按名称和完整 ID 查询 `hello` 服务，核对清单引用、配置摘要、退出状态 42 和运行标志。查询未知名称和复用同一目录的新服务均须失败。
+
 ## 差分测试
 
 1. 构建一次 x86-64 测试程序，记录源码版本、构建命令、工具链和 Linux 宿主版本。

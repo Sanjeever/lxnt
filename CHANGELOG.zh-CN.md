@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `api --listen <端口> --state <目录>` 指定本地服务，通过 Docker CLI 按名称或完整 ID 查询容器。
+
 - 通过 `lxnt api --listen <端口>` 启动前台回环接口，支持 Docker CLI 上下文选择和 API 1.47 版本查询。
 
 - 保存的服务日志默认合计限 16 MiB，可通过 `--log-limit <字节数>` 调整。

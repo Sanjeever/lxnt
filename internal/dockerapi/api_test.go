@@ -7,7 +7,10 @@ import (
 )
 
 func TestNegotiation(t *testing.T) {
-	h := Handler()
+	h, err := Handler("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range []string{"HEAD", "GET"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(method, "/_ping", nil))

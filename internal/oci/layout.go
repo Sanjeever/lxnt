@@ -22,8 +22,9 @@ const (
 )
 
 type image struct {
-	config v1.ImageConfig
-	layers [][]byte
+	configID string
+	config   v1.ImageConfig
+	layers   [][]byte
 }
 
 func resolve(dir, pin string) (*image, error) {
@@ -87,7 +88,7 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 	if config.RootFS.Type != "layers" || len(config.RootFS.DiffIDs) != len(manifest.Layers) {
 		return nil, fmt.Errorf("rootfs does not match manifest layers")
 	}
-	img := &image{config: config.Config}
+	img := &image{configID: manifest.Config.Digest.String(), config: config.Config}
 	stored, expanded := int64(maxLayerBytes), int64(maxLayerBytes)
 	for i, layer := range manifest.Layers {
 		if layer.MediaType != v1.MediaTypeImageLayer && layer.MediaType != v1.MediaTypeImageLayerGzip {

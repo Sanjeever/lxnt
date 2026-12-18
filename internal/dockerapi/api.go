@@ -4,25 +4,99 @@ package dockerapi
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+
+	"github.com/Sanjeever/lxnt/internal/service"
 )
 
 const Version = "1.47"
 
-func Handler() http.Handler {
+func Handler(dir string) (http.Handler, error) {
 	mux := http.NewServeMux()
+	var selected container
+	if dir != "" {
+		path, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		s, err := service.Inspect(path)
+		if err != nil {
+			return nil, err
+		}
+		if s.ID == "" || s.ImageID == "" {
+			return nil, fmt.Errorf("service lacks container or image identity")
+		}
+		selected = container{path, filepath.Base(path), s.ID}
+	}
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
+		if dir != "" {
+			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
+		}
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(map[string]string{"message": "unsupported LXNT API request: " + r.Method + " " + r.URL.Path})
+		failure(w, http.StatusNotFound, "unsupported LXNT API request: "+r.Method+" "+r.URL.Path)
 	})
-	return mux
+	return mux, nil
+}
+
+func failure(w http.ResponseWriter, code int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"message": message})
+}
+
+type container struct {
+	path, name, id string
+}
+
+// 请求中的标识符只用于比较。目录由启动 API 的用户指定，复用目录后不再暴露新实例。
+func (c container) inspect(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id != c.name && id != c.id {
+		failure(w, http.StatusNotFound, "No such container: "+id)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		failure(w, http.StatusBadRequest, "unsupported inspect options")
+		return
+	}
+	s, err := service.Inspect(c.path)
+	if err != nil || s.ID != c.id {
+		failure(w, http.StatusNotFound, "selected container unavailable")
+		return
+	}
+	state := map[string]any{"Running": s.Status == "running", "Status": s.Status}
+	switch s.Status {
+	case "exited":
+		state["ExitCode"] = s.ExitCode
+	case "stopped":
+		state["Status"], state["ExitCode"] = "exited", 137
+	case "failed":
+		state["Status"], state["ExitCode"], state["Error"] = "exited", 125, s.Error
+	case "interrupted":
+		state["Status"], state["Dead"] = "dead", true
+	}
+	ports := make(map[string]any)
+	if s.Status == "running" && s.Address != "" {
+		host, port, err := net.SplitHostPort(s.Address)
+		if err != nil {
+			failure(w, http.StatusInternalServerError, "invalid published address")
+			return
+		}
+		ports[fmt.Sprintf("%d/tcp", s.GuestPort)] = []map[string]string{{"HostIp": host, "HostPort": port}}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"Id": s.ID, "Name": "/" + c.name, "Created": s.Created, "Image": s.ImageID, "State": state,
+		"Config":          map[string]any{"Image": s.Digest, "Tty": false},
+		"NetworkSettings": map[string]any{"Ports": ports},
+	})
 }
 
 func ping(w http.ResponseWriter, r *http.Request) {

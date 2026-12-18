@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,19 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	server := exec.CommandContext(ctx, cli, "api", "--listen", "0")
+	state := filepath.Join(t.TempDir(), "demo")
+	dir, layout := os.Getenv("LXNT_REFERENCE"), t.TempDir()
+	pin := testLayout(t, layout, dir, []string{"hello"}, nil)
+	start := func() serviceInfo {
+		out, errout, status, log := runCLI(t, cli, input("hello"), "run", "--state", state, "--digest", pin, layout)
+		checkOutput(t, dir, "hello", out, errout, status)
+		if len(log) != 0 {
+			t.Fatalf("guest diagnostics: %s", log)
+		}
+		return inspectCLI(t, cli, state)
+	}
+	s := start()
+	server := exec.CommandContext(ctx, cli, "api", "--listen", "0", "--state", state)
 	server.Env = append(os.Environ(), "LXNT_DIAGNOSTICS=")
 	var diag bytes.Buffer
 	server.Stderr = &diag
@@ -66,6 +79,26 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	if out, err := client("ps"); err == nil || !strings.Contains(out, "unsupported LXNT API request") {
 		t.Fatalf("unsupported ps: %s %v", out, err)
+	}
+	if len(s.ID) != 64 || !strings.HasPrefix(s.ImageID, "sha256:") || s.ImageID == pin {
+		t.Fatalf("service identities: %+v", s)
+	}
+	format = "{{.Name}} {{.Config.Image}} {{.Image}} {{.State.Status}} {{.State.Running}} {{.State.ExitCode}}"
+	for _, name := range []string{"demo", s.ID} {
+		out, err := client("container", "inspect", "--format", format, name)
+		if err != nil || out != "/demo "+pin+" "+s.ImageID+" exited false 42" {
+			t.Fatalf("inspect %s: %s %v", name, out, err)
+		}
+	}
+	if out, err := client("container", "inspect", "unknown"); err == nil {
+		t.Fatalf("inspected an unknown container: %s", out)
+	}
+	controlCLI(t, cli, "rm", state)
+	if next := start(); next.ID == s.ID {
+		t.Fatal("reused container identity")
+	}
+	if out, err := client("container", "inspect", "demo"); err == nil {
+		t.Fatalf("exposed replacement container: %s", out)
 	}
 	if err := server.Process.Kill(); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,8 @@ package service
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,14 +20,17 @@ import (
 )
 
 type State struct {
-	Digest       string `json:"digest"`
-	Instructions uint64 `json:"instructions"`
-	LogLimit     uint64 `json:"log_limit"`
-	GuestPort    uint16 `json:"guest_port,omitempty"`
-	Address      string `json:"address,omitempty"`
-	Status       string `json:"status"`
-	ExitCode     *uint8 `json:"exit_code,omitempty"`
-	Error        string `json:"error,omitempty"`
+	ID           string    `json:"id"`
+	ImageID      string    `json:"image_id"`
+	Created      time.Time `json:"created"`
+	Digest       string    `json:"digest"`
+	Instructions uint64    `json:"instructions"`
+	LogLimit     uint64    `json:"log_limit"`
+	GuestPort    uint16    `json:"guest_port,omitempty"`
+	Address      string    `json:"address,omitempty"`
+	Status       string    `json:"status"`
+	ExitCode     *uint8    `json:"exit_code,omitempty"`
+	Error        string    `json:"error,omitempty"`
 }
 
 const DefaultLogLimit = 16 << 20
@@ -54,6 +59,10 @@ func writeState(path string, s State) error {
 
 // 每次运行独占一个新目录。先关闭日志并写入最终结果，再释放 owner。
 func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint64, stdout, stderr io.Writer) (uint8, error) {
+	var id [32]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return 0, err
+	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return 0, err
 	}
@@ -65,7 +74,10 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 	if logLimit == 0 {
 		logLimit = DefaultLogLimit
 	}
-	s := State{Digest: digest, Instructions: opts.Budget(), LogLimit: logLimit, Status: "running"}
+	s := State{
+		ID: hex.EncodeToString(id[:]), ImageID: p.ImageID, Created: time.Now().UTC(),
+		Digest: digest, Instructions: opts.Budget(), LogLimit: logLimit, Status: "running",
+	}
 	if opts.Publish != nil {
 		s.GuestPort = opts.Publish.Guest
 	}

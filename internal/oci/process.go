@@ -9,6 +9,7 @@ import (
 )
 
 type Process struct {
+	ImageID   string
 	Argv, Env []string
 	ELF       []byte
 	Files     []linux.File
@@ -53,7 +54,7 @@ func (img *image) process() (*Process, error) {
 			if !file.Executable {
 				return nil, fmt.Errorf("image command %q is not executable", argv[0])
 			}
-			return &Process{Argv: argv, Env: c.Env, ELF: file.Data, Files: files}, nil
+			return &Process{ImageID: img.configID, Argv: argv, Env: c.Env, ELF: file.Data, Files: files}, nil
 		}
 	}
 	return nil, fmt.Errorf("image command %q not found", argv[0])

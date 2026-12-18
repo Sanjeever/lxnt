@@ -6,6 +6,8 @@
 
 ### Added
 
+- Select a local service with `api --listen <port> --state <dir>` to inspect it by name or full ID from the Docker CLI.
+
 - Start a foreground loopback endpoint with `lxnt api --listen <port>` for Docker CLI context selection and version queries using API 1.47.
 
 - Bound saved service logs to 16 MiB by default. Configure their combined size with `--log-limit <bytes>`.

@@ -295,6 +295,8 @@ func TestCLI(t *testing.T) {
 }
 
 type serviceInfo struct {
+	ID                             string
+	ImageID                        string `json:"image_id"`
 	Status, Digest, Address, Error string
 	GuestPort                      uint16 `json:"guest_port"`
 	ExitCode                       *uint8 `json:"exit_code"`
