@@ -713,6 +713,16 @@ func TestUnsignedProduct(t *testing.T) {
 	}
 }
 
+func TestSetOverflowAfterMultiply(t *testing.T) {
+	for _, tc := range []struct{ value, want uint64 }{{3, 0}, {1 << 63, 1}} {
+		c := New(code{0x48, 0xf7, 0xe5, 0x0f, 0x90, 0xc1}, 0, 0, 2)
+		c.Regs[RAX], c.Regs[RBP], c.Regs[RCX] = tc.value, 2, 0xabff
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RCX] != 0xab00|tc.want || c.flags&overflowFlag != tc.want<<11 {
+			t.Errorf("seto after %#x * 2: rcx %#x flags %#x, %v", tc.value, c.Regs[RCX], c.flags, err)
+		}
+	}
+}
+
 func TestRegisterBitTest(t *testing.T) {
 	for _, tc := range []struct{ idx, carry uint64 }{{0, 0}, {31, 1}, {63, 1}, {32, 0}} {
 		c := New(code{0x44, 0x0f, 0xa3, 0xc6, 0x0f, 5}, 0, 0, 2)
