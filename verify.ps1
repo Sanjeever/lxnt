@@ -84,19 +84,7 @@ function Install-TestGuests($directory, $reference) {
 function Install-TestClient {
     $directory = Join-Path $PSScriptRoot '.tmp/docker-client'
     $env:LXNT_DOCKER = & "$PSScriptRoot/test/docker-client.ps1" -Directory $directory
-    $plugin = Join-Path $directory 'compose-2.40.1/docker-compose.exe'
-    $url = 'https://github.com/docker/compose/releases/download/v2.40.1/docker-compose-windows-x86_64.exe'
-    $hash = 'bb701f3e71d27fd445581149a0d7f063df88e07b4038c80ba9c56d528e7c840e'
-    if (!(Test-Path -LiteralPath $plugin)) {
-        New-Item -ItemType Directory -Force -Path (Split-Path $plugin) | Out-Null
-        Write-Host "Downloading $url"
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$plugin.part" -TimeoutSec 120
-        if ((Get-FileHash "$plugin.part").Hash -ne $hash) { throw 'Unexpected Compose digest' }
-        Move-Item -LiteralPath "$plugin.part" -Destination $plugin
-    } elseif ((Get-FileHash $plugin).Hash -ne $hash) {
-        throw 'Unexpected cached Compose digest'
-    }
-    $env:LXNT_COMPOSE = $plugin
+    $env:LXNT_COMPOSE = & "$PSScriptRoot/test/docker-client.ps1" -Directory $directory -Compose
 }
 
 function New-PortableArchive {

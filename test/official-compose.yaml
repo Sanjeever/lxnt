@@ -1,0 +1,6 @@
+name: lxnt-official
+services:
+  redis:
+    image: ${REDIS_IMAGE:?missing Redis pin}
+  nginx:
+    image: ${NGINX_IMAGE:?missing nginx pin}
