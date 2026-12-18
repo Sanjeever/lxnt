@@ -120,6 +120,20 @@ func TestDoubleLanes(t *testing.T) {
 	}
 }
 
+func TestSetNotParityAfterCompare(t *testing.T) {
+	for _, tc := range []struct {
+		input float64
+		want  uint64
+	}{{0, 1}, {-1, 1}, {math.NaN(), 0}} {
+		c := New(code{0x66, 0x0f, 0x2e, 0xc1, 0x0f, 0x9b, 0xc2, 0x0f, 5}, 0, 0, 3)
+		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.input))
+		c.Regs[RDX] = 0xabff
+		if err := c.Run(); err != nil || c.Regs[RDX] != 0xab00|tc.want || (c.flags&4 == 0) != (tc.want == 1) {
+			t.Errorf("setnp after comparing %v: rdx %x flags %x, %v", tc.input, c.Regs[RDX], c.flags, err)
+		}
+	}
+}
+
 func TestScalarComparisonMask(t *testing.T) {
 	for _, tc := range []struct {
 		value float64
