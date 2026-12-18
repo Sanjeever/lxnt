@@ -72,6 +72,16 @@ func (c *CPU) Fork(mem Memory) *CPU {
 	return &child
 }
 
+func (c *CPU) Flags() uint64 {
+	flags := c.flags
+	if c.backward {
+		flags |= 1 << 10
+	}
+	return flags
+}
+
+func (c *CPU) ClearDirection() { c.backward = false }
+
 // Run 在 syscall 后暂停。调用方写入结果后再次调用，沿用剩余指令预算。
 func (c *CPU) Run() error {
 	return c.runUntil(0)
@@ -299,10 +309,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.SYSCALL:
-			c.Regs[RCX], c.Regs[R11] = next, c.flags
-			if c.backward {
-				c.Regs[R11] |= 1 << 10
-			}
+			c.Regs[RCX], c.Regs[R11] = next, c.Flags()
 			c.IP = next
 			return nil
 		case x86asm.CALL, x86asm.JMP:

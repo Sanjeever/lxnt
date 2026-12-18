@@ -8,6 +8,71 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+type signalMemory struct{ data }
+
+func (m signalMemory) Fetch(addr uint64, b []byte) (int, error) {
+	if addr >= uint64(len(m.data)) {
+		return 0, io.EOF
+	}
+	return copy(b, m.data[addr:]), nil
+}
+
+func TestSuspendAndSignalReturn(t *testing.T) {
+	mem := signalMemory{make(data, 4096)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[0] = signalAction{handler: 256, flags: 0x04000004, restorer: 512, mask: 4}
+	task.blocked = 1
+	c := cpu.New(mem, 768, 4000, 4)
+	c.Regs[cpu.RAX], c.Regs[cpu.RDI], c.Regs[cpu.RSI] = 130, 32, 8
+	if _, _, err := task.Handle(&c.Regs); err != nil {
+		t.Fatal(err)
+	}
+	if id, _, err := task.PollThread(); id != 0 || err != nil {
+		t.Fatalf("sigsuspend did not park: %d %v", id, err)
+	}
+	task.QueueSignal(1)
+	if id, _, err := task.PollThread(); id != 1 || err != nil {
+		t.Fatalf("no wake: %d %v", id, err)
+	}
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	sp := c.Regs[cpu.RSP]
+	if c.IP != 256 || sp%16 != 8 || binary.LittleEndian.Uint64(mem.data[sp:]) != 512 ||
+		c.Regs[cpu.RDI] != 1 || mem.data[c.Regs[cpu.RSI]] != 1 || task.blocked != 5 {
+		t.Fatal("incorrect handler arguments, stack or mask")
+	}
+	copy(mem.data[256:], []byte{0xc3}) // ret
+	copy(mem.data[512:], []byte{0xb8, 15, 0, 0, 0, 0x0f, 5})
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := task.Handle(&c.Regs); err != nil || c.IP != 768 || int64(c.Regs[cpu.RAX]) != -4 ||
+		c.Regs[cpu.RSP] != 4000 || task.blocked != 1 {
+		t.Fatalf("sigreturn: %#x %v", c.IP, err)
+	}
+}
+
+func TestSignalFrameFaults(t *testing.T) {
+	mem := signalMemory{make(data, 2048)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[2] = signalAction{handler: 256, flags: 0x04000000, restorer: 512}
+	task.QueueSignal(3)
+	c := cpu.New(mem, 768, 16, 1)
+	if err := task.DeliverSignal(c); err == nil || c.IP != 768 || task.frame != nil {
+		t.Fatal("accepted frame below the stack")
+	}
+	c.Regs[cpu.RSP] = 2048
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	c.Regs[cpu.RSP] += 8
+	mem.data[c.Regs[cpu.RSP]+40]++
+	if err := task.sigreturn(&c.Regs); err == nil {
+		t.Fatal("accepted a modified signal context")
+	}
+}
+
 func TestSignalAction(t *testing.T) {
 	mem := make(data, 80)
 	task := NewTask(mem, io.Discard, io.Discard)

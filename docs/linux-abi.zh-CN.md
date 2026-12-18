@@ -38,8 +38,9 @@
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html)、`munmap` | 9、11 | 支持私有和共享匿名页以及不可变文件快照。私有零页和快照整页在首次写入时复制。共享匿名页在映射时分配，fork 后共享数据，权限独立。PROT_EXEC 要求导入时指定可执行权限。访问完全超出文件末尾的页会触发故障。固定地址映射可替换动态页。全部映射页均计入与堆共享的 64 MiB 配额。 |
 | `mprotect` | 10 | 设置来宾页的读写权限或禁止访问，覆盖 musl RELRO。遇到未映射页时返回 ENOMEM。请求执行权限时返回 ENOSYS。 |
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。动态页上限为 64 MiB。 |
-| `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。处理器投递尚未实现。 |
+| `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。投递时使用来宾恢复入口和普通栈。 |
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
+| `rt_sigreturn` | 15 | 恢复保存的 CPU 状态和信号掩码。暂不支持嵌套投递或修改保存的上下文。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |
@@ -75,7 +76,8 @@
 | `setuid`、`setgid` | 105、106 | UID 0 的单线程来宾可修改自身身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |
-| `rt_sigpending` | 127 | 查询 AF_UNIX 流套接字对产生的被屏蔽 SIGIO。FIOASYNC 和 F_SETOWN 启用面向调用进程的输入和对端关闭通知。F_GETOWN 查询来宾所有者。未屏蔽且未忽略的 SIGIO 会停止执行并报告诊断。 |
+| `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
+| `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
 | `futex` | 202 | 支持同一进程内无超时的 WAIT 和 WAKE，包括私有标志。值不匹配时返回 EAGAIN。无可运行线程时报告诊断。 |

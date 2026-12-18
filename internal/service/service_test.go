@@ -28,11 +28,21 @@ func TestInterruptedRun(t *testing.T) {
 	if s, err := Inspect(dir); err != nil || s.Status != "running" {
 		t.Fatalf("active run: %+v %v", s, err)
 	}
+	if Signal(dir, "KILL") == nil || Signal(dir, "HUP") != nil || Signal(dir, "QUIT") != nil {
+		t.Fatal("guest signal requests")
+	}
+	var commands [2]byte
+	if _, err := owner.ReadAt(commands[:], 0); err != nil || string(commands[:]) != "HQ" {
+		t.Fatalf("owner commands: %q %v", commands, err)
+	}
 	if err := owner.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := Inspect(dir); err != nil || s.Status != "interrupted" || s.ExitCode != nil {
 		t.Fatalf("lost owner: %+v %v", s, err)
+	}
+	if Signal(dir, "HUP") == nil {
+		t.Fatal("signalled an interrupted service")
 	}
 	if err := Stop(dir); err == nil {
 		t.Fatal("reported an interrupted run as stopped")

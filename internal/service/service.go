@@ -142,27 +142,44 @@ func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, lo
 		opts.Publish = &port
 	}
 	stop, done := make(chan struct{}), make(chan struct{})
+	signals := make(chan int, 2)
 	watched := make(chan error, 1)
 	go func() {
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
 		defer close(watched)
+		var offset int64
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
 				var b [1]byte
-				_, err := owner.ReadAt(b[:], 0)
-				if err != io.EOF {
-					watched <- err
-					close(stop)
-					return
+				_, err := owner.ReadAt(b[:], offset)
+				if err == io.EOF {
+					continue
 				}
+				offset++
+				if err == nil && (b[0] == 'H' || b[0] == 'Q') {
+					sig := 1
+					if b[0] == 'Q' {
+						sig = 3
+					}
+					select {
+					case signals <- sig:
+					case <-done:
+						return
+					}
+					continue
+				}
+				watched <- err
+				close(stop)
+				return
 			}
 		}
 	}()
 	opts.Stop = stop
+	opts.Signals = signals
 	code, err := opts.ExecImage(p, bytes.NewReader(nil),
 		logStream{io.MultiWriter(out, stdout), &logLimit}, logStream{io.MultiWriter(errout, stderr), &logLimit})
 	close(done)
@@ -258,7 +275,18 @@ func (s State) Logs(dir string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func Stop(dir string) error {
+func Signal(dir, name string) error {
+	switch name {
+	case "HUP":
+		return request(dir, 'H')
+	case "QUIT":
+		return request(dir, 'Q')
+	default:
+		return fmt.Errorf("unsupported guest signal %q", name)
+	}
+}
+
+func request(dir string, command byte) error {
 	s, err := Inspect(dir)
 	if err != nil {
 		return err
@@ -267,14 +295,19 @@ func Stop(dir string) error {
 		return fmt.Errorf("service is %s", s.Status)
 	}
 	path := filepath.Join(dir, "owner")
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return err
 	}
-	_, err = f.Write([]byte{1})
-	if err = errors.Join(err, f.Close()); err != nil {
+	_, err = f.Write([]byte{command})
+	return errors.Join(err, f.Close())
+}
+
+func Stop(dir string) error {
+	if err := request(dir, 1); err != nil {
 		return err
 	}
+	path := filepath.Join(dir, "owner")
 	deadline := time.Now().Add(35 * time.Second)
 	for time.Now().Before(deadline) {
 		running, err := active(path)

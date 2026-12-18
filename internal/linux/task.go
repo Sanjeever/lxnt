@@ -26,6 +26,7 @@ const (
 	sysBrk           = 12
 	sysRtSigaction   = 13
 	sysRtSigprocmask = 14
+	sysRtSigreturn   = 15
 	sysIoctl         = 16
 	sysPread64       = 17
 	sysPwrite64      = 18
@@ -72,6 +73,7 @@ const (
 	sysGetppid       = 110
 	sysGetgroups     = 115
 	sysRtSigpending  = 127
+	sysRtSigsuspend  = 130
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
@@ -144,6 +146,7 @@ type Task struct {
 	children       []childExit
 	actions        [64]signalAction
 	inbox          *signalQueue
+	Signals        <-chan int
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
@@ -289,6 +292,19 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysArchPrctl:
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
+	case sysRtSigreturn:
+		return 0, false, t.sigreturn(r)
+	case sysRtSigsuspend:
+		var mask [8]byte
+		if c.args[1] != 8 {
+			complete(r, einval)
+		} else if t.Memory.Read(c.args[0], mask[:]) != nil {
+			complete(r, efault)
+		} else {
+			t.savedMask, t.suspended = t.blocked, true
+			t.blocked = binary.LittleEndian.Uint64(mask[:]) &^ unblockable
+			t.trackWait()
+		}
 	case sysRtSigpending:
 		complete(r, t.sigpending(c.args[0], c.args[1]))
 	case sysRtSigaction:

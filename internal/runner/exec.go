@@ -20,6 +20,7 @@ type Options struct {
 	Instructions uint64
 	Publish      *PortMapping
 	Stop         <-chan struct{}
+	Signals      <-chan int
 	Save         func([]linux.File) error
 	volumeDir    string
 }
@@ -94,6 +95,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	task := linux.NewTaskAs(m, stdout, stderr, user)
 	task.Stop = o.Stop
+	task.Signals = o.Signals
 	if o.Publish != nil {
 		task.Ingress = o.Publish.ingress(o.Stop)
 		defer task.CloseDescriptors()
@@ -131,6 +133,8 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 			select {
 			case <-task.Stop:
 				return 0, linux.ErrStopped
+			case sig := <-task.Signals:
+				task.QueueSignal(sig)
 			default:
 			}
 		}
@@ -207,6 +211,9 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 	step := func(id int32) (uint8, bool, error) {
 		if contexts != nil {
 			c = contexts[id]
+		}
+		if err := task.DeliverSignal(c); err != nil {
+			return 0, false, err
 		}
 		var err error
 		if task.Threaded() || task.Stop != nil {

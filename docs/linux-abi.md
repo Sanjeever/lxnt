@@ -38,8 +38,9 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html), `munmap` | 9, 11 | Private and shared anonymous pages and immutable file snapshots. Private zero pages and full snapshot pages are copied on first write. Shared anonymous pages are allocated at map time and shared across fork with independent protections. PROT_EXEC requires an executable import. Whole pages past EOF fault on access. Fixed mappings can replace dynamic pages. All mapped pages count toward the 64 MiB budget shared with the heap. |
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
-| `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Handler delivery is pending. |
+| `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Delivery uses a guest restorer and the regular stack. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. |
+| `rt_sigreturn` | 15 | Restore the saved CPU state and mask. Nested delivery and edits to the saved context are unsupported. |
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | Write to a writable guest file at a nonnegative offset without moving the shared cursor. O_APPEND forces a write at EOF. |
@@ -75,7 +76,8 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `setuid`, `setgid` | 105, 106 | A single-threaded guest with UID 0 can change its IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | Guests have no supplementary groups. Return 0 without touching the list, or EINVAL for a negative size. |
-| `rt_sigpending` | 127 | Report blocked SIGIO from AF_UNIX stream pairs. FIOASYNC and F_SETOWN enable input and peer-close notifications to the calling process. F_GETOWN reads the guest owner. Unblocked SIGIO stops execution with a diagnostic unless ignored. |
+| `rt_sigpending` | 127 | Report blocked pending signals. FIOASYNC and F_SETOWN enable SIGIO input and peer-close notifications on AF_UNIX stream pairs. F_GETOWN reads the guest owner. |
+| `rt_sigsuspend` | 130 | Wait under a temporary signal mask. A caught signal resumes the interrupted call with EINTR after the handler returns. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `gettid` | 186 | Return the current guest thread ID. The leader's TID equals its PID. |
 | `futex` | 202 | Untimed WAIT and WAKE within a process, including the private flag. A value mismatch returns EAGAIN. If no thread can run, report a diagnostic. |

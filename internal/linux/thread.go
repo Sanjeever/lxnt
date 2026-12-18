@@ -19,6 +19,9 @@ type thread struct {
 	private       bool
 	pollWait      *eventWait
 	childWait     *childWait
+	frame         *signalFrame
+	suspended     bool
+	savedMask     uint64
 }
 
 const maxThreads = 16
@@ -94,6 +97,19 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 		if next.waiting {
 			continue
 		}
+		if t.nextSignal(next) != 0 {
+			if p := next.pollWait; p != nil {
+				complete(p.regs, -4)
+				next.pollWait = nil
+			}
+			if p := next.childWait; p != nil {
+				complete(p.regs, -4)
+				next.childWait = nil
+			}
+		} else if next.suspended {
+			blocked = true
+			continue
+		}
 		if p := next.childWait; p != nil {
 			n := t.wait4(p.pid, p.addr, 0, 0)
 			if n == eagain {
@@ -134,10 +150,12 @@ func (t *Task) WaitForEvent(until time.Time) error {
 		timer := time.NewTimer(time.Until(until))
 		defer timer.Stop()
 		deadline = timer.C
-	} else if notify == nil && t.Stop == nil {
+	} else if notify == nil && t.Stop == nil && t.Signals == nil {
 		return errors.New("no guest task can wake a blocked wait")
 	}
 	select {
+	case sig := <-t.Signals:
+		t.QueueSignal(sig)
 	case <-t.Stop:
 		return ErrStopped
 	case <-notify:
