@@ -30,12 +30,22 @@ func TestMappings(t *testing.T) {
 	if n, err := m.Fetch(img.Entry+175, b); n != 1 || err == nil || b[0] != input[175] {
 		t.Fatalf("fetch at end = %d, %v", n, err)
 	}
-	for _, addr := range []uint64{0, img.Entry + 176, 0x402020, stackTop, ^uint64(0)} {
+	tail := bytes.Repeat([]byte{0xff}, pageSize-32)
+	if err := m.Read(0x402020, tail); err != nil || !bytes.Equal(tail, make([]byte, len(tail))) {
+		t.Fatalf("BSS page tail not zeroed: %v", err)
+	}
+	if err := m.Write(0x402fff, []byte{42}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Write(0x402fff, []byte{1, 2}); err == nil || m.Read(0x402fff, b[:1]) != nil || b[0] != 42 {
+		t.Fatal("write crossed the last BSS page")
+	}
+	for _, addr := range []uint64{0, img.Entry + 176, 0x403000, stackTop, ^uint64(0)} {
 		if m.Read(addr, b) == nil || m.Write(addr, b) == nil {
 			t.Errorf("access at %#x succeeded", addr)
 		}
 	}
-	for _, addr := range []uint64{0x402000, m.StackPointer} {
+	for _, addr := range []uint64{0x402000, 0x402fff, m.StackPointer} {
 		if n, err := m.Fetch(addr, b); n != 0 || err == nil {
 			t.Errorf("executed at %#x", addr)
 		}

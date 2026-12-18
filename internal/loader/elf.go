@@ -156,10 +156,6 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 		if p.Vaddr < end {
 			return nil, fmt.Errorf("PT_LOAD %d: overlapping or unordered segments", i)
 		}
-		if p.Memsz > maxLoadSize-img.loadSize {
-			return nil, fmt.Errorf("loadable segments exceed %d bytes", maxLoadSize)
-		}
-		img.loadSize += p.Memsz
 		end = p.Vaddr + p.Memsz
 		if !mappedHeaders && p.Flags&elf.PF_R != 0 && p.Off <= h.Phoff && tableSize <= p.Filesz && h.Phoff-p.Off <= p.Filesz-tableSize {
 			img.phdr = p.Vaddr + (h.Phoff - p.Off)
@@ -168,7 +164,17 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 		if p.Flags&elf.PF_X != 0 && p.Vaddr <= img.Entry && img.Entry < end {
 			executable = true
 		}
-		img.segments = append(img.segments, segment{p.ProgHeader, data[p.Off : p.Off+p.Filesz]})
+		// 可写 BSS 清零至页末。填充区参与映射冲突和容量检查，不能作为入口。
+		if p.Flags&elf.PF_W != 0 && p.Memsz > p.Filesz {
+			end = pageEnd(end)
+		}
+		mapped := p.ProgHeader
+		mapped.Memsz = end - p.Vaddr
+		if mapped.Memsz > maxLoadSize-img.loadSize {
+			return nil, fmt.Errorf("loadable segments exceed %d bytes", maxLoadSize)
+		}
+		img.loadSize += mapped.Memsz
+		img.segments = append(img.segments, segment{mapped, data[p.Off : p.Off+p.Filesz]})
 	}
 	if bias == programBase && !hasInterp {
 		return nil, fmt.Errorf("missing PT_INTERP")

@@ -14,8 +14,8 @@
 
 ## 下一步
 
-1. 核对 [interpreter.s](test/fixtures/interpreter.s) 的 XMM 指针复制，验证 Linux 对 BSS 最后一页的清零行为。
-2. 使用固定版本的 [Alpine 文件](.github/workflows/alpine.yml)执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT`，macOS arm64 上停在 `0x400000064d29: PF_W at 0x5555000c6ff8`。
+1. [运行 50089849535](https://github.com/Sanjeever/lxnt/actions/runs/50089849535) 已验证 XMM 指针复制。对比 Linux 与 Windows 上新增的 [PIE](test/fixtures/pie.s) BSS 页尾清零和写入检查。
+2. Windows 10.0.26100 amd64 上固定版本的 [Alpine 文件](.github/workflows/alpine.yml)已通过 BSS 写入。执行 `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` 停在 `0x400000067480: XCHG [RDI+0x4], EAX`。
 
 ## 待验证
 

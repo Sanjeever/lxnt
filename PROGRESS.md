@@ -14,8 +14,8 @@
 
 ## Next actions
 
-1. Check the XMM pointer-copy sequence in [interpreter.s](test/fixtures/interpreter.s) and verify Linux zero-fill semantics on the final BSS page.
-2. For the pinned [Alpine files](.github/workflows/alpine.yml), `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x400000064d29: PF_W at 0x5555000c6ff8` on macOS arm64.
+1. [Run 50089849535](https://github.com/Sanjeever/lxnt/actions/runs/50089849535) passed the XMM pointer copy. Compare the new [PIE](test/fixtures/pie.s) zero-fill and write checks at the end of the BSS page on Linux and Windows.
+2. On Windows 10.0.26100 amd64 the pinned [Alpine files](.github/workflows/alpine.yml) now pass the BSS write. `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x400000067480: XCHG [RDI+0x4], EAX`.
 
 ## Pending verification
 

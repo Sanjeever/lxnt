@@ -91,6 +91,12 @@ func TestRead(t *testing.T) {
 		{"page offsets", func(_ *elf.Header64, p []elf.Prog64) { p[1].Align = 1; p[1].Vaddr++ }},
 		{"overlapping", func(_ *elf.Header64, p []elf.Prog64) { p[1].Vaddr = p[0].Vaddr }},
 		{"segments exceed", func(_ *elf.Header64, p []elf.Prog64) { p[1].Memsz = maxLoadSize }},
+		{"segments exceed", func(_ *elf.Header64, p []elf.Prog64) { p[1].Memsz = maxLoadSize - p[0].Memsz }},
+		{"overlapping", func(_ *elf.Header64, p []elf.Prog64) {
+			p[0].Flags |= uint32(elf.PF_W)
+			p[0].Memsz = pageSize + 1
+			p[1].Vaddr, p[1].Off = p[0].Vaddr+pageSize+8, 8
+		}},
 	} {
 		_, err := Read(bytes.NewReader(fixture(t, tc.change)))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -27,7 +27,7 @@ type region struct {
 	data  []byte
 }
 
-// Map 按段的实际字节范围授权。栈上放置参数、空环境和辅助向量。
+// Map 按已验证的映射范围授权。栈上放置参数、空环境和辅助向量。
 func (img *Image) Map(argv ...string) (*Memory, error) {
 	const randomSize = 16
 	aux := [...]uint64{
