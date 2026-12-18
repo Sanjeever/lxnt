@@ -46,7 +46,7 @@ func TestInputBounds(t *testing.T) {
 func TestFileStatusFlags(t *testing.T) {
 	task := NewTask(data(".\x00file\x00"), io.Discard, io.Discard)
 	task.Files = []File{{Name: "file"}}
-	if task.open(0, 0x90800) != 3 || task.open(2, 0) != 4 || task.fcntl(4, 2, 1) != 0 {
+	if task.open(0, 0x90800, 0) != 3 || task.open(2, 0, 0) != 4 || task.fcntl(4, 2, 1) != 0 {
 		t.Fatal("open or set close-on-exec")
 	}
 	for fd, want := range []int64{0, 1, 1, 0x18800, 0x8000, ebadf} {
@@ -55,7 +55,7 @@ func TestFileStatusFlags(t *testing.T) {
 			t.Errorf("F_GETFL(%d) = %#x, want %#x, %v", fd, r[cpu.RAX], want, err)
 		}
 	}
-	if task.close(1) != 0 || task.open(2, 0) != 1 || task.fcntl(1, 3, 0) != 0x8000 {
+	if task.close(1) != 0 || task.open(2, 0, 0) != 1 || task.fcntl(1, 3, 0) != 0x8000 {
 		t.Fatal("reused stdout retained write access")
 	}
 }

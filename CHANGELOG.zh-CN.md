@@ -11,5 +11,6 @@
 - 通过可重复的 `--file` 选项向来宾提供只读普通文件。每次执行最多 256 个文件，合计 16 MiB。
 - Windows x64 可通过实验性 `--interpreter` 选项指定 musl，运行 Alpine 3.22.8 动态链接的 BusyBox `echo` 和 `sh -c 'printf "LXNT\n" && exit 37'`。
 - 支持 Alpine shell 内建命令组成的双子进程管道、描述符重定向和退出状态回收。子进程依次执行，与父进程共用一百万条指令预算。
+- 支持在内存中创建、截断和追加来宾文件。同一次运行中父子进程共享这些文件，导入文件保持只读。
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

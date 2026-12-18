@@ -1,0 +1,67 @@
+package linux
+
+import (
+	"encoding/binary"
+	"io"
+	"testing"
+)
+
+func TestGuestFileRedirection(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "out\x00ro\x00missing/out\x00")
+	copy(mem[32:], "abXY")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Files = []File{{Name: "ro", Data: []byte("input")}}
+	if task.open(4, 0x241, 0o666) != eacces || task.open(4, 0x200, 0) != eacces ||
+		string(task.Files[0].Data) != "input" || task.open(7, 0x241, 0o666) != enoent {
+		t.Fatal("snapshot or missing parent")
+	}
+	if task.open(0, 0x8241, 0o666) != 3 || task.fcntl(3, 3, 0) != 0x8001 {
+		t.Fatal("open output")
+	}
+	if n, err := task.read(3, 0, 1); err != nil || n != ebadf {
+		t.Fatal("read write-only file")
+	}
+	if n, err := task.write(3, 32, 2); n != 2 || err != nil || task.stat(0, 64) != 0 ||
+		binary.LittleEndian.Uint32(mem[88:]) != 0o100644 || binary.LittleEndian.Uint64(mem[112:]) != 2 {
+		t.Fatal("output metadata")
+	}
+	if task.open(0, 0, 0) != 4 || task.open(0, 0x401, 0) != 5 {
+		t.Fatal("reopen")
+	}
+	if n, err := task.write(5, 34, 2); n != 2 || err != nil || task.written != 4 {
+		t.Fatal("append")
+	}
+	if n, err := task.read(4, 40, 8); n != 4 || err != nil || string(mem[40:44]) != "abXY" {
+		t.Fatal("read back")
+	}
+	if task.open(0, 0x201, 0) != 6 || task.written != 0 {
+		t.Fatal("truncate")
+	}
+	if n, err := task.read(4, 40, 8); n != 0 || err != nil {
+		t.Fatal("read past truncated EOF")
+	}
+	if n, err := task.write(3, 32, 2); n != 2 || err != nil || string(task.Files[1].Data) != "\x00\x00ab" {
+		t.Fatal("write at old offset")
+	}
+	if NewTask(mem, io.Discard, io.Discard).open(0, 0, 0) != enoent {
+		t.Fatal("output leaked across runs")
+	}
+}
+
+func TestGuestFileLimit(t *testing.T) {
+	task := NewTask(data("out\x00"), io.Discard, io.Discard)
+	if task.open(0, 0x41, 0o600) != 3 {
+		t.Fatal("create")
+	}
+	task.written = maxWritten - 1
+	if n, err := task.write(3, 4, 1); err != nil || n != efault || task.written != maxWritten-1 {
+		t.Fatal("fault charged to quota")
+	}
+	if n, err := task.write(3, 0, 2); err != nil || n != 1 || task.written != maxWritten {
+		t.Fatal("short write at quota")
+	}
+	if n, err := task.write(3, 0, 1); err != nil || n != enospc {
+		t.Fatal("quota exceeded")
+	}
+}

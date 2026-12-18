@@ -24,10 +24,10 @@ func (t *Task) pathname(addr uint64) ([]byte, int64) {
 }
 
 // 节点 0 表示根目录，普通文件从 1 开始编号。
-func (t *Task) lookup(addr uint64) (uint16, int64) {
+func (t *Task) lookup(addr uint64) (uint16, string, int64) {
 	path, errno := t.pathname(addr)
 	if errno != 0 {
-		return 0, errno
+		return 0, "", errno
 	}
 	// 逐项查找，不能消去不存在的父路径。
 	for len(path) > 0 {
@@ -35,7 +35,7 @@ func (t *Task) lookup(addr uint64) (uint16, int64) {
 		var slash bool
 		part, path, slash = bytes.Cut(path, []byte("/"))
 		if len(part) > 255 {
-			return 0, enametoolong
+			return 0, "", enametoolong
 		}
 		switch string(part) {
 		case "", ".", "..":
@@ -43,15 +43,18 @@ func (t *Task) lookup(addr uint64) (uint16, int64) {
 			for i, f := range t.Files {
 				if f.Name == string(part) {
 					if slash {
-						return 0, enotdir
+						return 0, "", enotdir
 					}
-					return uint16(i + 1), 0
+					return uint16(i + 1), "", 0
 				}
 			}
-			return 0, enoent
+			if !slash {
+				return 0, string(part), enoent
+			}
+			return 0, "", enoent
 		}
 	}
-	return 0, 0
+	return 0, "", 0
 }
 
 func (t *Task) getcwd(addr, size uint64) int64 {
@@ -66,7 +69,7 @@ func (t *Task) getcwd(addr, size uint64) int64 {
 }
 
 func (t *Task) stat(addr, out uint64) int64 {
-	node, errno := t.lookup(addr)
+	node, _, errno := t.lookup(addr)
 	if errno != 0 {
 		return errno
 	}
@@ -81,16 +84,16 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 	le.PutUint64(buf[8:], uint64(node)+1)
 	if node == 0 {
 		le.PutUint64(buf[16:], 2)
-		le.PutUint32(buf[24:], 0o040555)
+		le.PutUint32(buf[24:], 0o040755)
 	} else {
 		size := uint64(len(t.Files[node-1].Data))
 		le.PutUint64(buf[16:], 1)
-		le.PutUint32(buf[24:], 0o100444)
-		le.PutUint32(buf[28:], t.uid)
-		le.PutUint32(buf[32:], t.gid)
+		le.PutUint32(buf[24:], 0o100000|t.Files[node-1].permissions())
 		le.PutUint64(buf[48:], size)
 		le.PutUint64(buf[64:], (size+511)/512)
 	}
+	le.PutUint32(buf[28:], t.uid)
+	le.PutUint32(buf[32:], t.gid)
 	le.PutUint64(buf[56:], 4096)
 	for _, off := range []int{72, 88, 104} {
 		putTimespec(buf[off:], t.rootCreated)

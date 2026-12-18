@@ -11,5 +11,6 @@
 - Pass read-only files to the guest with repeated `--file` options, up to 256 files and 16 MiB per invocation.
 - Run Alpine 3.22.8 dynamic BusyBox `echo` and `sh -c 'printf "LXNT\n" && exit 37'` on Windows x64 by passing musl to the experimental `--interpreter` option.
 - Run a two-child Alpine shell pipeline with builtins, descriptor redirection and exit status collection. Children run sequentially and share a one-million-instruction budget with the parent.
+- Create, truncate and append guest files in memory. Child processes share these files within one run. Imported files remain read-only.
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

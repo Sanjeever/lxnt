@@ -26,7 +26,7 @@ func TestGuestRoot(t *testing.T) {
 			t.Errorf("path %.32q: %d", tc.path, got)
 		}
 	}
-	if got := binary.LittleEndian.Uint32(mem[32:]); got != 0o040555 {
+	if got := binary.LittleEndian.Uint32(mem[32:]); got != 0o040755 {
 		t.Errorf("mode %#o", got)
 	}
 	if got := binary.LittleEndian.Uint64(mem[96:]); got != uint64(task.rootCreated.Unix()) {
@@ -44,10 +44,10 @@ func TestRegularFile(t *testing.T) {
 	var out bytes.Buffer
 	task := NewTask(mem, &out, io.Discard)
 	task.Files = []File{{Name: "name", Data: []byte("test")}}
-	if task.open(0, 1) != eacces || task.open(5, 0) != enotdir || task.open(0, 0x10000) != enotdir {
+	if task.open(0, 1, 0) != eacces || task.open(5, 0, 0) != enotdir || task.open(0, 0x10000, 0) != enotdir {
 		t.Fatal("wrong file access")
 	}
-	if task.open(0, 0) != 3 || task.open(0, 0) != 4 {
+	if task.open(0, 0, 0) != 3 || task.open(0, 0, 0) != 4 {
 		t.Fatal("open")
 	}
 	if n, err := task.read(3, 511, 4); err != nil || n != 1 || mem[511] != 't' {
@@ -65,23 +65,23 @@ func TestRegularFile(t *testing.T) {
 	if task.stat(0, 64) != 0 || binary.LittleEndian.Uint64(mem[112:]) != 4 || binary.LittleEndian.Uint32(mem[88:]) != 0o100444 {
 		t.Fatal("metadata")
 	}
-	if task.open(256, 0) != enoent {
+	if task.open(256, 0, 0) != enoent {
 		t.Fatal("empty path")
 	}
 }
 
 func TestDescriptorLifetime(t *testing.T) {
 	task := NewTask(data("/\x00absent\x00"), io.Discard, io.Discard)
-	if task.open(2, 0) != enoent || task.open(99, 0) != efault || task.open(0, 1) != eisdir {
+	if task.open(2, 0, 0) != enoent || task.open(99, 0, 0) != efault || task.open(0, 1, 0) != eisdir {
 		t.Fatal("open errors")
 	}
-	if task.open(0, 0) != 3 || task.open(0, 0x10000) != 4 {
+	if task.open(0, 0, 0) != 3 || task.open(0, 0x10000, 0) != 4 {
 		t.Fatal("directory numbers")
 	}
 	if task.close(1) != 0 || task.close(1) != ebadf || task.close(^uint32(0)) != ebadf {
 		t.Fatal("close errors")
 	}
-	if task.open(0, 0) != 1 {
+	if task.open(0, 0, 0) != 1 {
 		t.Fatal("lowest unused descriptor")
 	}
 	if got, err := task.write(1, 0, 1); err != nil || got != ebadf {
@@ -97,7 +97,7 @@ func TestDuplicateDescriptors(t *testing.T) {
 	copy(mem, "name\x00")
 	task := NewTask(mem, io.Discard, io.Discard)
 	task.Files = []File{{Name: "name", Data: []byte("test")}}
-	if task.open(0, 0x80000) != 3 || task.dup2(3, 3) != 3 || task.fcntl(3, 1, 0) != 1 {
+	if task.open(0, 0x80000, 0) != 3 || task.dup2(3, 3) != 3 || task.fcntl(3, 1, 0) != 1 {
 		t.Fatal("dup2 to self lost close-on-exec")
 	}
 	if task.dup2(3, 1) != 1 || task.fcntl(1, 1, 0) != 0 || task.dup2(4, 1) != ebadf ||
@@ -146,7 +146,7 @@ func TestDirectoryCursor(t *testing.T) {
 	mem := make(data, 64)
 	copy(mem, ".\x00")
 	task := NewTask(mem, io.Discard, io.Discard)
-	if task.open(0, 0x90000) != 3 || task.open(0, 0) != 4 {
+	if task.open(0, 0x90000, 0) != 3 || task.open(0, 0, 0) != 4 {
 		t.Fatal("open")
 	}
 	if task.fcntl(3, 1, 0) != 1 || task.fcntl(3, 2, 0) != 0 || task.fcntl(3, 1, 0) != 0 {
@@ -164,7 +164,7 @@ func TestDirectoryCursor(t *testing.T) {
 	if task.getdents64(4, 8, 48) != 48 || task.close(3) != 0 || task.getdents64(3, 8, 48) != ebadf {
 		t.Fatal("independent handles")
 	}
-	if task.open(0, 0) != 3 || task.getdents64(3, 8, 48) != 48 {
+	if task.open(0, 0, 0) != 3 || task.getdents64(3, 8, 48) != 48 {
 		t.Fatal("stale cursor")
 	}
 }

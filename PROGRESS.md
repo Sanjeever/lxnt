@@ -6,7 +6,7 @@
 
 ## Verified
 
-- **Builtin pipeline.** The Go interpreter on Windows x64 matched the [Linux observations](https://github.com/Sanjeever/lxnt/actions/runs/50202011103) for two Alpine shell children. `printf` sent `LXNT\n` through a pipe to `read`. Redirection sent the line to stderr, then restored stdout for `done\n`. Status was 37. The [process fixture](test/fixtures/process.s) verified private memory, descriptor lifetime, EOF and wait status. `./verify.ps1 -Full` covers 20 ELF, nine static BusyBox and five Alpine cases.
+- **Builtin pipeline.** The Go interpreter on Windows x64 matched the [Linux observations](https://github.com/Sanjeever/lxnt/actions/runs/50202331804) for two Alpine shell children. `printf` sent `LXNT\n` through a pipe to `read`. Redirection sent the line to stderr, then restored stdout for `done\n`. Status was 37. The [process fixture](test/fixtures/process.s) verified private memory, descriptor lifetime, EOF and wait status. `./verify.ps1 -Full` covers 20 ELF, nine static BusyBox and five Alpine cases.
 - **Shell and RELRO.** Windows 10.0.26100 x64 matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50200979398) for Alpine `sh -c 'printf "LXNT\n" && exit 37'` with the Go interpreter. Stdout was `LXNT\n`, status 37, stderr and diagnostics empty. `./verify.ps1 -Full` checks both musl read-only ranges (4 KiB and 16 KiB) and ELF cases including mprotect, F_GETFL, getcwd and getppid.
 - **Dynamic echo.** [Run 50196719926](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) matched Linux on Windows x64 for plain, empty and UTF-8 echo with Alpine 3.22.8 BusyBox and musl. All three exited 0 with empty stderr and diagnostics. Reproduce with `./verify.ps1 -Full`.
 - **Interpreter handoff.** [Run 50196228798](https://github.com/Sanjeever/lxnt/actions/runs/50196228798) passed all 19 ELF cases on Windows, including XMM packing, memory PUSH and XCHG, and writable BSS page padding. The interpreter checked AT_BASE and jumped to AT_ENTRY. The program checked AT_PHDR and exited 24.
@@ -17,8 +17,8 @@
 
 ## Next actions
 
-1. Support bounded guest-only file redirection. Verify that the parent can read a file written by a child and that separate runs start clean.
-2. The external cat pipeline stops at `open("result.bin", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666)` with EINVAL. Then handle execve and additional shared objects.
+1. Compare file redirection with Linux. A local shell child wrote `result.bin` and the parent read back `LXNT` and exited 37.
+2. The external cat pipeline creates `result.bin` but `execve` returns ENOSYS (shell status 126). Provide guest executable paths and load additional shared objects.
 
 ## Pending verification
 

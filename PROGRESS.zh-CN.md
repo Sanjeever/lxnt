@@ -6,7 +6,7 @@
 
 ## 已验证
 
-- **内建命令管道。** Windows x64 上的 Go 解释器运行两个 Alpine shell 子进程，结果与 [Linux 观测](https://github.com/Sanjeever/lxnt/actions/runs/50202011103)一致。`printf` 通过管道将 `LXNT\n` 交给 `read`，重定向到标准错误后恢复标准输出并写入 `done\n`，退出 37。[进程用例](test/fixtures/process.s)验证独立内存、描述符生命周期、EOF 和等待状态。`./verify.ps1 -Full` 覆盖 20 个 ELF、9 个静态 BusyBox 和 5 个 Alpine 用例。
+- **内建命令管道。** Windows x64 上的 Go 解释器运行两个 Alpine shell 子进程，结果与 [Linux 观测](https://github.com/Sanjeever/lxnt/actions/runs/50202331804)一致。`printf` 通过管道将 `LXNT\n` 交给 `read`，重定向到标准错误后恢复标准输出并写入 `done\n`，退出 37。[进程用例](test/fixtures/process.s)验证独立内存、描述符生命周期、EOF 和等待状态。`./verify.ps1 -Full` 覆盖 20 个 ELF、9 个静态 BusyBox 和 5 个 Alpine 用例。
 - **Shell 与 RELRO。** Windows 10.0.26100 x64 上的 Go 解释器执行 Alpine `sh -c 'printf "LXNT\n" && exit 37'`，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50200979398)一致。标准输出为 `LXNT\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 检查 musl 两段只读区（4 KiB 和 16 KiB）和 ELF 用例，覆盖 mprotect、F_GETFL、getcwd 和 getppid。
 - **动态 echo。** [运行 50196719926](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) 在 Windows x64 上通过 musl 运行 Alpine 3.22.8 BusyBox。普通、无参数和 UTF-8 三组 echo 均与 Linux 一致，退出 0，标准错误和诊断文件为空。运行 `./verify.ps1 -Full` 可复测。
 - **解释器交接。** [运行 50196228798](https://github.com/Sanjeever/lxnt/actions/runs/50196228798) 在 Windows 上通过 19 个 ELF 用例，覆盖 XMM 参数排列、内存压栈与交换、可写 BSS 页尾填充。解释器核对 AT_BASE 后跳转到 AT_ENTRY，主程序核对 AT_PHDR 后退出 24。
@@ -17,8 +17,8 @@
 
 ## 下一步
 
-1. 支持有容量上限的来宾文件重定向，验证父进程能读取子进程写入的文件，且各次执行互相独立。
-2. 外部 cat 管道执行到 `open("result.bin", O_WRONLY|O_CREAT|O_TRUNC|O_LARGEFILE, 0666)` 返回 EINVAL。随后处理 execve 和额外共享对象。
+1. 对照 Linux 验证文件重定向。本机 shell 子进程写入 `result.bin`，父进程读回 `LXNT` 并退出 37。
+2. 外部 cat 管道已创建 `result.bin`，但 `execve` 返回 ENOSYS，shell 退出 126。接下来提供来宾可执行路径并加载额外共享对象。
 
 ## 待验证
 

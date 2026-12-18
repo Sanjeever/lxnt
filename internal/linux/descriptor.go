@@ -5,8 +5,10 @@ import "encoding/binary"
 type descriptor uint8
 
 type File struct {
-	Name string
-	Data []byte
+	Name    string
+	Data    []byte
+	created bool
+	mode    uint32
 }
 
 type fdEntry struct {
@@ -36,11 +38,13 @@ const (
 )
 
 const (
-	eacces  = -13
-	eisdir  = -21
-	emfile  = -24
-	enotdir = -20
-	enotty  = -25
+	eacces     = -13
+	eisdir     = -21
+	emfile     = -24
+	enotdir    = -20
+	enotty     = -25
+	enospc     = -28
+	appendFlag = 0x400
 )
 
 func (t *Task) descriptor(fd uint32) descriptor {
@@ -50,34 +54,55 @@ func (t *Task) descriptor(fd uint32) descriptor {
 	return t.fds[fd].kind
 }
 
-func (t *Task) open(addr uint64, flags uint32) int64 {
+func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	const (
+		create    = 0x40
+		truncate  = 0x200
 		nonblock  = 0x800
 		largefile = 0x8000
 		directory = 0x10000
 		cloexec   = 0x80000
 	)
-	if flags&^(3|nonblock|largefile|directory|cloexec) != 0 {
+	if flags&^(3|create|truncate|appendFlag|nonblock|largefile|directory|cloexec) != 0 ||
+		flags&3 == 3 || flags&create != 0 && flags&directory != 0 {
 		return einval
 	}
-	node, errno := t.lookup(addr)
-	if errno != 0 {
+	node, missing, errno := t.lookup(addr)
+	if errno != 0 && (missing == "" || flags&create == 0) {
 		return errno
 	}
 	kind := rootFD
-	if node != 0 {
+	if missing != "" {
+		if len(t.Files) >= 256 {
+			return enospc
+		}
+		node = uint16(len(t.Files) + 1)
+		kind = fileFD
+	} else if node != 0 {
 		if flags&directory != 0 {
 			return enotdir
 		}
-		if flags&3 != 0 {
+		perm := t.Files[node-1].permissions()
+		if (flags&3 != 0 || flags&truncate != 0) && perm&0o200 == 0 || flags&3 != 1 && perm&0o400 == 0 {
 			return eacces
 		}
 		kind = fileFD
-	} else if flags&3 != 0 {
+	} else if flags&(3|create|truncate) != 0 {
 		return eisdir
 	}
-	file := &openFile{kind: kind, node: node, flags: flags&^cloexec | largefile}
-	return t.install(0, file, flags&cloexec != 0)
+	file := &openFile{kind: kind, node: node, flags: flags&^(cloexec|create|truncate) | largefile}
+	fd := t.install(0, file, flags&cloexec != 0)
+	if fd < 0 {
+		return fd
+	}
+	if missing != "" {
+		t.Files = append(t.Files, File{Name: missing, created: true, mode: mode & 0o755})
+	} else if flags&truncate != 0 {
+		f := &t.Files[node-1]
+		t.written -= len(f.Data)
+		f.Data = nil
+	}
+	return fd
 }
 
 func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {

@@ -8,7 +8,7 @@ import (
 
 const pipeCapacity = 64 << 10
 
-// poll 仅处理可立即确定结果的来宾管道，不阻塞宿主。
+// poll 处理能立即确定结果的来宾描述符，不阻塞宿主。
 func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 	const (
 		in      = 0x001 | 0x040
@@ -33,6 +33,8 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 			switch t.descriptor(fd) {
 			case closedFD:
 				result = invalid
+			case fileFD:
+				result = events & (in | out)
 			case pipeReadFD:
 				p := t.fds[fd].pipe
 				if p.data.Len() > 0 {

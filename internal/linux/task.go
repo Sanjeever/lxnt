@@ -74,7 +74,14 @@ type Memory interface {
 	Write(addr uint64, src []byte) error
 }
 
+type guestRoot struct {
+	Files       []File
+	rootCreated time.Time
+	written     int
+}
+
 type Task struct {
+	*guestRoot
 	tid            int32
 	parent         int32
 	forks          int32
@@ -83,10 +90,8 @@ type Task struct {
 	uid, gid       uint32
 	clearChildTID  uint64
 	blocked        uint64
-	rootCreated    time.Time
 	fds            [1024]fdEntry
 	Memory         Memory
-	Files          []File
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 	buf            [32 << 10]byte
@@ -94,7 +99,7 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem,
+	return &Task{tid: 1, uid: 1000, gid: 1000, guestRoot: &guestRoot{rootCreated: time.Now()}, Memory: mem,
 		Stdout: stdout, Stderr: stderr, fds: [1024]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -181,7 +186,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			complete(r, enotty)
 		}
 	case sysOpen:
-		complete(r, t.open(c.args[0], uint32(c.args[1])))
+		complete(r, t.open(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysClose:
 		complete(r, t.close(uint32(c.args[0])))
 	case sysBrk:
@@ -309,7 +314,10 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 		return enosys, nil
 	}
 	entry := &t.fds[in]
-	b := t.Files[entry.node-1].Data[entry.cursor:]
+	if entry.flags&3 == 1 {
+		return ebadf, nil
+	}
+	b := t.Files[entry.node-1].remaining(entry.cursor)
 	n := min(uint64(len(b)), count)
 	if n == 0 {
 		return 0, nil
@@ -329,7 +337,10 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	}
 	if kind == fileFD {
 		entry := &t.fds[fd]
-		data := t.Files[entry.node-1].Data[entry.cursor:]
+		if entry.flags&3 == 1 {
+			return ebadf, nil
+		}
+		data := t.Files[entry.node-1].remaining(entry.cursor)
 		length := min(count, uint64(len(data)))
 		if length == 0 {
 			return 0, nil
@@ -379,7 +390,13 @@ func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 type buffer struct{ addr, size uint64 }
 
 func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
-	if kind := t.descriptor(fd); kind != stdoutFD && kind != stderrFD && kind != pipeWriteFD {
+	switch t.descriptor(fd) {
+	case fileFD:
+		if t.fds[fd].flags&3 == 0 {
+			return ebadf, nil
+		}
+	case stdoutFD, stderrFD, pipeWriteFD:
+	default:
 		return ebadf, nil
 	}
 	if count > 1024 {
@@ -409,6 +426,8 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
+	case fileFD:
+		return t.writeFile(t.fds[fd].openFile, vectors), nil
 	case pipeWriteFD:
 		return t.writePipe(t.fds[fd].pipe, vectors)
 	case stdoutFD:
