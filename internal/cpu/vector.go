@@ -48,6 +48,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
+		case x86asm.PSHUFD:
+			control := byte(inst.Args[2].(x86asm.Imm))
+			for i := 0; i < 16; i += 4 {
+				start := (control & 3) * 4
+				copy(reg[i:i+4], value[start:start+4])
+				control >>= 2
+			}
 		case x86asm.PUNPCKLDQ:
 			copy(reg[8:12], reg[4:8])
 			copy(reg[4:8], value[:4])

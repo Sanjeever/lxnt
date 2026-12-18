@@ -75,6 +75,28 @@ func TestVectorDwords(t *testing.T) {
 	}
 }
 
+func TestShuffleDwords(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0x66, 0x0f, 0x70, 0xc0, 0x1b, // pshufd xmm0,xmm0,0x1b
+		0x66, 0x44, 0x0f, 0x70, 0x00, 0xaa, // pshufd xmm8,[rax],0xaa
+		0x0f, 5,
+	})
+	copy(b[16:], "abcdEFGHijklMNOP")
+	c := New(b, 0, 0, 3)
+	c.Regs[RAX] = 16
+	copy(c.xmm[0][:], b[16:])
+	if err := c.Run(); err != nil || string(c.xmm[0][:]) != "MNOPijklEFGHabcd" ||
+		string(c.xmm[8][:]) != "ijklijklijklijkl" || c.flags != 0x202 {
+		t.Fatalf("pshufd: %q %q flags=%x: %v", c.xmm[0], c.xmm[8], c.flags, err)
+	}
+	c = New(b[:31], 5, 0, 1)
+	c.Regs[RAX], c.xmm[8][0] = 16, 42
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 5 || c.xmm[8][0] != 42 {
+		t.Fatalf("truncated pshufd: %x, %v", c.xmm[8], err)
+	}
+}
+
 func TestVectorWords(t *testing.T) {
 	b := make(code, 65)
 	copy(b, code{

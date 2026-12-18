@@ -16,7 +16,7 @@
 ## Next actions
 
 1. Verify musl's RELRO requests separately. The runtime currently returns ENOSYS for mprotect.
-2. With the same interpreter and program, `sh -c 'exit 37'` stops at `0x55550004c8dd: PSHUFD X0, X0, 0x0`. Check shell startup before attempting the pipeline.
+2. With PSHUFD, Alpine `sh -c 'exit 37'` exits 37 locally. Obtain a Linux comparison. Investigate `printf` exiting 1 without output and the pipeline reporting `sh: can't create pipe: Bad file descriptor`.
 
 ## Pending verification
 
