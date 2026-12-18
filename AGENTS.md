@@ -18,8 +18,10 @@ For ongoing maintainer development, choose the highest-value unblocked behavior,
 
 ## Verification and handoff
 
-Use the [testing strategy](docs/testing.md). For ABI changes, use GitHub Actions for Linux observations and compare the same ELF on Windows. Report the actual host, backend, fixtures and pending checks. Keep [security limits](docs/security.md) explicit.
+Use the [testing strategy](docs/testing.md). Windows x64, Git and Go are sufficient for routine development. Run focused tests while iterating and `./verify.ps1` before code commits. Use `-Full` for application changes and phase acceptance. Reuse matching Linux observations. For new ABI behavior or changed inputs, obtain fresh evidence from GitHub Actions and compare the same ELF on Windows. Track missing, stale or skipped checks as pending. Report the actual host, backend, fixtures and [security limits](docs/security.md).
 
 Keep English and Simplified Chinese docs aligned. Update the progress record when the milestone, evidence, blocker or next action changes. Review the staged diff and use English Conventional Commits.
 
-In the maintainer's authorized continuous workflow, commit each independently verified change and push directly to `origin/main` in `Sanjeever/lxnt`. Check the remote and branch first. Inspect triggered CI and repair failures before proceeding. Never force-push or overwrite another person's work. For contributions, stay on the contributor's branch and follow their publishing instructions. Releases and tags require separate authorization.
+In authorized continuous maintainer work, commit each verified change locally. Follow the [batch and CI rules](docs/development.md#push-and-follow-ci). Push to `Sanjeever/lxnt` on `origin/main` at five commits, 15 minutes with unpublished work, or an important checkpoint, whichever comes first. Check the remote and branch first. Track CI by pushed SHA while continuing independent work. Prioritize failures. Confirm relevant CI before phase acceptance and normal handoff.
+
+For contributions, stay on the contributor's branch and follow their publishing instructions. Never force-push or overwrite another person's work. Releases and tags require separate authorization.

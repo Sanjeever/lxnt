@@ -10,11 +10,12 @@ LXNT（Linux on Windows NT）旨在让 Windows 直接运行未经修改的 Linux
 
 ## 运行基准程序
 
-准备 Go 1.23.12 或更高版本，按[测试说明](docs/testing.zh-CN.md#github-actions-上的-linux-基准)下载 Linux 产物并设置 `LXNT_REFERENCE`，在 PowerShell 中运行
+在 Windows x64 上安装 Git 和 Go 1.23.12 或更高版本，即可用 PowerShell 执行[本地验证](docs/testing.zh-CN.md)。仓库已包含 Linux 测试程序。用 `-Quick` 运行单元测试，用 `-Full` 加测 BusyBox 和 Alpine。
 
 ```powershell
-go build -o lxnt.exe ./cmd/lxnt
-.\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
+.\verify.ps1
+Expand-Archive test/reference/elf.zip .tmp/example -Force
+.\.tmp\lxnt.exe exec .tmp/example/hello
 $LASTEXITCODE
 ```
 
@@ -42,15 +43,15 @@ ELF 路径后的参数按顺序传给来宾。预期标准输出为 `LXNT`，标
 
 ```text
 持续自主推进 LXNT。阅读 AGENTS.md 和 PROGRESS.md，对照代码和 CI 核对进度，
-按路线图推进。使用 GitHub Actions 获取 Linux 基准。每项独立改动完成审查和验证后，
-更新进度，自动提交并推送到 Sanjeever/lxnt 的 main 分支。跟进触发的 CI 并修复失败。
+按路线图推进。每项独立改动在本地验证、审查并提交。更新进度，批量推送到
+Sanjeever/lxnt 的 main 分支，异步跟进 CI，优先修复失败。
 阶段验收通过后直接进入下一阶段。遇到阻塞时继续独立工作，说明仍需我决定的事项。
 ```
 
 在支持 Goals 的 Codex 客户端中，维护者后续可用这条短指令接续工作。
 
 ```text
-/goal 按 AGENTS.md 从 PROGRESS.md 接续开发，持续自主推进 LXNT。逐项验证、提交并推送 main。
+/goal 按 AGENTS.md 从 PROGRESS.md 接续开发，持续自主推进 LXNT。本地验证，逐项提交，批量推送 main，异步跟进 CI。
 ```
 
 <details>

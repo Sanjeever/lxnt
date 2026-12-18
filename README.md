@@ -10,11 +10,12 @@ The long-term goal is a Windows-native alternative to Docker Desktop that can ru
 
 ## Run the reference
 
-With Go 1.23.12 or later, [download the Linux artifact](docs/testing.md#linux-reference-on-github-actions) and set `LXNT_REFERENCE` as shown there. In PowerShell, run
+On Windows x64 with Git and Go 1.23.12 or later, run the [local checks](docs/testing.md) in PowerShell. The repository includes the Linux fixtures. Use `-Quick` for unit tests or `-Full` to include BusyBox and Alpine.
 
 ```powershell
-go build -o lxnt.exe ./cmd/lxnt
-.\lxnt.exe exec "$env:LXNT_REFERENCE\hello"
+.\verify.ps1
+Expand-Archive test/reference/elf.zip .tmp/example -Force
+.\.tmp\lxnt.exe exec .tmp/example/hello
 $LASTEXITCODE
 ```
 
@@ -43,17 +44,17 @@ remaining gaps for a pull request. Leave publishing to me.
 
 ```text
 Continue LXNT autonomously. Read AGENTS.md and PROGRESS.md, reconcile
-them with the code and CI, then follow the roadmap. Use GitHub Actions
-for Linux reference runs. Review and verify each independent change,
-update progress, commit and push to Sanjeever/lxnt main. Check triggered
-CI and repair failures. Advance when phase criteria pass. If blocked,
+them with the code and CI, then follow the roadmap. Verify each change
+locally, review it and commit. Update progress, push batches to
+Sanjeever/lxnt main and track CI asynchronously. Prioritize failures.
+Advance when phase criteria pass. If blocked,
 continue independent work and report any decision still needed.
 ```
 
 For subsequent sessions in Codex clients with Goals, use this shortcut.
 
 ```text
-/goal Continue LXNT under AGENTS.md, starting from PROGRESS.md. Verify each change and push to main.
+/goal Continue LXNT under AGENTS.md from PROGRESS.md. Verify locally, commit each change, push batches to main and track CI asynchronously.
 ```
 
 <details>
