@@ -39,6 +39,8 @@ The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixture
 
 ## Static BusyBox
 
+The Linux job caches the BusyBox executable under a key derived from `guests.json`. It checks the pinned SHA-256 before every execution, including cache hits. A digest mismatch fails the job. The observations and input hashes are regenerated on each run.
+
 Full verification downloads [pinned guests](../test/reference/guests.json) on first use, caches them under `.tmp/guests/` and checks SHA-256 on every run. It uses Windows `tar.exe` for Alpine. Third-party executables stay outside Git. Linux traces BusyBox 1.35.0 under an empty environment as a non-root user without `/etc/busybox.conf`. Comparisons cover plain, empty and UTF-8 echo, binary stdin, EOF, a missing file, an empty directory, concatenation and directory sorting with two files imported in reverse order.
 
 The HTTP case runs BusyBox `httpd -i -h .` against the same request and file. Linux uses standard streams. Windows sends the request over a real loopback connection and rebinds the port after exit. Both hosts check Date, Last-Modified and the time and size in ETag independently. The remaining response bytes, stderr and exit status must match.

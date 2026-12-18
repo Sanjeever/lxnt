@@ -39,6 +39,8 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## 静态 BusyBox
 
+Linux 作业按 `guests.json` 的摘要缓存 BusyBox 可执行文件。每次执行前均核对固定的 SHA-256，包括缓存命中时。摘要不匹配会导致作业失败。每次运行都重新生成观测结果和输入摘要。
+
 完整验证首次运行时下载[固定版本的来宾程序](../test/reference/guests.json)，缓存在 `.tmp/guests/`，每次运行均核对 SHA-256。Alpine 用 Windows 自带的 `tar.exe` 解压。第三方可执行文件保留在 Git 仓库之外。Linux 使用空环境和非 root 用户跟踪 BusyBox 1.35.0，要求系统中不存在 `/etc/busybox.conf`。比较普通、无参数和 UTF-8 的 echo，二进制输入、EOF、缺失文件、空目录，以及逆序载入两个文件后的拼接与目录排序。
 
 HTTP 用例对同一请求和文件运行 BusyBox `httpd -i -h .`。Linux 使用标准流。Windows 通过真实回环连接发送请求，在进程退出后重新绑定端口。两端分别检查 Date、Last-Modified 和 ETag 中的时间及大小。其余响应字节、标准错误和退出状态须一致。
