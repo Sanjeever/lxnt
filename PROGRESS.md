@@ -2,9 +2,11 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 2 · Alpine user space.** Run an external command from the Alpine shell.
+**Phase 2 · Alpine user space.** Confirm the external pipeline and shared object on main CI.
 
 ## Verified
+
+- **External pipeline and shared object.** Windows 10.0.26100 x64 with the Go interpreter matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50205367459). Alpine musl loaded external BusyBox `cat`, which wrote `LXNT\n` to `result.bin` (shell status 37). A separate PIE called `./libadd.so` and exited 27. Both had empty streams and diagnostics. Full verification covers 21 ELF, nine static BusyBox and eight Alpine cases.
 
 - **Image replacement.** Windows 10.0.26100 x64 matched the [Linux exec fixture](https://github.com/Sanjeever/lxnt/actions/runs/50205367459) in both the Go runner and CLI. A failed exec preserved FD_CLOEXEC. A successful exec closed the descriptor and received the new argv and envp (exit 26).
 
@@ -20,9 +22,9 @@
 
 ## Next actions
 
-1. Implement private file mappings for musl. Use the Linux artifacts from reference commit `77b1691` for the pipeline and shared library checks. Windows CI on that branch lacked the new exec test.
-2. Verify the external cat pipeline's file bytes and exit status against Linux. Test loading an additional shared object separately.
+1. Check main CI against fresh Linux observations before accepting Phase 2.
+2. Start Phase 3 with a digest-pinned local OCI image layout.
 
 ## Pending verification
 
-Loading additional shared objects, concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.
+Concurrent processes, signal delivery, peak working set, DBT performance and isolation remain unverified.

@@ -89,7 +89,6 @@ function Invoke-LxntTests {
     if ($Full) {
         foreach ($suite in 'busybox', 'alpine') {
             foreach ($file in Get-ChildItem "$env:LXNT_APPS/$suite/*.status") {
-                if ($suite -eq 'alpine' -and $file.BaseName -eq 'pipeline') { continue }
                 $required += "TestApplications/$suite/$($file.BaseName)"
             }
         }

@@ -2,9 +2,11 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 2 · Alpine 用户空间。** 从 Alpine shell 启动外部命令。
+**Phase 2 · Alpine 用户空间。** 等待 main CI 确认外部管道和共享对象。
 
 ## 已验证
+
+- **外部管道与共享对象。** Windows 10.0.26100 x64 上的 Go 解释器与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50205367459)一致。Alpine musl 加载外部 BusyBox `cat`，将 `LXNT\n` 写入 `result.bin`，shell 退出 37。独立 PIE 调用 `./libadd.so`，退出 27。两者的输出流和诊断均为空。完整验证覆盖 21 个 ELF、9 个静态 BusyBox 和 8 个 Alpine 用例。
 
 - **映像替换。** Windows 10.0.26100 x64 上的 Go 运行器和 CLI 均与 [Linux exec 用例](https://github.com/Sanjeever/lxnt/actions/runs/50205367459)一致。执行失败时保留 FD_CLOEXEC，成功后关闭该描述符，新程序收到传入的 argv 和 envp，退出 26。
 
@@ -20,9 +22,9 @@
 
 ## 下一步
 
-1. 为 musl 实现私有文件映射。用参考提交 `77b1691` 的 Linux 产物验证管道和共享库。该分支的 Windows CI 缺少新增的 exec 测试。
-2. 对照 Linux 检查外部 cat 管道的文件字节和退出状态。单独验证额外共享对象加载。
+1. 核对 main CI 与全新 Linux 观测，确认 Phase 2 验收结果。
+2. 从按摘要固定的本地 OCI 镜像布局开始 Phase 3。
 
 ## 待验证
 
-额外共享对象加载、并发进程、信号投递、峰值工作集、DBT 性能和隔离能力均未验证。
+并发进程、信号投递、峰值工作集、DBT 性能和隔离能力均未验证。

@@ -26,12 +26,13 @@ func TestApplications(t *testing.T) {
 		t.Run(suite, func(t *testing.T) {
 			dir := filepath.Join(root, suite)
 			guest := filepath.Join(guests, "busybox")
+			var interpreter string
 			options := []string{"exec"}
 			first := "plain"
 			if suite == "alpine" {
 				first = "echo"
 				guest = filepath.Join(guests, "alpine", "bin", "busybox")
-				interpreter := filepath.Join(guests, "alpine", "lib", "ld-musl-x86_64.so.1")
+				interpreter = filepath.Join(guests, "alpine", "lib", "ld-musl-x86_64.so.1")
 				options = append(options, "--interpreter", interpreter)
 				checkRELRO(t, guest, interpreter)
 			}
@@ -42,6 +43,9 @@ func TestApplications(t *testing.T) {
 					out, errout, status, log := runCLI(t, cli, bytes.NewReader([]byte(stdin)), command...)
 					if len(log) > 0 {
 						t.Fatalf("diagnostics: %s", log)
+					}
+					if name == "pipeline" {
+						checkPipelineFile(t, dir, guest, interpreter, args, status)
 					}
 					for suffix, got := range map[string][]byte{
 						".out": out, ".err": errout, ".status": []byte(fmt.Sprintf("%d\n", status)),
@@ -63,6 +67,11 @@ func TestApplications(t *testing.T) {
 				compare("shell", "", "sh", "-c", `printf "LXNT\n" && exit 37`)
 				compare("builtins", "", "sh", "-c", `printf "LXNT\n" | { read line && echo "$line" >&2 && echo done && exit 37; }`)
 				compare("redirect", "", "sh", "-c", `echo OLD-DATA >output.bin && printf "LXNT\n" | { read line && printf "%s" "$line" >output.bin; } && echo "!" >>output.bin && read value <output.bin && echo "$value" && exit 37`)
+				options = append(options, "--executable", interpreter, "--executable", guest)
+				compare("pipeline", "", "sh", "-c", `printf "LXNT\n" | ./ld-musl-x86_64.so.1 ./busybox cat >result.bin && exit 37`)
+				guest = filepath.Join(dir, "caller")
+				options = []string{"exec", "--interpreter", interpreter, "--executable", filepath.Join(dir, "libadd.so")}
+				compare("shared", "")
 			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")
@@ -75,6 +84,39 @@ func TestApplications(t *testing.T) {
 			}
 		})
 	}
+}
+
+func checkPipelineFile(t *testing.T, dir, guest, interpreter string, args []string, status int) {
+	t.Helper()
+	f, err := os.Open(guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ld, err := os.Open(interpreter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ld.Close()
+	program := Program{ELF: f, Interpreter: ld, Executables: []string{interpreter, guest}}
+	var out, errout bytes.Buffer
+	got, files, err := execute(append([]string{filepath.ToSlash(guest)}, args...), program, bytes.NewReader(nil), &out, &errout)
+	if err != nil || int(got) != status || out.Len() != 0 || errout.Len() != 0 {
+		t.Fatalf("pipeline: status %d, stdout %q, stderr %q, %v", got, out.Bytes(), errout.Bytes(), err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "result.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if file.Name == "result.bin" {
+			if !bytes.Equal(file.Data, want) {
+				t.Fatalf("result.bin: got %q, Linux %q", file.Data, want)
+			}
+			return
+		}
+	}
+	t.Fatal("pipeline did not create result.bin")
 }
 
 // echo 在 mprotect 返回 ENOSYS 时也能成功，必须单独检查重定位后的权限。

@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 21 Linux fixtures and check malformed input. |
-| `.\verify.ps1 -Full` | Include nine static BusyBox cases and six Alpine cases. |
+| `.\verify.ps1 -Full` | Include nine static BusyBox cases and eight Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -39,7 +39,9 @@ Full verification downloads [pinned guests](../test/reference/guests.json) on fi
 
 ## Alpine user space
 
-Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases and `sh -c 'printf "LXNT\n" && exit 37'`. The runner separately checks both musl RELRO requests, read-only pages and the writable byte after each range. A two-child shell pipeline checks `printf`, `read`, redirection to stderr, restoration of stdout and status 37. The redirection case truncates a file from a child, appends in the parent and reads back `LXNT!\n`. The external cat pipeline still runs on Linux alone. It writes `LXNT\n` to `result.bin` and exits 37.
+Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases and `sh -c 'printf "LXNT\n" && exit 37'`. The runner separately checks both musl RELRO requests, read-only pages and the writable byte after each range. A two-child shell pipeline checks `printf`, `read`, redirection to stderr, restoration of stdout and status 37. The redirection case truncates a file from a child, appends in the parent and reads back `LXNT!\n`.
+
+In the external pipeline, the second child executes musl to load BusyBox `cat`. Linux uses hard links in the working directory so both hosts run the same command against a flat root. The CLI must exit 37 with empty streams and diagnostics. The runner compares `result.bin` byte for byte with Linux. A separate project-built PIE calls `add_seven(20)` via the PLT in `./libadd.so` and exits 27. The [Linux script](../test/reference/alpine.sh) builds both artifacts.
 
 ## Differential tests
 
