@@ -18,6 +18,7 @@ type Options struct {
 	Instructions uint64
 	Publish      *PortMapping
 	Stop         <-chan struct{}
+	Save         func([]linux.File) error
 }
 
 type Program struct {
@@ -50,7 +51,16 @@ func (o Options) ExecRoot(elf []byte, argv, env []string, files []linux.File, st
 	if err != nil {
 		return 0, err
 	}
-	status, _, err := o.start(img, argv, env, slices.Clone(files), stdin, stdout, stderr)
+	files = slices.Clone(files)
+	for i, f := range files {
+		if f.Created {
+			files[i].Data = bytes.Clone(f.Data)
+		}
+	}
+	status, files, err := o.start(img, argv, env, files, stdin, stdout, stderr)
+	if err == nil && o.Save != nil {
+		err = o.Save(files)
+	}
 	return status, err
 }
 
@@ -77,7 +87,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		task.Ingress = o.Publish.ingress(o.Stop)
 		defer task.CloseDescriptors()
 	}
-	task.Files = files
+	task.LoadFiles(files)
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()

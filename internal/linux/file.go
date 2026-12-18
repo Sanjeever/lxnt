@@ -8,16 +8,26 @@ type ReadOnlyFile interface {
 	Size() (int64, error)
 }
 
-const maxWritten = 16 << 20
+const MaxWritten = 16 << 20
+
+func (t *Task) LoadFiles(files []File) {
+	t.Files = files
+	t.written = 0
+	for _, f := range files {
+		if f.Created {
+			t.written += len(f.Data)
+		}
+	}
+}
 
 func (f *File) permissions() uint32 {
 	if f.Executable {
 		return 0o555
 	}
-	if !f.created {
+	if !f.Created {
 		return 0o444
 	}
-	return f.mode
+	return f.Mode
 }
 
 func (f *File) readAt(cursor uint32, count uint64, buf []byte) ([]byte, error) {
@@ -44,7 +54,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 	var done int64
 	for _, v := range vectors {
 		for v.size != 0 {
-			space := len(f.Data) + maxWritten - t.written - at
+			space := len(f.Data) + MaxWritten - t.written - at
 			if space <= 0 {
 				if done != 0 {
 					return done

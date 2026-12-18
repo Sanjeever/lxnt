@@ -84,14 +84,22 @@ func TestGuestFileLimit(t *testing.T) {
 	if task.open(0, 0x41, 0o600) != 3 {
 		t.Fatal("create")
 	}
-	task.written = maxWritten - 1
-	if n, err := task.write(3, 4, 1); err != nil || n != efault || task.written != maxWritten-1 {
+	task.written = MaxWritten - 1
+	if n, err := task.write(3, 4, 1); err != nil || n != efault || task.written != MaxWritten-1 {
 		t.Fatal("fault charged to quota")
 	}
-	if n, err := task.write(3, 0, 2); err != nil || n != 1 || task.written != maxWritten {
+	if n, err := task.write(3, 0, 2); err != nil || n != 1 || task.written != MaxWritten {
 		t.Fatal("short write at quota")
 	}
 	if n, err := task.write(3, 0, 1); err != nil || n != enospc {
 		t.Fatal("quota exceeded")
+	}
+}
+
+func TestRestoredQuota(t *testing.T) {
+	task := NewTask(data("saved\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "app", Data: []byte("image")}, {Name: "saved", Data: []byte("old"), Created: true, Mode: 0600}})
+	if task.written != 3 || task.open(0, 0x201, 0) != 3 || task.written != 0 {
+		t.Fatalf("incorrect charge after truncate: %d", task.written)
 	}
 }

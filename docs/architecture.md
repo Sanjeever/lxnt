@@ -50,7 +50,9 @@ Before accepting third-party workloads, evaluate a restricted worker process wit
 
 The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts) to lower layers before adding the current files. The flat root accepts up to 256 regular files and 16 MiB of data with UID and GID 1000 and mode 0444 or 0555. Each run gets a fresh in-memory file table.
 
-The Linux amd64 profile combines Entrypoint and Cmd, passes Env and requires a command path like `/app` or `./app`. It supports working directory `/` and guest identity 1000:1000, the runner's default. Use static or self-relocating executables. Registry pulls, nested indexes, subdirectories, links and volumes are unsupported.
+The Linux amd64 profile combines Entrypoint and Cmd, passes Env and requires a command path like `/app` or `./app`. It supports working directory `/` and guest identity 1000:1000, the runner's default. Use static or self-relocating executables. Registry pulls, nested indexes, subdirectories, links and image-declared volumes are unsupported.
+
+`run --volume <dir>` gives the writable root a lifetime independent of the foreground process. An exclusive file handle protects each volume on Windows. Guest names stay inside a ZIP archive and never become host paths. The runner restores modes and bytes, charges them against the writable quota and rejects name collisions with image files or mounts. After a guest exit, it writes a new archive and replaces the previous one. Cancellation and runtime faults discard pending edits. Power-loss recovery and concurrent sharing remain unverified.
 
 ## From runner to engine
 

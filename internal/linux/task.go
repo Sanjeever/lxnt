@@ -341,7 +341,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		if entry.flags&3 == 1 || prot&4 != 0 && !f.Executable {
 			return eacces
 		}
-		if flags&^fixed != private || prot&^7 != 0 || f.created || f.Source != nil {
+		if flags&^fixed != private || prot&^7 != 0 || f.Created || f.Source != nil {
 			return enosys
 		}
 		data := f.Data[min(args[5], uint64(len(f.Data))):]

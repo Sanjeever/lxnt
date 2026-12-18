@@ -9,8 +9,8 @@ type File struct {
 	Data       []byte
 	Source     ReadOnlyFile
 	Executable bool
-	created    bool
-	mode       uint32
+	Created    bool
+	Mode       uint32
 }
 
 type fdEntry struct {
@@ -104,7 +104,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		return fd
 	}
 	if missing != "" {
-		t.Files = append(t.Files, File{Name: missing, created: true, mode: mode & 0o755})
+		t.Files = append(t.Files, File{Name: missing, Created: true, Mode: mode & 0o755})
 	} else if flags&truncate != 0 {
 		f := &t.Files[node-1]
 		t.written -= len(f.Data)

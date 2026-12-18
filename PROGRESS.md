@@ -6,7 +6,9 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and twelve Alpine cases.
+Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases.
+
+- **Volumes.** The local [Alpine volume test](internal/runner/apps_test.go) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
 
 - **Read-only file mount.** The local OCI [CLI test](internal/runner/exec_test.go) runs the Linux `file` ELF against a bound `sample.bin`. Unit tests cover in-place edits, read offsets, write denial and the import quota.
 - **Service lifecycle.** [Main CI at a6a1e2a](https://github.com/Sanjeever/lxnt/actions/runs/50243022279) verified [foreground service management](README.md#manage-a-foreground-service), live and saved Redis logs, refusal to remove a running service, host cancellation, removal and port reuse. No idle daemon. The two-layer image distinguishes exit 28 from instruction exhaustion.
@@ -26,7 +28,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Check persistent volumes against the flat OCI root.
+1. Extend read-only binds to flat directories.
 2. Exercise resource limits and cleanup under failure. Test Redis persistence across restarts separately.
 
 ## Limits

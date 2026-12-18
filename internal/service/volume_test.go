@@ -1,0 +1,63 @@
+package service
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
+)
+
+func TestVolume(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "volume")
+	root := []linux.File{{Name: "app", Executable: true}}
+	v, files, err := OpenVolume(dir, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { v.Close() })
+	if _, _, err := OpenVolume(dir, root); err == nil {
+		t.Fatal("second writer acquired volume")
+	}
+	if _, _, err := OpenVolume(parent, root); err == nil {
+		t.Fatal("adopted unrelated directory")
+	}
+	data := []byte{0, 1, 0xff}
+	files = append(files, linux.File{Name: "result", Data: data, Created: true, Mode: 0600})
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := OpenVolume(dir, []linux.File{{Name: "result"}}); err == nil {
+		t.Fatal("volume masked image file")
+	}
+	again, got, err := OpenVolume(dir, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(got) != 2 || !got[0].Executable || !got[1].Created || got[1].Mode != 0600 || !bytes.Equal(got[1].Data, data) {
+		t.Fatalf("restored files: %+v", got)
+	}
+}
+
+func TestRejectBrokenVolume(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := OpenVolume(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "files.zip"), []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := OpenVolume(dir, nil); err == nil {
+		t.Fatal("opened corrupt volume")
+	}
+}

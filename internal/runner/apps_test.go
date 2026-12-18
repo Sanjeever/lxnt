@@ -95,6 +95,9 @@ func TestApplications(t *testing.T) {
 					dir, pin := redisLayout(t, guests)
 					checkRedisLifecycle(t, cli, dir, pin)
 				})
+				t.Run("volume", func(t *testing.T) {
+					checkVolume(t, cli, guests, dir)
+				})
 			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")
@@ -107,6 +110,44 @@ func TestApplications(t *testing.T) {
 				t.Run("http", func(t *testing.T) { compareHTTP(t, cli, guest, dir) })
 			}
 		})
+	}
+}
+
+func checkVolume(t *testing.T, cli, guests, reference string) {
+	t.Helper()
+	root := filepath.Join(guests, "alpine")
+	volume := filepath.Join(t.TempDir(), "volume")
+	state := filepath.Join(t.TempDir(), "run")
+	run := func(args []string, managed bool) ([]byte, int, []byte) {
+		t.Helper()
+		layout := t.TempDir()
+		pin := testLayout(t, layout, root, []string{"lib/ld-musl-x86_64.so.1", "bin/busybox"}, append([]string{"./busybox"}, args...))
+		command := []string{"run", "--volume", volume, "--digest", pin}
+		if managed {
+			command = append(command, "--state", state)
+		}
+		out, errout, status, log := runCLI(t, cli, bytes.NewReader(nil), append(command, layout)...)
+		if len(errout) != 0 {
+			t.Fatalf("volume stderr: %q", errout)
+		}
+		return out, status, log
+	}
+	script := `printf "LXNT\n" | ./ld-musl-x86_64.so.1 ./busybox cat >result.bin && exit 37`
+	if out, status, log := run([]string{"sh", "-c", script}, true); status != 37 || len(out)+len(log) != 0 {
+		t.Fatalf("volume write: %d %q %s", status, out, log)
+	}
+	controlCLI(t, cli, "rm", state)
+	// 覆盖后耗尽指令预算，下一次挂载必须保留上次正常退出时的数据。
+	if out, status, log := run([]string{"sh", "-c", `echo lost >result.bin && echo written && while :; do :; done`}, false); status != 125 ||
+		string(out) != "written\n" || !bytes.Contains(log, []byte("instruction limit reached")) {
+		t.Fatalf("volume fault: %d %q %s", status, out, log)
+	}
+	want, err := os.ReadFile(filepath.Join(reference, "result.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, status, log := run([]string{"cat", "result.bin"}, false); status != 0 || !bytes.Equal(out, want) || len(log) != 0 {
+		t.Fatalf("volume read: %d %q %s, Linux %q", status, out, log, want)
 	}
 }
 

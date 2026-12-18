@@ -60,6 +60,8 @@ Full verification creates a pinned Redis 7.2.11 OCI layout locally. The followin
 
 Use `run --bind <file>` to mount one trusted regular file read-only at its basename in the guest root. In-place edits are visible through the open handle. The mount shares the image's 16 MiB and 256-name limits. Duplicate names, directory mounts, execution and memory mapping of the bound file are unsupported.
 
+Add `--volume .tmp/data` to persist files created in the guest root across runs. Use a new directory on first use and reuse the same path on subsequent runs. Each volume allows one writer and holds up to 16 MiB. Guest exits, including nonzero exits, save changes. Host cancellation and execution faults discard changes. Removing a service leaves its [volume](docs/architecture.md#local-oci-images) intact.
+
 ## Manage a foreground service
 
 Add `--state .tmp/redis` immediately after `run` in the Redis example. Choose a new directory under a trusted, private parent. Keep that terminal open. In a second terminal at the repository root, run the following commands.

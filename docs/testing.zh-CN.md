@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 29 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 12 个 Alpine 用例。 |
+| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 13 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
@@ -65,6 +65,8 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 完整验证还会用已校验的服务端、加载器和两份 OpenSSL 库[组装单层 Redis OCI 镜像](../internal/runner/image_test.go)。测试先核对固定的清单摘要，再通过 `lxnt run` 重复三次连接验证。镜像保存在本机来宾缓存中，采用专用的单层根目录布局，未从镜像仓库拉取。
 
 生命周期用例用 `--state` 启动同一 Redis 镜像，核对摘要、地址和预算，执行 SET 和 GET，读取运行日志，并确认运行期间拒绝移除。请求宿主取消执行后，检查 CLI 状态 137 和保存的日志字节，移除状态目录，再重新绑定端口。双层镜像用例另行验证来宾退出 28 和单条指令预算耗尽时的失败。
+
+卷用例在 OCI 镜像中运行 Alpine 管道，移除服务状态，再次启动后覆盖 `result.bin` 并耗尽指令预算。第三次运行通过 BusyBox `cat` 读取已保存的数据，与 Linux 管道结果逐字节比对。
 
 ## 差分测试
 

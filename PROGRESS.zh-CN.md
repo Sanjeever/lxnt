@@ -6,7 +6,9 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 12 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 13 个 Alpine 用例。
+
+- **持久卷。** 本地 [Alpine 卷用例](internal/runner/apps_test.go)验证移除服务、再次运行耗尽指令预算后，仍能读回与 Linux 管道一致的数据。[卷测试](internal/service/volume_test.go)覆盖独占访问、名称冲突和损坏的输入。
 
 - **只读文件挂载。** 本地 OCI [CLI 测试](internal/runner/exec_test.go)使用 Linux 的 `file` ELF 读取挂载的 `sample.bin`。单元测试覆盖原地修改、读取偏移、拒绝写入和导入配额。
 - **服务生命周期。** [main 提交 a6a1e2a 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243022279) 验证了[前台服务管理](README.zh-CN.md#管理前台服务)、Redis 运行中和退出后的日志、运行中拒绝移除、宿主取消执行、移除与端口复用。退出后无常驻守护进程。双层镜像用例区分退出 28 与指令耗尽。
@@ -26,7 +28,7 @@
 
 ## 下一步
 
-1. 在单层 OCI 根目录验证持久卷。
+1. 将只读挂载扩展到单层目录。
 2. 验证资源限制和失败清理。单独测试 Redis 重启后的持久化。
 
 ## 限制
