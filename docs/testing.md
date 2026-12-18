@@ -35,7 +35,7 @@ The [BusyBox reference workflow](../.github/workflows/busybox.yml) runs on chang
 
 ## Alpine user space
 
-The [Alpine workflow](../.github/workflows/alpine.yml) pins the 3.22.8 x86-64 minirootfs by SHA-256 and invokes its musl interpreter explicitly on Ubuntu. It logs both ELF digests, program headers, dynamic dependencies and child processes, and checks the output and status. Dynamic echo should exit 0. The shell pipeline should redirect `LXNT\n` to `result.bin` and exit 37. Reproduce with `gh workflow run alpine.yml --ref main`. Windows dynamic loading needs a separate comparison.
+The [Alpine workflow](../.github/workflows/alpine.yml) pins the 3.22.8 x86-64 minirootfs by SHA-256 and invokes its musl interpreter explicitly on Ubuntu. It logs both ELF digests, program headers, dynamic dependencies and child processes, and checks the output and status. Dynamic echo should exit 0. The shell pipeline should redirect `LXNT\n` to `result.bin` and exit 37. Reproduce with `gh workflow run alpine.yml --ref main`. Windows downloads the same archive, verifies both ELF digests against Linux and runs BusyBox with LXNT's Go interpreter and the explicit musl path. For plain, empty and UTF-8 echo, the job compares both streams and exit status against the Linux artifact and requires an empty diagnostics file. The pipeline still runs on Linux alone.
 
 ## Differential tests
 

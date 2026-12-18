@@ -35,7 +35,7 @@ go test -v -count=1 ./...
 
 ## Alpine 用户空间
 
-[Alpine 工作流](../.github/workflows/alpine.yml)按 SHA-256 固定 3.22.8 x86-64 minirootfs，在 Ubuntu 上显式调用其中的 musl 解释器。它记录两个 ELF 的摘要和程序头、动态依赖、子进程跟踪、输出及退出状态。动态 echo 应退出 0。shell 管道应向 `result.bin` 写入 `LXNT\n`，退出 37。用 `gh workflow run alpine.yml --ref main` 可复测。Windows 动态加载需单独验证。
+[Alpine 工作流](../.github/workflows/alpine.yml)按 SHA-256 固定 3.22.8 x86-64 minirootfs，在 Ubuntu 上显式调用其中的 musl 解释器。它记录两个 ELF 的摘要和程序头、动态依赖、子进程跟踪、输出及退出状态。动态 echo 应退出 0。shell 管道应向 `result.bin` 写入 `LXNT\n`，退出 37。用 `gh workflow run alpine.yml --ref main` 可复测。Windows 单独下载同一归档，核对 Linux 记录的两个 ELF 摘要，通过 LXNT 的 Go 解释器显式指定 musl 运行 BusyBox。普通、无参数和 UTF-8 三组 echo 均逐字节对比两个输出流，核对退出状态，并检查诊断文件为空。管道仍在 Linux 上单独验证。
 
 ## 差分测试
 
