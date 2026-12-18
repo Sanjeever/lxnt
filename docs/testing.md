@@ -6,7 +6,7 @@
 
 Run `./verify.sh` from the repository root with Git, Go 1.23.12 or later, Bash, unzip, shasum and jq. The script checks the complete ELF input list and hashes, runs unit tests and compares the native CLI and runner with the bundled Linux fixtures, including the local OCI image. It rejects skipped tests and missing comparisons, then builds the Windows amd64 CLI and test binaries. Temporary files under `.tmp/` are removed on exit.
 
-The macOS job repeats this check. The Windows job runs the full application suite, named pipes, Docker clients and BuildKit comparisons. The portable job tests the archive separately. Follow all applicable jobs for the pushed SHA using the [development guide](development.md#push-and-follow-ci).
+The [macOS workflow](../.github/workflows/macos.yml) repeats this check when `verify.sh` or the workflow changes. For a separate host check use `gh workflow run macos.yml --ref main`. The Windows job runs the full application suite, named pipes, Docker clients and BuildKit comparisons. The portable job tests the archive separately. Follow all applicable jobs for the pushed SHA using the [development guide](development.md#push-and-follow-ci).
 
 ## Windows development
 

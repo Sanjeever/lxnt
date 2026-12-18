@@ -6,7 +6,7 @@
 
 在仓库根目录执行 `./verify.sh`，需要 Git、Go 1.23.12 或更高版本、Bash、unzip、shasum 和 jq。脚本核对 ELF 输入清单和摘要，运行单元测试，将本机 CLI 和运行器结果与仓库内的 Linux 参考用例对比，覆盖本地 OCI 镜像。遇到跳过的测试或缺少必要对比时会失败。通过后交叉编译 Windows amd64 CLI 和测试程序，退出时清理 `.tmp/` 下本次生成的临时文件。
 
-macOS 作业复跑本地检查。Windows 作业执行完整应用测试、命名管道、Docker 客户端和 BuildKit 对比。便携包由独立作业验证。按[开发流程](development.zh-CN.md#批量推送与跟进-ci)跟进推送 SHA 对应的全部适用作业。
+`verify.sh` 或 [macOS 工作流](../.github/workflows/macos.yml)本身变化时，工作流会复跑本地检查。需要独立宿主验证时可执行 `gh workflow run macos.yml --ref main`。Windows 作业执行完整应用测试、命名管道、Docker 客户端和 BuildKit 对比。便携包由独立作业验证。按[开发流程](development.zh-CN.md#批量推送与跟进-ci)跟进推送 SHA 对应的全部适用作业。
 
 ## Windows 本地开发
 
