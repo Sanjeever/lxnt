@@ -7,7 +7,7 @@ mkdir -p .tmp/reference
   uname -srmo
   as --version
   ld --version
-  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec oci; do
+  for name in hello bad-fd bad-address unknown exit-group binary argv auxv fs tid credentials sigmask stat heap mapping input directory file process exec oci limits; do
     echo "$name"
     as --64 "test/fixtures/$name.s" -o ".tmp/$name.o"
     ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$name.o" -o ".tmp/reference/$name"
@@ -94,6 +94,13 @@ test "$status" -eq 23
 test ! -s directory.stdout.bin
 test ! -s directory.stderr.bin
 test "$(id -u)" -ne 0
+status=0
+timeout 5s prlimit --nofile=1024:1024 -- ./limits >limits.stdout.bin 2>limits.stderr.bin || status=$?
+printf '%s\n' "$status" >limits.exit.txt
+echo "limits exited with $status"
+test "$status" -eq 29
+test ! -s limits.stdout.bin
+test ! -s limits.stderr.bin
 for spec in bad-fd=11 bad-address=12 unknown=13 exit-group=14 binary=97 auxv=15 fs=16 tid=17 credentials=18 sigmask=19 stat=20 heap=21 mapping=22 pie=24 process=25 exec=26; do
   name=${spec%=*}
   status=0
