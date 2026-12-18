@@ -23,7 +23,14 @@ If no useful experiment, fix or necessary prerequisite remains, report the block
 
 ## Verify and commit
 
-Use the [Windows checks](testing.md) on Windows x64 with Git and Go. Run `.\verify.ps1` before code commits and use `-Full` for application changes and milestone acceptance. Run the original end-to-end check separately if the verifier does not cover it. Reuse matching Linux observations. For new ABI behavior or changed reference inputs, run focused tests and get [fresh Linux results](testing.md#linux-reference-on-github-actions) on an authorized branch or fork before integrating snapshots. Compare the same ELF on Windows. Missing, stale or skipped checks stay pending.
+Check `go env GOHOSTOS GOHOSTARCH` and select the [local verifier](testing.md) before each code commit. For maintainer sessions also check the upstream, Git push access and `gh auth status`.
+
+- **Windows x64** (`windows/amd64`) — Run `.\verify.ps1` locally. Use `-Full` for application changes and milestone acceptance.
+- **macOS** (`darwin`) — Run `./verify.sh` locally. A pass permits committing and pushing under the maintainer goal. Push as soon as a fix needs Windows evidence, even below the batch threshold. Track full Windows verification as pending until the Windows job passes on that revision. Cross-compilation and macOS execution provide local feedback only.
+
+Use the Windows x64 runner for every target reproduction, including the initial baseline and each retry from a Mac. If the standard jobs omit the workload, run a dedicated check on the same revision. Add one when missing and authorized by the goal. Inspect the actual inputs, streams, diagnostics and exit codes before accepting a milestone. Resume outstanding runs from the previous session before choosing new work.
+
+Reuse matching Linux observations. For new ABI behavior or changed reference inputs, run focused tests and get [fresh Linux results](testing.md#linux-reference-on-github-actions) on an authorized branch or fork before integrating snapshots. Compare the same ELF on Windows. Missing, stale or skipped checks stay pending.
 
 Review affected docs and the staged diff, including changes to assertions, pins and skips. In authorized maintainer work, commit independently verified changes locally with their tests and docs using English Conventional Commits. For documentation alone, check the content, links and bilingual consistency. Contributors stay on their branch and follow their publishing instructions. Never force-push or overwrite another person's work.
 
@@ -33,6 +40,7 @@ For authorized continuous work on `Sanjeever/lxnt`, these thresholds govern deli
 
 - Push at five unpublished commits, 15 minutes after the first unpublished commit, or a significant working feature or CI change, whichever comes first. At normal handoff push any remaining commits. Check `origin`, `main` and upstream changes before each push. Integrate compatible upstream work without rewriting published history and rerun affected checks.
 - Track each pushed SHA on `origin/main`. Check `gh run list --commit <sha>` before the next commit and at handoff. Inspect failing jobs with `gh run view <id> --log-failed` and prioritize repairs. CI covers the batch tip. Local verification covers every commit.
+- For a missing required run, check path filters and dispatch the workflow on the matching authorized ref if needed. Confirm `headSha` and individual job conclusions with `gh run view <id> --json headSha,jobs`. Follow active runs with `gh run watch <id> --exit-status`. Record unresolved SHAs, run IDs and retry conditions at interruption.
 - Before milestone acceptance or normal handoff, confirm all applicable checks for the last relevant pushes. Check [workflow filters](../.github/workflows/linux-reference.yml) before concluding no run was expected. Missing, cancelled or failed required runs leave verification open.
 
 ## Handoff

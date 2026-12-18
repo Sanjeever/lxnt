@@ -10,6 +10,8 @@ Choose implementation, research and task breakdown autonomously. Changing strate
 
 ## Choose work in continuous development
 
+Detect the development host at session start and follow the [host checks](docs/development.md#verify-and-commit) automatically. On macOS, use GitHub Actions for Windows x64 execution and native Linux observations. Keep the same roadmap and Windows acceptance criteria on both hosts.
+
 Start from the earliest unmet roadmap check. If the target has no comparable run, establish it. Otherwise pursue the first reproducible failure, a critical feasibility question or a necessary underlying capability. Keep going across fixes and [milestones](docs/roadmap.md#official-images) within the authorized scope.
 
 Prioritize required CI failures and confirmed regressions in correctness, security or core functionality. For a regression, identify the previously working behavior and evidence of its failure now. A new compatibility request does not qualify. Return to the interrupted check after repair.
