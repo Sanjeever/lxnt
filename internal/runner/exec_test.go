@@ -92,9 +92,6 @@ func TestCLI(t *testing.T) {
 	}
 	for _, name := range append(fixtures, "build.txt") {
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			diag := filepath.Join(t.TempDir(), "diagnostics")
 			args := []string{"exec"}
 			if name == "pie" {
 				args = append(args, "--interpreter", filepath.Join(dir, "interpreter"))
@@ -104,34 +101,42 @@ func TestCLI(t *testing.T) {
 			}
 			args = append(args, filepath.Join(dir, name))
 			args = append(args, arguments(name)...)
-			cmd := exec.CommandContext(ctx, cli, args...)
-			cmd.Stdin = input(name)
-			cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)
-			var out, errout bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &out, &errout
-			err := cmd.Run()
-			if ctx.Err() != nil {
-				t.Fatal(ctx.Err())
-			}
-			var exit *exec.ExitError
-			if err != nil && !errors.As(err, &exit) {
-				t.Fatal(err)
-			}
-			status := cmd.ProcessState.ExitCode()
-			log, err := os.ReadFile(diag)
-			if err != nil {
-				t.Fatal(err)
-			}
+			out, errout, status, log := runCLI(t, cli, input(name), args...)
 			if name == "build.txt" {
-				if status != 125 || out.Len() != 0 || errout.Len() != 0 || !bytes.Contains(log, []byte("parse ELF")) {
-					t.Fatalf("invalid ELF: status %d, stdout %q, stderr %q, diagnostics %q", status, out.Bytes(), errout.Bytes(), log)
+				if status != 125 || len(out) != 0 || len(errout) != 0 || !bytes.Contains(log, []byte("parse ELF")) {
+					t.Fatalf("invalid ELF: status %d, stdout %q, stderr %q, diagnostics %q", status, out, errout, log)
 				}
 				return
 			}
 			if len(log) != 0 {
 				t.Fatalf("diagnostics: %s", log)
 			}
-			checkOutput(t, dir, name, out.Bytes(), errout.Bytes(), status)
+			checkOutput(t, dir, name, out, errout, status)
 		})
 	}
+}
+
+func runCLI(t *testing.T, cli string, stdin *bytes.Reader, args ...string) ([]byte, []byte, int, []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	diag := filepath.Join(t.TempDir(), "diagnostics")
+	cmd := exec.CommandContext(ctx, cli, args...)
+	cmd.Stdin = stdin
+	cmd.Env = append(os.Environ(), "LXNT_DIAGNOSTICS="+diag)
+	var out, errout bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errout
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatal(ctx.Err())
+	}
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	log, err := os.ReadFile(diag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes(), errout.Bytes(), cmd.ProcessState.ExitCode(), log
 }

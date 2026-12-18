@@ -1,0 +1,4 @@
+test/fixtures/*.s text eol=lf
+test/reference/*.sh text eol=lf
+test/reference/*.json text eol=lf
+test/reference/*.zip binary
