@@ -42,6 +42,7 @@ type CPU struct {
 	xmm      [16][16]byte
 	fp       [8][10]byte
 	depth    int
+	control  uint16
 	IP       uint64
 	flags    uint64
 	backward bool
@@ -60,7 +61,7 @@ func New(mem Memory, entry, stack, limit uint64) *CPU {
 
 // Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
 func (c *CPU) Replace(mem Memory, entry, stack uint64) {
-	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, left: c.left}
+	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
@@ -127,7 +128,7 @@ func (c *CPU) Run() error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
-			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.XORPD, x86asm.PSHUFD, x86asm.SHUFPD,
+			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.XORPD, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
 				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD:
@@ -135,7 +136,7 @@ func (c *CPU) Run() error {
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREPN {
 			switch inst.Op {
-			case x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.CVTSI2SD:
+			case x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI:
 				prefix++
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU || inst.Op == x86asm.RET) {
@@ -157,6 +158,11 @@ func (c *CPU) Run() error {
 			if err := c.floatTransfer(inst, next); err != nil {
 				return err
 			}
+		case x86asm.FLDZ, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS,
+			x86asm.FADD, x86asm.FADDP, x86asm.FMUL, x86asm.FMULP, x86asm.FSUBP, x86asm.FUCOMI, x86asm.FUCOMIP:
+			if err := c.floatOp(inst, next); err != nil {
+				return fmt.Errorf("x87 %s at %#x: %w", inst.Op, c.IP, err)
+			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
 		case x86asm.CLD, x86asm.STD:
@@ -177,7 +183,8 @@ func (c *CPU) Run() error {
 			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.CVTSI2SD,
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVSD_XMM,
+			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PSHUFD, x86asm.SHUFPD, x86asm.XORPD, x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
@@ -323,7 +330,7 @@ func (c *CPU) Run() error {
 				return err
 			}
 			c.Regs[reg-x86asm.RAX] = value
-		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS,
+		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS, x86asm.JP, x86asm.JNP,
 			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE, x86asm.JO, x86asm.JNO:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
@@ -520,6 +527,10 @@ func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
+	case x86asm.JP:
+		return c.flags&4 != 0
+	case x86asm.JNP:
+		return c.flags&4 == 0
 	case x86asm.JO:
 		return c.flags&overflowFlag != 0
 	case x86asm.JNO:

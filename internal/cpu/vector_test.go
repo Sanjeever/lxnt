@@ -26,6 +26,46 @@ func TestPackedUnpack(t *testing.T) {
 	}
 }
 
+func TestScalarMath(t *testing.T) {
+	for op, want := range map[byte]float64{0x58: 4.5, 0x5c: 1.5, 0x59: 4.5, 0x5e: 2} {
+		c := New(code{0xf2, 0x0f, op, 0xc1, 0x0f, 5}, 0, 0, 2)
+		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(3))
+		binary.LittleEndian.PutUint64(c.xmm[1][:], math.Float64bits(1.5))
+		c.xmm[0][15] = 42
+		if err := c.Run(); err != nil || c.xmm[0][15] != 42 || binary.LittleEndian.Uint64(c.xmm[0][:]) != math.Float64bits(want) {
+			t.Errorf("%x: %x, %v", op, c.xmm[0], err)
+		}
+	}
+	for _, tc := range []struct {
+		v    float64
+		want uint64
+	}{
+		{-2.75, 0xfffffffe}, {math.NaN(), 1 << 31}, {1 << 31, 1 << 31}, {42.125, 42},
+	} {
+		c := New(code{0xf2, 0x0f, 0x2c, 0xc0, 0x0f, 5}, 0, 0, 2)
+		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.v))
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want {
+			t.Errorf("%v: %x %v", tc, c.Regs[RAX], err)
+		}
+	}
+}
+
+func TestDoubleComparison(t *testing.T) {
+	for _, tc := range []struct {
+		v     float64
+		flags uint64
+	}{
+		{math.NaN(), 0x247}, {-0.5, 0x203}, {0, 0x242}, {1, 0x202},
+	} {
+		c := New(code{0x66, 0x0f, 0x2e, 0xc1, 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xad7
+		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.v))
+		if err := c.Run(); err != nil || c.flags != tc.flags {
+			t.Errorf("%v: %x %v", tc, c.flags, err)
+		}
+	}
+}
+
 func TestScalarDouble(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{

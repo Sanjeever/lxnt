@@ -3,6 +3,7 @@ package cpu
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"math/bits"
 
 	"golang.org/x/arch/x86/x86asm"
@@ -68,27 +69,39 @@ func (c *CPU) floatTransfer(inst x86asm.Inst, next uint64) error {
 		inst.MemBytes = 10
 	}
 	if inst.Op == x86asm.FLD {
-		if inst.MemBytes != 8 && inst.MemBytes != 10 {
+		if inst.MemBytes != 4 && inst.MemBytes != 8 && inst.MemBytes != 10 {
 			return unsupported(c.IP, inst)
 		}
 		var v [10]byte
 		if err := c.mem.Read(addr, v[:inst.MemBytes]); err != nil {
 			return fmt.Errorf("x87 read at IP %#x: %w", c.IP, err)
 		}
-		if inst.MemBytes == 8 {
+		if inst.MemBytes == 4 {
+			v = extendDouble(math.Float64bits(float64(math.Float32frombits(binary.LittleEndian.Uint32(v[:])))))
+		} else if inst.MemBytes == 8 {
 			v = extendDouble(binary.LittleEndian.Uint64(v[:]))
 		}
 		c.fp[c.depth] = v
 		c.depth++
 		return nil
 	}
-	if inst.MemBytes != 10 {
-		return unsupported(c.IP, inst)
-	}
 	if c.depth == 0 {
 		return fmt.Errorf("x87 stack underflow at %#x", c.IP)
 	}
-	if err := c.mem.Write(addr, c.fp[c.depth-1][:]); err != nil {
+	data := c.fp[c.depth-1][:]
+	if inst.MemBytes == 8 && c.control == 0x37f {
+		v, err := unpackFloat(c.fp[c.depth-1])
+		if err != nil {
+			return fmt.Errorf("x87 conversion at IP %#x: %w", c.IP, err)
+		}
+		d, _ := v.Float64()
+		var raw [8]byte
+		binary.LittleEndian.PutUint64(raw[:], math.Float64bits(d))
+		data = raw[:]
+	} else if inst.MemBytes != 10 {
+		return unsupported(c.IP, inst)
+	}
+	if err := c.mem.Write(addr, data); err != nil {
 		return fmt.Errorf("x87 write at IP %#x: %w", c.IP, err)
 	}
 	c.depth--

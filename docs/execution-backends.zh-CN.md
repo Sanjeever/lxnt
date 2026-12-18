@@ -27,7 +27,9 @@ BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 �
 
 Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带 LOCK 的内存算术、STD、CLD 和 REP MOVSD。串操作遵循方向标志。PREFETCHT0 作为预取提示处理。XMM 支持 MOVHPS、MOVAPD、MOVSD、SHUFPD、XORPD、PADDQ、PCMPEQD、CVTSI2SD 和 DIVSD。标量双精度运算使用默认舍入方式，尚不支持 MXCSR 控制和异常报告。
 
-x87 栈支持 FLD 从 binary64、80 位内存或栈寄存器加载，FSTP 写回 80 位内存或栈寄存器，以及 FXCH 交换。传送时保留扩展精度。栈深度无效时停止执行并报告诊断。
+x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 64、80 位内存或栈寄存器，以及 FXCH 交换。部分有限数加减乘、比较和整数转换使用 64 位有效数。支持的控制字为 0x037f 和 0x0f7f。遇到未支持的运算、无效栈深度或结果越界时停止执行并报告诊断。[Linux 用例](../test/fixtures/float.s)验证超出 binary64 精度范围的整数和两种舍入方式。
+
+标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTTSD2SI、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。
 
 ## 参考项目
 

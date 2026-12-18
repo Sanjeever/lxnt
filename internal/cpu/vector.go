@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 	case x86asm.MOVD:
 		width = 4
-	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.MOVHPS:
+	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MOVHPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
@@ -57,6 +57,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	switch dst := inst.Args[0].(type) {
 	case x86asm.Reg:
 		if reg, ok := c.register(dst); ok && width <= 8 {
+			if inst.Op == x86asm.CVTTSD2SI {
+				v := math.Trunc(math.Float64frombits(binary.LittleEndian.Uint64(value[:])))
+				limit := uint64(1) << (inst.DataSize - 1)
+				if math.IsNaN(v) || v < -float64(limit) || v >= float64(limit) {
+					reg.write(limit)
+				} else {
+					reg.write(uint64(int64(v)))
+				}
+				return nil
+			}
 			reg.write(binary.LittleEndian.Uint64(value[:]))
 			return nil
 		}
@@ -73,10 +83,31 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				n = int64(int32(n))
 			}
 			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
-		case x86asm.DIVSD:
+		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.UCOMISD, x86asm.COMISD:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
-			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(a/b))
+			switch inst.Op {
+			case x86asm.UCOMISD, x86asm.COMISD:
+				c.flags &^= 0x8d5
+				switch {
+				case math.IsNaN(a) || math.IsNaN(b):
+					c.flags |= zeroFlag | 4 | 1
+				case a < b:
+					c.flags |= 1
+				case a == b:
+					c.flags |= zeroFlag
+				}
+				return nil
+			case x86asm.ADDSD:
+				a += b
+			case x86asm.SUBSD:
+				a -= b
+			case x86asm.MULSD:
+				a *= b
+			case x86asm.DIVSD:
+				a /= b
+			}
+			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(a))
 		case x86asm.MOVSD_XMM:
 			if _, memory := inst.Args[1].(x86asm.Mem); memory {
 				clear(reg[8:])
