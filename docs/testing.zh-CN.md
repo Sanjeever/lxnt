@@ -59,7 +59,7 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## 在 Windows 上验证官方 nginx
 
-推送或 PR 涉及 Go、模块文件、Git 属性、工作流或脚本时运行[启动对照](../.github/workflows/official-nginx.yml)。[脚本](../test/reference/official-nginx.sh)使用官方 nginx 1.28.0 Alpine 的 linux/amd64 镜像，保留原入口、命令和工作进程配置。Windows 用 `--image-user` 匹配 Docker 默认的来宾 UID 0。移除此选项可复现根用户所属缓存目录的权限错误。两端都需要回环端口 18080 空闲。检查工作进程启动、两次 HTTP 200 响应、相同的欢迎页和两条访问日志。启动检查在 Linux 发送 QUIT，在 Windows 取消解释器以清理现场。用 `gh workflow run official-nginx.yml --ref main` 发起生命周期对照。两端都须响应 HUP 重载、替换工作进程，再次提供相同页面，收到 QUIT 后退出 0 并保留两路日志。下载该次运行的产物后执行 `bash test/reference/official-nginx.sh lxnt lifecycle`。
+推送或 PR 涉及 Go、模块文件、Git 属性、工作流或脚本时运行[启动对照](../.github/workflows/official-nginx.yml)。[脚本](../test/reference/official-nginx.sh)使用官方 nginx 1.28.0 Alpine 的 linux/amd64 镜像，保留原入口、命令和工作进程配置。Windows 用 `--image-user` 匹配 Docker 默认的来宾 UID 0。移除此选项可复现根用户所属缓存目录的权限错误。两端都需要回环端口 18080 空闲。检查工作进程启动、两次 HTTP 200 响应、相同的欢迎页和两条访问日志。启动检查在 Linux 发送 QUIT，在 Windows 取消解释器以清理现场。用 `gh workflow run official-nginx.yml --ref main` 发起生命周期对照。两端都须响应 HUP 重载、替换工作进程，再次提供相同页面，收到 QUIT 后退出 0 并保留两路日志。完整检查移除首个容器，在相同端口使用只读挂载到 `/usr/share/nginx/html/index.html` 的文件重复生命周期验证。下载该次运行的产物后执行 `bash test/reference/official-nginx.sh lxnt full`。
 
 用 `gh run download <id> -n official-nginx -D .tmp/official-nginx` 下载到新目录，再执行 `bash test/reference/official-nginx.sh lxnt`。在 `.tmp/lxnt-nginx/` 下查看输出流、退出码和独立诊断。
 

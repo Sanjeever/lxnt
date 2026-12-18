@@ -4,11 +4,19 @@ set -euo pipefail
 # docker.io/library/nginx:1.28.0-alpine, linux/amd64
 digest=sha256:09ab424a8c788f8d0fe3a64429f6d19dfa526885c8609b748d0943a75dcb9f8c
 image=docker.io/library/nginx@$digest
+layout=.tmp/official-nginx/image
 ref=.tmp/official-nginx
+target=/usr/share/nginx/html/index.html
+page='<!doctype html><title>LXNT</title><p>Mounted page</p>'
 check=${2:-startup}
 case "$check" in
+  full)
+    bash "$0" "$1" lifecycle
+    exec bash "$0" "$1" mounted
+    ;;
   startup) requests=(1 2) ;;
   lifecycle) requests=(1 2 3) ;;
+  mounted) ref=$ref/mounted; requests=(1 2 3) ;;
   *) echo "Unknown check: $check" >&2; exit 2 ;;
 esac
 echo "$image"
@@ -18,14 +26,23 @@ case "${1:-}" in
     test "$(uname -sm)" = "Linux x86_64"
     mkdir "$ref"
     out=$ref
-    skopeo copy --preserve-digests "docker://$image" "oci:$ref/image"
-    jq -e --arg pin "$digest" '.manifests | length == 1 and .[0].digest == $pin' "$ref/image/index.json"
-    echo "${digest#sha256:}  $ref/image/blobs/sha256/${digest#sha256:}" | sha256sum -c -
-    docker pull "$image"
+    create=(docker create -p 127.0.0.1:18080:80)
+    if [[ $check == mounted ]]; then
+      printf '%s\n' "$page" >"$ref/index.html"
+      create+=(--mount "type=bind,src=$PWD/$ref/index.html,dst=$target,readonly")
+    else
+      skopeo copy --preserve-digests "docker://$image" "oci:$layout"
+      jq -e --arg pin "$digest" '.manifests | length == 1 and .[0].digest == $pin' "$layout/index.json"
+      echo "${digest#sha256:}  $layout/blobs/sha256/${digest#sha256:}" | sha256sum -c -
+      docker pull "$image"
+    fi
     docker image inspect "$image" | jq '.[0].Config | {Entrypoint,Cmd,WorkingDir,User,Env,StopSignal}'
-    state=$(docker create -p 127.0.0.1:18080:80 "$image")
+    state=$("${create[@]}" "$image")
     cli=docker
     trap 'docker rm -f "$state"' EXIT
+    if [[ $check == mounted ]]; then
+      docker inspect "$state" | jq -e --arg target "$target" '.[0].Mounts | any(.Destination == $target and .RW == false)'
+    fi
     run=(docker start -a "$state")
     ;;
   lxnt)
@@ -35,10 +52,14 @@ case "${1:-}" in
     cli=$out/lxnt.exe
     trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$cli"' EXIT
     CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt
-    run=("$cli" run --image-user --state "$state" --publish 18080:80 --instructions 100000000
-         --digest "$digest" "$ref/image")
+    run=("$cli" run --image-user --state "$state" --publish 18080:80 --instructions 100000000)
+    if [[ $check == mounted ]]; then
+      export MSYS2_ARG_CONV_EXCL="$target"
+      run+=(--bind "$ref/index.html" --bind-target "$target")
+    fi
+    run+=(--digest "$digest" "$layout")
     ;;
-  *) echo "Usage: $0 linux|lxnt [startup|lifecycle]" >&2; exit 2 ;;
+  *) echo "Usage: $0 linux|lxnt [startup|lifecycle|full]" >&2; exit 2 ;;
 esac
 
 send_signal() {
@@ -111,12 +132,17 @@ if [[ $1 == lxnt ]]; then cat "$out/diag" >&2; fi
 test "$ok" = "${#requests[@]}"
 for n in "${requests[@]}"; do
   grep -Fxq 200 "$out/http$n"
-  grep -Fq '<title>Welcome to nginx!</title>' "$out/page$n"
+  if [[ $check == mounted ]]; then
+    printf '%s\n' "$page" | cmp - "$out/page$n"
+    cmp "$ref/index.html" "$out/page$n"
+  else
+    grep -Fq '<title>Welcome to nginx!</title>' "$out/page$n"
+  fi
   if [[ $1 == lxnt ]]; then cmp "$ref/page$n" "$out/page$n"; fi
 done
 cmp "$out/page1" "$out/page2"
 test "$(grep -Fc '"GET / HTTP/1.1" 200 ' "$out/stdout")" = "${#requests[@]}"
-if [[ $check == lifecycle ]]; then
+if [[ $check != startup ]]; then
   cmp "$out/page1" "$out/page3"
   grep -q 'SIGHUP' "$out/stderr"
   grep -q 'SIGQUIT' "$out/stderr"
@@ -134,6 +160,9 @@ if [[ $1 == linux ]]; then
 else
   if [[ $check == startup ]]; then test "$status" = 137; fi
   echo '127.0.0.1:18080' | diff -u - "$out/diag"
+  if [[ $check == mounted ]]; then
+    "$cli" inspect "$state" | jq -e --arg target "$target" '.bind_targets == [$target]'
+  fi
   "$cli" rm "$state"
   test ! -e "$state"
 fi

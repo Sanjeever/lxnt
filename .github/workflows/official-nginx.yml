@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
 
 env:
-  CHECK: ${{ github.event_name == 'workflow_dispatch' && 'lifecycle' || 'startup' }}
+  CHECK: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'startup' }}
 
 permissions:
   contents: read
