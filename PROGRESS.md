@@ -2,13 +2,13 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 7 in progress · Image builds.**
+**Phase 8 in progress · Distribution and integrations.**
 
 ## Verified
 
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases, plus a stock Docker client.
 
-- **Docker client.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47, inspected a service by name and ID and retrieved stdout and stderr separately. The [client checks](internal/runner/docker_test.go) cover listing, label filtering and [live Redis ports](internal/runner/redis_test.go).
+- **Phase 7.** [Main CI at 8042982](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) and local Windows verification ran both [scratch Dockerfile](test/buildkit/Dockerfile) exports. An [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same pinned manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). No native Windows image builder.
 - **Phase 6.** [Main CI at cce01ed](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) ran [Compose 2.40.1](test/compose.yaml) over a [private Windows pipe](cmd/lxnt/pipe_windows_test.go). Docker CLI 27.5.1 negotiated API 1.47. The [test](internal/runner/docker_test.go) discovered two Redis endpoints by service name with `compose port`, checked independent values, logs, stop and teardown, and rebound both ports. Discovery is host-side. Guest DNS and cross-container connections remain unsupported.
 
 - **Phase 5.** [Main CI at a34986f](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified the foreground service workflow, read-only mounts, volumes, log and instruction limits and cleanup. The [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions.
@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. [BuildKit probe](https://github.com/Sanjeever/lxnt/actions/runs/50252689537) and local Windows full verification passed. The [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). Confirm main CI with the pinned manifest before Phase 7 acceptance.
+1. Install a portable package on a fresh Windows runner, run the pinned OCI project without development tools in PATH, then check uninstall. Evaluate Desktop, IDE and SDK clients separately.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

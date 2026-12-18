@@ -2,13 +2,13 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 7 镜像构建进行中。**
+**Phase 8 分发与集成进行中。**
 
 ## 已验证
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例和原版 Docker 客户端。
 
-- **Docker 客户端。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) 使用 Docker CLI 27.5.1 在独立配置中选中 LXNT 上下文，协商 API 1.47，按名称和 ID 查询服务并分别读回两路日志。[客户端测试](internal/runner/docker_test.go)覆盖列表、标签筛选和[运行中的 Redis 端口](internal/runner/redis_test.go)。
+- **Phase 7。** [main 提交 8042982 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) 和本机 Windows 验证均运行了两份 [scratch Dockerfile](test/buildkit/Dockerfile) 产物。[外部 Linux 工作节点](docs/architecture.zh-CN.md#外部镜像构建)使用 Buildx 0.39.1 和 BuildKit 0.35.2。首次构建和 COPY 命中缓存后均生成固定清单 `6cca8f78…`。两次 CLI 运行均与 hello 一致（退出码 42）。暂不支持 Windows 原生镜像构建。
 - **Phase 6。** [main 提交 cce01ed 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) 经 [Windows 私有管道](cmd/lxnt/pipe_windows_test.go)运行 [Compose 2.40.1](test/compose.yaml)。Docker CLI 27.5.1 协商 API 1.47。[测试](internal/runner/docker_test.go)通过 `compose port` 按服务名发现两个 Redis 地址，核对独立数据、日志、停止和清理，重新绑定两个端口。服务发现在宿主侧完成，暂不支持来宾 DNS 和跨容器连接。
 
 - **Phase 5。** [main 提交 a34986f 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) 验证了前台服务工作流、只读挂载、持久卷、日志和指令限制以及清理。[CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。
@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. [BuildKit 探测](https://github.com/Sanjeever/lxnt/actions/runs/50252689537)和本机 Windows 完整验证已通过。[外部 Linux 工作节点](docs/architecture.zh-CN.md#外部镜像构建)使用 Buildx 0.39.1 和 BuildKit 0.35.2。首次构建和 COPY 命中缓存后均生成清单 `6cca8f78…`。两次 CLI 运行均与 hello 一致（退出码 42）。Phase 7 验收前待确认固定清单摘要后的 main CI。
+1. 在新的 Windows 运行器上安装便携包，从 PATH 移除开发工具后运行固定 OCI 项目并检查卸载。分别评估桌面、IDE 和 SDK 客户端。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制
