@@ -23,6 +23,7 @@ func TestApplications(t *testing.T) {
 	if cli == "" || guests == "" {
 		t.Fatal("LXNT_CLI and LXNT_GUESTS are required")
 	}
+	t.Run("docker", func(t *testing.T) { checkDocker(t, cli) })
 	for _, suite := range []string{"busybox", "alpine"} {
 		t.Run(suite, func(t *testing.T) {
 			dir := filepath.Join(root, suite)

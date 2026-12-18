@@ -6,6 +6,8 @@
 
 ### Added
 
+- Start a foreground loopback endpoint with `lxnt api --listen <port>` for Docker CLI context selection and version queries using API 1.47.
+
 - Bound saved service logs to 16 MiB by default. Configure their combined size with `--log-limit <bytes>`.
 
 - Reuse guest-created files across OCI runs with `--volume <dir>`. A failed or cancelled run preserves the previous volume.

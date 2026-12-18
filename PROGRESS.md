@@ -2,11 +2,13 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 5 complete · Container workflows.** Phase 6 covers Docker clients.
+**Phase 6 in progress · Docker clients.**
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases.
+Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases, plus a stock Docker client.
+
+- **Docker context.** The local [client check](internal/runner/docker_test.go) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47 and reported LXNT linux/amd64. The foreground endpoint implements ping and version. Container listing returns an explicit error.
 
 - **Phase 5.** [Main CI at a34986f](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified the foreground service workflow, read-only mounts, volumes, log and instruction limits and cleanup. The [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions.
 - **Volumes.** [Main CI at 3864f80](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
@@ -29,7 +31,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Start Phase 6 with Docker CLI context selection and API negotiation.
+1. Expose an explicitly selected local service to Docker inspect and logs. Trace the requests from a pinned Compose client before implementing a two-service workflow.
 2. Test Redis persistence across restarts separately.
 
 ## Limits

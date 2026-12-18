@@ -78,6 +78,12 @@ The foreground process owns the guest and the port. Guest stdin is empty. Logs r
 
 Saved stdout and stderr share a 16 MiB budget. Set `--log-limit <bytes>` with `--state` to choose a positive limit. A write chunk that would exceed the budget stops execution with status 125. Earlier chunks remain available through `logs`. Use `inspect` to see both the instruction and log budgets and any execution error.
 
+## Check a Docker context
+
+Start `.\.tmp\lxnt.exe api --listen 0` in the foreground. Pass the printed `tcp://127.0.0.1:<port>` address to `docker context create lxnt --docker host=<address>` in another terminal. Run `docker --context lxnt version`. Press Ctrl+C in the first terminal to close the endpoint and use `docker context rm lxnt` to remove the test context.
+
+The [verified subset](docs/testing.md#docker-cli) covers ping and version with Docker CLI 27.5.1. Other API requests fail. The loopback endpoint has no authentication. Use a controlled host.
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

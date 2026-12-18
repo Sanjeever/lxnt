@@ -78,6 +78,12 @@ $LASTEXITCODE
 
 两路日志默认共享 16 MiB 配额。使用 `--state` 时可通过 `--log-limit <字节数>` 设置正整数上限。写入下一块数据会超限时停止执行，返回 125。此前的内容可通过 `logs` 读取。`inspect` 显示指令和日志预算以及执行错误。
 
+## 验证 Docker 上下文
+
+在前台运行 `.\.tmp\lxnt.exe api --listen 0`。另开终端，将输出的 `tcp://127.0.0.1:<端口>` 地址填入 `docker context create lxnt --docker host=<地址>`，再执行 `docker --context lxnt version`。在第一个终端按 Ctrl+C 关闭接口，执行 `docker context rm lxnt` 移除测试上下文。
+
+[已验证范围](docs/testing.zh-CN.md#docker-cli)包括 Docker CLI 27.5.1 的探测和版本查询。其他 API 请求会失败。回环接口没有身份验证，请在受控宿主上使用。
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

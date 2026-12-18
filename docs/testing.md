@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 29 Linux fixtures including a two-layer OCI image and check malformed input. |
-| `.\verify.ps1 -Full` | Include ten static BusyBox cases and thirteen Alpine cases. |
+| `.\verify.ps1 -Full` | Include ten static BusyBox cases, thirteen Alpine cases and a Docker CLI context check. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -67,6 +67,10 @@ Full verification also [assembles a single-layer Redis OCI layout](../internal/r
 The lifecycle case starts the same Redis image with `--state`, checks the reported digest, address and budget, performs SET and GET, reads live logs and rejects removal while running. It requests host cancellation, checks CLI status 137 and the saved log bytes, removes the state and rebinds the port. The two-layer example separately checks guest exit 28 and failure after one instruction.
 
 The volume case runs the Alpine pipeline in an OCI image, removes the service state, then overwrites `result.bin` and exhausts the instruction budget. A third run reads the saved bytes with BusyBox `cat` and compares them to the Linux pipeline result.
+
+## Docker CLI
+
+Full verification downloads the [official Windows archive](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip) into `.tmp/docker-client`. The verifier checks SHA-256 for the archive and the extracted client. It runs Docker CLI 27.5.1 (9f9e405) with a temporary configuration. The [test](../internal/runner/docker_test.go) creates and selects a context, verifies `docker version` against the [API 1.47 schema](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml), checks that `docker ps` fails and rebinds the port after the API process exits. No Docker daemon or system installation is required.
 
 ## Differential tests
 

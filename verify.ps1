@@ -79,11 +79,36 @@ function Install-TestGuests($directory, $reference) {
     }
 }
 
+function Install-TestClient {
+    $directory = Join-Path $PSScriptRoot '.tmp/docker-client'
+    $archive = Join-Path $directory 'docker-27.5.1.zip'
+    $url = 'https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip'
+    $hash = 'a573be076030c8babe34ffcd89c7ad6e720cfb4f876a0f8412dba7ecdd368926'
+    if (!(Test-Path -LiteralPath $archive)) {
+        New-Item -ItemType Directory -Force -Path $directory | Out-Null
+        Write-Host "Downloading $url"
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$archive.part" -TimeoutSec 120
+        if ((Get-FileHash "$archive.part").Hash -ne $hash) { throw 'Unexpected Docker client archive digest' }
+        Move-Item -LiteralPath "$archive.part" -Destination $archive
+    } elseif ((Get-FileHash $archive).Hash -ne $hash) {
+        throw 'Unexpected cached Docker client archive digest'
+    }
+    tar.exe -xf $archive -C $directory docker/docker.exe
+    if ($LASTEXITCODE) { throw 'Docker client extraction failed' }
+    $env:LXNT_DOCKER = Join-Path $directory 'docker/docker.exe'
+    if ((Get-FileHash $env:LXNT_DOCKER).Hash -ne 'cfd233e3365869970c6941bdc19c5c71f451abe23fe476dca860fa5887337473') {
+        throw 'Unexpected Docker client digest'
+    }
+}
+
 function Invoke-LxntTests {
     $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI',
                   'TestCLI/state', 'TestCLI/bind', 'TestCLI/log-limit', 'TestCLI/port-limit')
     $options = @()
-    if ($Full) { $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image', 'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume' } else { $options += '-skip=^TestApplications$' }
+    if ($Full) {
+        $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image',
+                     'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker'
+    } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()
     go test -json -count=1 @options ./... | ForEach-Object {
         $event = $_ | ConvertFrom-Json
@@ -112,12 +137,13 @@ function Invoke-LxntTests {
     Write-Host "PASS  $(@($passed -like 'TestLinuxFixtures/*').Count) ELF fixtures and CLI"
     if ($Full) {
         Write-Host "PASS  $(@($passed -like 'TestApplications/busybox/*').Count) BusyBox and $(@($passed -like 'TestApplications/alpine/*').Count) Alpine comparisons"
+        Write-Host 'PASS  Docker CLI 27.5.1 context and version'
     }
 }
 
 Push-Location $PSScriptRoot
 $saved = @{}
-foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS') {
+foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS','LXNT_DOCKER') {
     $saved[$key] = [Environment]::GetEnvironmentVariable($key)
     [Environment]::SetEnvironmentVariable($key, $null)
 }
@@ -151,6 +177,7 @@ try {
         $env:LXNT_GUESTS = "$PSScriptRoot/.tmp/guests"
         $env:LXNT_APPS = $references
         Install-TestGuests $env:LXNT_GUESTS $references
+        Install-TestClient
     }
     go build -o $env:LXNT_CLI ./cmd/lxnt
     if ($LASTEXITCODE) { throw 'CLI build failed' }
