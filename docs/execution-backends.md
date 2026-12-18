@@ -27,6 +27,8 @@ Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, 
 
 Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.
 
+The x87 stack supports FLD from binary64, 80-bit memory or a stack register, FSTP to 80-bit memory or a stack register, and FXCH. Transfers preserve extended precision. Invalid stack depth stops execution with a diagnostic.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.

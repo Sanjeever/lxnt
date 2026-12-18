@@ -40,6 +40,8 @@ type Memory interface {
 type CPU struct {
 	Regs     Registers
 	xmm      [16][16]byte
+	fp       [8][10]byte
+	depth    int
 	IP       uint64
 	flags    uint64
 	backward bool
@@ -151,6 +153,10 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.FLD, x86asm.FSTP, x86asm.FXCH:
+			if err := c.floatTransfer(inst, next); err != nil {
+				return err
+			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
 		case x86asm.CLD, x86asm.STD:
