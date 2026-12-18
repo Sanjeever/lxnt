@@ -48,9 +48,10 @@ function Get-ReferenceFiles($directory) {
 function Install-TestGuests($directory, $reference) {
     $pins = Get-Content test/reference/guests.json -Raw -Encoding UTF8 | ConvertFrom-Json
     New-Item -ItemType Directory -Force -Path "$directory/alpine" | Out-Null
-    foreach ($name in 'busybox', 'alpine') {
+    $archives = @{ busybox = 'busybox'; alpine = 'root.tar.gz'; redis = 'redis.apk' }
+    foreach ($name in 'busybox', 'alpine', 'redis') {
         $pin = $pins.$name
-        $path = if ($name -eq 'busybox') { "$directory/busybox" } else { "$directory/root.tar.gz" }
+        $path = Join-Path $directory $archives[$name]
         if (!(Test-Path -LiteralPath $path)) {
             Write-Host "Downloading $($pin.url)"
             Invoke-WebRequest -UseBasicParsing -Uri $pin.url -OutFile "$path.part" -TimeoutSec 60
@@ -60,13 +61,21 @@ function Install-TestGuests($directory, $reference) {
             throw "Unexpected cached digest. Remove $path and run again."
         }
     }
-    tar.exe -xzf "$directory/root.tar.gz" -C "$directory/alpine" ./bin/busybox ./lib/ld-musl-x86_64.so.1
+    tar.exe -xzf "$directory/root.tar.gz" -C "$directory/alpine" ./bin/busybox ./lib/ld-musl-x86_64.so.1 ./usr/lib/libcrypto.so.3 ./usr/lib/libssl.so.3
     if ($LASTEXITCODE) { throw 'Alpine extraction failed' }
+    tar.exe -xzf "$directory/redis.apk" -C "$directory/alpine" usr/bin/redis-server
+    if ($LASTEXITCODE) { throw 'Redis extraction failed' }
     $hashes = foreach ($file in 'bin/busybox', 'lib/ld-musl-x86_64.so.1') {
         "$((Get-FileHash "$directory/alpine/$file").Hash.ToLowerInvariant())  $file"
     }
     if (Compare-Object $hashes (Get-Content "$reference/alpine/guests.sha256")) {
         throw 'Alpine guests differ from Linux'
+    }
+    $redisHashes = foreach ($file in 'usr/bin/redis-server', 'usr/lib/libcrypto.so.3', 'usr/lib/libssl.so.3') {
+        "$((Get-FileHash "$directory/alpine/$file").Hash.ToLowerInvariant())  $file"
+    }
+    if (Compare-Object $redisHashes (Get-Content "$reference/alpine/redis.sha256")) {
+        throw 'Redis or OpenSSL differs from Linux'
     }
 }
 

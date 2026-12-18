@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 22 Linux fixtures including a two-layer OCI image and check malformed input. |
-| `.\verify.ps1 -Full` | Include ten static BusyBox cases and eight Alpine cases. |
+| `.\verify.ps1 -Full` | Include ten static BusyBox cases and nine Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -48,6 +48,13 @@ The HTTP case runs BusyBox `httpd -i -h .` against the same request and file. Li
 Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases and `sh -c 'printf "LXNT\n" && exit 37'`. The runner separately checks both musl RELRO requests, read-only pages and the writable byte after each range. A two-child shell pipeline checks `printf`, `read`, redirection to stderr, restoration of stdout and status 37. The redirection case truncates a file from a child, appends in the parent and reads back `LXNT!\n`.
 
 In the external pipeline, the second child executes musl to load BusyBox `cat`. Linux uses hard links in the working directory so both hosts run the same command against a flat root. The CLI must exit 37 with empty streams and diagnostics. The runner compares `result.bin` byte for byte with Linux. A separate project-built PIE calls `add_seven(20)` via the PLT in `./libadd.so` and exits 27. The [Linux script](../test/reference/alpine.sh) builds both artifacts.
+
+The Redis case uses the pinned Alpine 3.21 Redis 7.2.11 APK with the Alpine 3.22.8 loader and OpenSSL libraries. Both hosts check all four ELF digests. Run the version query after full verification with the following command. It uses a 20-million-instruction budget and a 15-second Windows test timeout. Server operation is a separate check.
+
+```powershell
+$root = '.tmp/guests/alpine'
+.\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
+```
 
 ## Differential tests
 

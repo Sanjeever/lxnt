@@ -10,7 +10,7 @@
 | --- | --- |
 | `.\verify.ps1 -Quick` | 迭代时运行单元测试，跳过参考结果和 CLI 对比。 |
 | `.\verify.ps1` | 构建 `.tmp/lxnt.exe`，执行单元测试，比较运行器和 CLI 与 Linux 上的 22 个 ELF 用例，含双层 OCI 镜像，检查异常输入。 |
-| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 8 个 Alpine 用例。 |
+| `.\verify.ps1 -Full` | 加测 10 个静态 BusyBox 用例和 9 个 Alpine 用例。 |
 | `.\verify.ps1 -Benchmark` | 在标准验证后加测解释器和 CLI 启动性能，可与 `-Full` 同用。 |
 
 用 `-Verbose` 查看各项测试。验证期间脚本会设置 `CGO_ENABLED=0`、`LXNT_REFERENCE` 和 `LXNT_CLI`，结束后恢复原有环境。直接执行 `go test ./...` 可能跳过对比。标准和完整验证遇到输入过期、测试跳过或缺少必要结果时会失败。
@@ -48,6 +48,13 @@ HTTP 用例对同一请求和文件运行 BusyBox `httpd -i -h .`。Linux 使用
 Linux 显式调用 Alpine 3.22.8 的 musl，记录两个 ELF 的摘要。Windows 核对摘要，比较三组 echo 和 `sh -c 'printf "LXNT\n" && exit 37'` 的标准输出、标准错误、退出状态和独立诊断。运行器单独检查 musl 的两次 RELRO 请求、只读页及各保护区后紧邻的可写字节。双子进程管道检查 `printf`、`read`、重定向到标准错误、恢复标准输出和退出状态 37。文件重定向用例由子进程截断文件，父进程追加内容并读回 `LXNT!\n`。
 
 外部管道的第二个子进程执行 musl，加载 BusyBox `cat`。Linux 在工作目录创建硬链接，让两端在单层根目录执行相同命令。CLI 应退出 37，两个输出流和诊断均为空。运行器逐字节比对 Linux 的 `result.bin`。另一个由[参考脚本](../test/reference/alpine.sh)构建的 PIE 通过 PLT 调用 `./libadd.so` 中的 `add_seven(20)`，退出 27。
+
+Redis 用例使用固定摘要的 Alpine 3.21 Redis 7.2.11 APK，搭配 Alpine 3.22.8 的加载器和 OpenSSL 库。两端均校验四份 ELF 摘要。完整验证后可用下列命令查询版本。指令预算为两千万条，Windows 测试超时为 15 秒。服务运行另行验证。
+
+```powershell
+$root = '.tmp/guests/alpine'
+.\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
+```
 
 ## 差分测试
 

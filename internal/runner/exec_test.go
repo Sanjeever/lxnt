@@ -174,7 +174,12 @@ func TestCLI(t *testing.T) {
 
 func runCLI(t *testing.T, cli string, stdin *bytes.Reader, args ...string) ([]byte, []byte, int, []byte) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	return runCLIWithin(t, 5*time.Second, cli, stdin, args...)
+}
+
+func runCLIWithin(t *testing.T, timeout time.Duration, cli string, stdin *bytes.Reader, args ...string) ([]byte, []byte, int, []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	diag := filepath.Join(t.TempDir(), "diagnostics")
 	cmd := exec.CommandContext(ctx, cli, args...)

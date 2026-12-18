@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 	"github.com/Sanjeever/lxnt/internal/linux"
@@ -40,7 +41,11 @@ func TestApplications(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					// BusyBox 根据 argv[0] 的 Linux 路径查找命令。
 					command := append(append(options, filepath.ToSlash(guest)), args...)
-					out, errout, status, log := runCLI(t, cli, bytes.NewReader([]byte(stdin)), command...)
+					timeout := 5 * time.Second
+					if name == "redis" {
+						timeout = 15 * time.Second
+					}
+					out, errout, status, log := runCLIWithin(t, timeout, cli, bytes.NewReader([]byte(stdin)), command...)
 					if len(log) > 0 {
 						t.Fatalf("diagnostics: %s", log)
 					}
@@ -72,6 +77,12 @@ func TestApplications(t *testing.T) {
 				guest = filepath.Join(dir, "caller")
 				options = []string{"exec", "--interpreter", interpreter, "--executable", filepath.Join(dir, "libadd.so")}
 				compare("shared", "")
+				guest = interpreter
+				options = []string{"exec", "--instructions", "20000000"}
+				for _, file := range []string{"usr/lib/libcrypto.so.3", "usr/lib/libssl.so.3", "usr/bin/redis-server"} {
+					options = append(options, "--executable", filepath.Join(guests, "alpine", file))
+				}
+				compare("redis", "", "--library-path", ".", "./redis-server", "--version")
 			}
 			if suite == "busybox" {
 				compare("pipe", "LXNT\x00\xff\r\n", "cat")

@@ -2,9 +2,11 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 4 · 网络服务。** 建立固定版本的 Redis 测试负载。
+**Phase 4 · 网络服务。** 启动固定版本的 Redis 服务。
 
 ## 已验证
+
+- **Redis 版本查询。** Windows 10.0.26100 x64 上的 Go 解释器使用两千万条指令预算，运行 [Redis 7.2.11](docs/testing.zh-CN.md#alpine-用户空间)，与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50210044716) 一致。构建标识 `d6aa7105286907c6`，退出 0，标准错误和诊断为空。完整验证覆盖 22 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
 
 - **回环 HTTP。** Windows 10.0.26100 x64 上的 Go 解释器通过宿主提供的单次 TCP 连接运行静态 BusyBox 1.35.0 `httpd -i`。GET 返回 200 和 `second\n`，进程退出 0，标准错误和诊断为空。单独校验时间戳和 ETag 后，响应与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50208575539) 一致。退出后可重新绑定端口。完整验证覆盖 22 个 ELF、10 个静态 BusyBox 和 8 个 Alpine 用例。
 
@@ -17,8 +19,8 @@
 
 ## 下一步
 
-1. 通过 main CI 确认 HTTP 对比。
-2. 跟踪固定版本 Redis 的运行过程，定位首个未支持的行为。验证 SET、GET、关闭和端口释放，单独检查持久化。
+1. 将[测试命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。配置加载后出现 NOFILE 警告，随后在 monotonicInit_posix 第 149 行断言失败。需要对照 Linux 验证资源上限查询和 CLOCK_MONOTONIC。
+2. 验证 SET、GET、关闭和端口释放，单独检查持久化。
 
 ## 待验证
 

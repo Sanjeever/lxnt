@@ -3,6 +3,8 @@ set -euo pipefail
 
 ALPINE_URL=$(jq -er .alpine.url test/reference/guests.json)
 ALPINE_SHA256=$(jq -er .alpine.sha256 test/reference/guests.json)
+REDIS_URL=$(jq -er .redis.url test/reference/guests.json)
+REDIS_SHA256=$(jq -er .redis.sha256 test/reference/guests.json)
 mkdir -p .tmp/alpine .tmp/results
 cd .tmp/alpine
 curl -fsSL --proto '=https' --max-time 60 "$ALPINE_URL" -o root.tar.gz
@@ -79,3 +81,22 @@ test "$status" -eq 27
 test ! -s ../results/shared.out
 test ! -s ../results/shared.err
 cp caller libadd.so ../results/
+
+curl -fsSL --proto '=https' --max-time 60 "$REDIS_URL" -o redis.apk
+echo "$REDIS_SHA256  redis.apk" | sha256sum --check
+tar --ignore-zeros -xzf redis.apk usr/bin/redis-server
+tar -xzf root.tar.gz ./usr/lib/libcrypto.so.3 ./usr/lib/libssl.so.3
+sha256sum usr/bin/redis-server usr/lib/libcrypto.so.3 usr/lib/libssl.so.3 | tee ../results/redis.sha256
+readelf -dW usr/bin/redis-server
+ln usr/bin/redis-server redis-server
+ln usr/lib/libcrypto.so.3 libcrypto.so.3
+ln usr/lib/libssl.so.3 libssl.so.3
+status=0
+timeout 5s env -i "$tracer" -o redis.trace ./ld-musl-x86_64.so.1 --library-path . ./redis-server --version \
+  >../results/redis.out 2>../results/redis.err || status=$?
+cat redis.trace
+printf '%s\n' "$status" >../results/redis.status
+cat ../results/redis.out
+test "$status" -eq 0
+grep -F 'Redis server v=7.2.11 ' ../results/redis.out
+test ! -s ../results/redis.err
