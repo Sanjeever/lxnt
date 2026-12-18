@@ -41,6 +41,14 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 Replace angle-bracket placeholders before running. The refresh directory must contain `elf/` alone or all three directories `elf/`, `busybox/` and `alpine/`. Refresh tests the downloaded data against the checkout before replacing changed ZIPs. Review the changed files and include them with their source changes. Never generate expected bytes from LXNT. Confirm a fresh CI pass on the updated revision.
 
+## Official Alpine on Windows
+
+For the [first milestone](roadmap.md#official-images), dispatch the [comparison](../.github/workflows/official-alpine.yml) on the target revision after pushing. Use `gh workflow run official-alpine.yml --ref main` and match the run with `gh run list --workflow official-alpine.yml --commit <sha>`. Inspect both jobs and the first diagnostic. This check is separate from the minirootfs tests in the push workflow.
+
+The [script](../test/reference/official-alpine.sh) copies the pinned linux/amd64 manifest with Skopeo, verifies the digest and runs the original image twice on Linux. Windows consumes the same layout and stdin bytes. A diagnostic or any difference in stdout, stderr or exit status fails the comparison. The two artifacts retain the Linux inputs and results and the Windows observations for 14 days. A mismatch leaves the milestone open. Repeat after each relevant fix and include the comparison in regression CI once it passes.
+
+To reproduce locally with a fresh `.tmp/official-alpine`, run `gh run download <id> -n official-alpine -D .tmp/official-alpine` and `bash test/reference/official-alpine.sh lxnt`. Each attempt writes to a new directory under `.tmp/lxnt-alpine/`. On macOS this is diagnostic evidence.
+
 ## Local OCI image
 
 The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixtures/oci.s) and an old `state` file in a gzip layer. A tar layer removes `state` with a whiteout. Linux runs the ELF directly with the same argument and environment in a clean working directory. Windows checks the embedded ELF against that executable, runs twice with the same loaded image and twice via the CLI. Each invocation must find `state` missing, create it, write the environment value and read back `OK` on stdout with status 28. CI compares all nested layout files, including the pinned manifest.

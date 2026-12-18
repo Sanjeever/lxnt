@@ -41,6 +41,14 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 运行前替换尖括号内的占位符。刷新目录可以单独包含 `elf/`，也可以同时包含 `elf/`、`busybox/` 和 `alpine/`。脚本先用当前代码验证下载结果，再替换有变化的 ZIP。审查变更并随源码一起提交。禁止用 LXNT 输出生成预期结果。确认更新后的版本通过新一轮 CI。
 
+## 在 Windows 上验证官方 Alpine
+
+推进[首个里程碑](roadmap.zh-CN.md#官方镜像)时，推送后针对目标版本执行[对照工作流](../.github/workflows/official-alpine.yml)。用 `gh workflow run official-alpine.yml --ref main` 触发，用 `gh run list --workflow official-alpine.yml --commit <sha>` 匹配运行，核对两个作业和首条诊断。推送工作流中的 minirootfs 测试与此项检查相互独立。
+
+[脚本](../test/reference/official-alpine.sh)用 Skopeo 复制固定的 linux/amd64 清单，校验摘要，在 Linux 上运行两次原镜像。Windows 使用同一份镜像布局和标准输入字节。出现运行时诊断或标准输出、标准错误、退出码任一差异时，对比失败。两份产物分别保留 Linux 输入和结果、Windows 实测记录，保存 14 天。存在差异时里程碑仍未通过。每次相关修复后重跑，通过后纳入回归 CI。
+
+本地复现时，用 `gh run download <id> -n official-alpine -D .tmp/official-alpine` 下载到新目录，再执行 `bash test/reference/official-alpine.sh lxnt`。每次运行在 `.tmp/lxnt-alpine/` 下新建结果目录。macOS 实测用于诊断。
+
 ## 本地 OCI 镜像
 
 [Linux 参考脚本](../test/reference/elf.sh)将 [oci.s](../test/fixtures/oci.s) 编译产物和旧文件 `state` 放入 gzip 层，再用 tar 层中的 whiteout 删除 `state`。Linux 在没有 `state` 的工作目录中用相同参数和环境直接运行 ELF。Windows 比对镜像内外的 ELF，复用同一份已加载镜像运行两次，再通过 CLI 运行两次。每次都应确认 `state` 不存在，创建文件并写入环境变量值，读回后输出 `OK`，退出 28。CI 递归比较镜像目录内的全部文件，包括固定摘要的清单。
