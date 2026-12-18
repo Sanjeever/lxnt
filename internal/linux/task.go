@@ -245,7 +245,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if c.number == sysEpollPwait && c.args[4] != 0 {
 			complete(r, enosys)
 		} else {
-			complete(r, t.epollWait(uint32(c.args[0]), c.args[1], int32(c.args[2]), int32(c.args[3])))
+			t.waitEvents(r, c.args)
 		}
 	case sysPipe:
 		complete(r, t.pipe(c.args[0]))

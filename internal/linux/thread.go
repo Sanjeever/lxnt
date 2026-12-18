@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // 每个线程单独保留信号掩码和等待状态。地址空间和描述符表属于整个进程。
@@ -16,6 +17,7 @@ type thread struct {
 	exited        bool
 	waitAddr      uint64
 	private       bool
+	pollWait      *eventWait
 }
 
 const maxThreads = 16
@@ -76,14 +78,32 @@ func (t *Task) NextThread() (int32, error) {
 		return t.tid, nil
 	}
 	start := slices.Index(t.threads, t.thread) + 1
-	for i := range t.threads {
-		next := t.threads[(start+i)%len(t.threads)]
-		if !next.waiting {
+	for {
+		var until time.Time
+		for i := range t.threads {
+			next := t.threads[(start+i)%len(t.threads)]
+			if next.waiting {
+				continue
+			}
+			if p := next.pollWait; p != nil {
+				n := t.epollWait(p.fd, p.addr, p.count, 0)
+				if n == 0 && time.Now().Before(p.until) {
+					if until.IsZero() || p.until.Before(until) {
+						until = p.until
+					}
+					continue
+				}
+				complete(p.regs, n)
+				next.pollWait = nil
+			}
 			t.thread = next
 			return next.tid, nil
 		}
+		if until.IsZero() {
+			return 0, errors.New("all guest threads are waiting on futexes")
+		}
+		time.Sleep(time.Until(until))
 	}
-	return 0, errors.New("all guest threads are waiting on futexes")
 }
 
 func (t *Task) futex(args [6]uint64) int64 {
