@@ -76,6 +76,7 @@ func (t *Task) readHost(f *openFile, addr, count uint64) (int64, error) {
 	}
 	conn := f.stream.host
 	if !conn.Ready() && f.flags&nonblockFlag != 0 {
+		f.drained(in)
 		return eagain, nil
 	}
 	size := t.Memory.WritablePrefix(addr, int(min(count, uint64(len(t.buf)))))
@@ -88,6 +89,9 @@ func (t *Task) readHost(f *openFile, addr, count uint64) (int64, error) {
 	}
 	if n == 0 {
 		return 0, nil
+	}
+	if !conn.Ready() {
+		f.drained(in)
 	}
 	return int64(n), t.Memory.Write(addr, t.buf[:n])
 }

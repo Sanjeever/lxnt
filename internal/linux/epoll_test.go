@@ -31,6 +31,32 @@ func TestEpollLifetime(t *testing.T) {
 	}
 }
 
+func TestStreamReadEdges(t *testing.T) {
+	mem := make(data, 80)
+	task := NewTask(mem, io.Discard, io.Discard)
+	binary.LittleEndian.PutUint32(mem[8:], 0x80002001)
+	if task.socketpair(afUnix, sockStream|sockNonblock, 0, 0) != 0 || task.epollCreate(0) != 5 ||
+		task.epollCtl(5, epollAdd, 3, 8) != 0 {
+		t.Fatal("edge registration")
+	}
+	for range 2 {
+		if n, err := task.write(4, 0, 2); n != 2 || err != nil {
+			t.Fatal("write")
+		}
+		if task.epollWait(5, 79, 1, 0) != efault || task.epollWait(5, 32, 1, 0) != 1 ||
+			binary.LittleEndian.Uint32(mem[32:]) != 1 || task.epollWait(5, 32, 1, 0) != 0 {
+			t.Fatal("missing or repeated input edge")
+		}
+		if n, err := task.read(3, 40, 2); n != 2 || err != nil {
+			t.Fatal("drain")
+		}
+	}
+	if task.close(4) != 0 || task.epollWait(5, 32, 1, 0) != 1 ||
+		binary.LittleEndian.Uint32(mem[32:])&0x2001 != 0x2001 || task.epollWait(5, 32, 1, 0) != 0 {
+		t.Fatal("peer-close edge")
+	}
+}
+
 func TestEpollReadiness(t *testing.T) {
 	mem := make(data, 80)
 	task := NewTask(mem, io.Discard, io.Discard)

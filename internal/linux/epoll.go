@@ -12,6 +12,7 @@ const (
 	epollAdd  = 1
 	epollDel  = 2
 	epollMod  = 3
+	epollEdge = 1 << 31
 	eexist    = -17
 	eventSize = 12 // x86-64 epoll_event 按紧凑格式排列。
 )
@@ -22,10 +23,24 @@ type eventSet struct {
 }
 
 type watch struct {
-	file   *openFile
-	fd     uint32
-	events uint16
-	data   uint64
+	file      *openFile
+	fd        uint32
+	events    uint16
+	data      uint64
+	edge      bool
+	delivered uint16
+}
+
+// 两次等待之间可能先耗尽再恢复就绪，按打开文件重置所有重复描述符的边沿。
+func (f *openFile) drained(mask uint16) {
+	for set := range f.watchedBy {
+		for i := range set.watches {
+			w := &set.watches[i]
+			if w.file == f {
+				w.delivered &^= mask
+			}
+		}
+	}
 }
 
 // 同一打开文件的最后一个引用关闭时，移除所有关联注册。
@@ -87,14 +102,18 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 		return efault
 	}
 	events := binary.LittleEndian.Uint32(raw[:])
-	if events&^(in|out|pollErr|hup|0x2000) != 0 {
+	edge := events&epollEdge != 0
+	if edge && (file.stream == nil || file.stream.rx == nil && file.stream.host == nil) {
+		return enosys
+	}
+	if events&^(in|out|pollErr|hup|0x2000|epollEdge) != 0 {
 		return enosys
 	}
 	i := slices.IndexFunc(set.watches, func(w watch) bool { return w.fd == fd && w.file == file })
 	if op != epollAdd && i < 0 {
 		return enoent
 	}
-	w := watch{file, fd, uint16(events), binary.LittleEndian.Uint64(raw[4:])}
+	w := watch{file: file, fd: fd, events: uint16(events), data: binary.LittleEndian.Uint64(raw[4:]), edge: edge}
 	switch op {
 	case epollAdd:
 		if i >= 0 {
@@ -156,8 +175,12 @@ func (t *Task) epollWait(fd uint32, addr uint64, maxEvents, timeout int32) int64
 	start := set.next
 	for j := 0; j < n && count < maxEvents; j++ {
 		i := (start + j) % n
-		w := set.watches[i]
+		w := &set.watches[i]
 		ready := w.file.events(w.events)
+		if w.edge {
+			w.delivered &= ready
+			ready &^= w.delivered
+		}
 		if ready == 0 {
 			continue
 		}
@@ -168,6 +191,9 @@ func (t *Task) epollWait(fd uint32, addr uint64, maxEvents, timeout int32) int64
 				return efault
 			}
 			break
+		}
+		if w.edge {
+			w.delivered |= ready
 		}
 		addr += eventSize
 		count++

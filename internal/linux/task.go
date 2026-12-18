@@ -584,7 +584,11 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 		if count != 0 && p.data.Len() == 0 && p.writers != 0 && f.flags&sockNonblock != 0 {
 			return eagain, nil
 		}
-		return t.readPipe(p, addr, count)
+		n, err := t.readPipe(p, addr, count)
+		if n > 0 && p.data.Len() == 0 {
+			f.drained(in)
+		}
+		return n, err
 	}
 	if kind == pipeReadFD {
 		entry := t.fds[fd]
