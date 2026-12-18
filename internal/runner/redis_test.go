@@ -96,7 +96,15 @@ func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
 		if _, _, status, diag := runCLI(t, cli, bytes.NewReader(nil), "rm", state); status != 125 || len(diag) == 0 {
 			t.Fatal("removed running service")
 		}
+		docker := dockerClient(t, cli, state)
+		list, err := docker("ps", "--format", "{{.Names}} {{.State}} {{.Ports}}").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(list)) != "redis running "+addr+"->16379/tcp" {
+			t.Fatalf("running container: %s %v", list, err)
+		}
 		controlCLI(t, cli, "stop", state)
+		if ids, err := docker("ps", "-q").CombinedOutput(); err != nil || len(ids) != 0 {
+			t.Fatalf("containers after stop: %s %v", ids, err)
+		}
 	}
 	tail, err := io.ReadAll(reader)
 	waitErr := cmd.Wait()

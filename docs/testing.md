@@ -70,7 +70,9 @@ The volume case runs the Alpine pipeline in an OCI image, removes the service st
 
 ## Docker CLI
 
-Full verification downloads the [official Windows archive](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip) into `.tmp/docker-client`. The verifier checks SHA-256 for the archive and the extracted client. It runs Docker CLI 27.5.1 (9f9e405) with a temporary configuration. The [test](../internal/runner/docker_test.go) creates and selects a context, verifies `docker version` against the [API 1.47 schema](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml), checks that `docker ps` fails and rebinds the port after the API process exits. No Docker daemon or system installation is required.
+Full verification downloads the [official Windows archive](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip) into `.tmp/docker-client`. The verifier checks SHA-256 for the archive and the extracted client. It runs Docker CLI 27.5.1 (9f9e405) with a temporary configuration. The [test](../internal/runner/docker_test.go) creates and selects a context, verifies `docker version` against the [API 1.47 schema](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) and rebinds the port after the API process exits. No Docker daemon or system installation is required.
+
+`docker ps` must show the running Redis service and its assigned host port, then omit it after stop. The exited `hello` service must appear with `-a` and disappear when a project label does not match. Unsupported filters fail explicitly.
 
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.
 

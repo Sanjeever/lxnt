@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 使用 `api --listen <端口> --state <目录>` 指定本地服务，通过 Docker CLI 查询容器并读取保存的标准输出和标准错误。
+- 使用 `api --listen <端口> --state <目录>` 指定本地服务，通过 Docker CLI 查看容器列表、按标签筛选、查询详情并读取保存的标准输出和标准错误。
 
 - 通过 `lxnt api --listen <端口>` 启动前台回环接口，支持 Docker CLI 上下文选择和 API 1.47 版本查询。
 

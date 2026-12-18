@@ -13,25 +13,14 @@ import (
 	"time"
 )
 
-func checkDocker(t *testing.T, cli string) {
+func dockerClient(t *testing.T, cli, state string) func(...string) *exec.Cmd {
+	t.Helper()
 	docker := os.Getenv("LXNT_DOCKER")
 	if docker == "" {
 		t.Fatal("LXNT_DOCKER is required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	state := filepath.Join(t.TempDir(), "demo")
-	dir, layout := os.Getenv("LXNT_REFERENCE"), t.TempDir()
-	pin := testLayout(t, layout, dir, []string{"hello"}, nil)
-	start := func() serviceInfo {
-		out, errout, status, log := runCLI(t, cli, input("hello"), "run", "--state", state, "--digest", pin, layout)
-		checkOutput(t, dir, "hello", out, errout, status)
-		if len(log) != 0 {
-			t.Fatalf("guest diagnostics: %s", log)
-		}
-		return inspectCLI(t, cli, state)
-	}
-	s := start()
+	t.Cleanup(cancel)
 	server := exec.CommandContext(ctx, cli, "api", "--listen", "0", "--state", state)
 	server.Env = append(os.Environ(), "LXNT_DIAGNOSTICS=")
 	var diag bytes.Buffer
@@ -43,17 +32,23 @@ func checkDocker(t *testing.T, cli string) {
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	var endpoint string
+	t.Cleanup(func() {
 		cancel()
-		if server.ProcessState == nil {
-			server.Wait()
-		}
+		server.Wait()
 		if diag.Len() != 0 {
 			t.Errorf("API diagnostics: %s", diag.String())
 		}
-	}()
+		if strings.HasPrefix(endpoint, "tcp://127.0.0.1:") {
+			ln, err := net.Listen("tcp4", strings.TrimPrefix(endpoint, "tcp://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ln.Close()
+		}
+	})
 	line, err := bufio.NewReader(stdout).ReadString('\n')
-	endpoint := strings.TrimSpace(line)
+	endpoint = strings.TrimSpace(line)
 	if err != nil || !strings.HasPrefix(endpoint, "tcp://127.0.0.1:") {
 		t.Fatalf("API address %q: %v", line, err)
 	}
@@ -76,12 +71,42 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("context", "show"); err != nil || out != "lxnt" {
 		t.Fatalf("show: %s %v", out, err)
 	}
+	return command
+}
+
+func checkDocker(t *testing.T, cli string) {
+	state := filepath.Join(t.TempDir(), "demo")
+	dir, layout := os.Getenv("LXNT_REFERENCE"), t.TempDir()
+	pin := testLayout(t, layout, dir, []string{"hello"}, nil)
+	start := func() serviceInfo {
+		out, errout, status, log := runCLI(t, cli, input("hello"), "run", "--state", state, "--digest", pin, layout)
+		checkOutput(t, dir, "hello", out, errout, status)
+		if len(log) != 0 {
+			t.Fatalf("guest diagnostics: %s", log)
+		}
+		return inspectCLI(t, cli, state)
+	}
+	s := start()
+	command := dockerClient(t, cli, state)
+	client := func(args ...string) (string, error) {
+		b, err := command(args...).CombinedOutput()
+		return strings.TrimSpace(string(b)), err
+	}
 	format := "{{.Client.Version}} {{.Server.Platform.Name}} {{.Server.APIVersion}} {{.Server.Os}}/{{.Server.Arch}}"
 	if out, err := client("version", "--format", format); err != nil || out != "27.5.1 LXNT 1.47 linux/amd64" {
 		t.Fatalf("version: %s %v", out, err)
 	}
-	if out, err := client("ps"); err == nil || !strings.Contains(out, "unsupported LXNT API request") {
-		t.Fatalf("unsupported ps: %s %v", out, err)
+	if out, err := client("ps", "-q"); err != nil || out != "" {
+		t.Fatalf("running services: %s %v", out, err)
+	}
+	if out, err := client("ps", "-a", "--no-trunc", "--format", "{{.ID}} {{.Names}} {{.State}}"); err != nil || out != s.ID+" demo exited" {
+		t.Fatalf("all services: %s %v", out, err)
+	}
+	if out, err := client("ps", "-aq", "--filter", "label=com.docker.compose.project=other"); err != nil || out != "" {
+		t.Fatalf("label filter: %s %v", out, err)
+	}
+	if out, err := client("ps", "-a", "--filter", "name=demo"); err == nil || !strings.Contains(out, "unsupported container filter") {
+		t.Fatalf("unsupported filter: %s %v", out, err)
 	}
 	if len(s.ID) != 64 || !strings.HasPrefix(s.ImageID, "sha256:") || s.ImageID == pin {
 		t.Fatalf("service identities: %+v", s)
@@ -115,13 +140,4 @@ func checkDocker(t *testing.T, cli string) {
 	if out, err := client("logs", "demo"); err == nil || strings.Contains(out, "LXNT\n") {
 		t.Fatalf("exposed replacement logs: %s", out)
 	}
-	if err := server.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	server.Wait()
-	ln, err := net.Listen("tcp4", strings.TrimPrefix(endpoint, "tcp://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln.Close()
 }

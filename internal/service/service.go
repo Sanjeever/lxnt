@@ -20,17 +20,19 @@ import (
 )
 
 type State struct {
-	ID           string    `json:"id"`
-	ImageID      string    `json:"image_id"`
-	Created      time.Time `json:"created"`
-	Digest       string    `json:"digest"`
-	Instructions uint64    `json:"instructions"`
-	LogLimit     uint64    `json:"log_limit"`
-	GuestPort    uint16    `json:"guest_port,omitempty"`
-	Address      string    `json:"address,omitempty"`
-	Status       string    `json:"status"`
-	ExitCode     *uint8    `json:"exit_code,omitempty"`
-	Error        string    `json:"error,omitempty"`
+	Command      []string          `json:"command"`
+	Labels       map[string]string `json:"labels,omitempty"`
+	ID           string            `json:"id"`
+	ImageID      string            `json:"image_id"`
+	Created      time.Time         `json:"created"`
+	Digest       string            `json:"digest"`
+	Instructions uint64            `json:"instructions"`
+	LogLimit     uint64            `json:"log_limit"`
+	GuestPort    uint16            `json:"guest_port,omitempty"`
+	Address      string            `json:"address,omitempty"`
+	Status       string            `json:"status"`
+	ExitCode     *uint8            `json:"exit_code,omitempty"`
+	Error        string            `json:"error,omitempty"`
 }
 
 const DefaultLogLimit = 16 << 20
@@ -75,6 +77,7 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 		logLimit = DefaultLogLimit
 	}
 	s := State{
+		Command: p.Argv, Labels: p.Labels,
 		ID: hex.EncodeToString(id[:]), ImageID: p.ImageID, Created: time.Now().UTC(),
 		Digest: digest, Instructions: opts.Budget(), LogLimit: logLimit, Status: "running",
 	}

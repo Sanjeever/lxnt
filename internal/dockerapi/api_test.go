@@ -20,6 +20,14 @@ func TestLogSelection(t *testing.T) {
 	}
 }
 
+func TestListLabels(t *testing.T) {
+	all, labels, err := listOptions(url.Values{"all": {"1"}, "filters": {`{"label":{"project=one":true,"hash":true}}`}})
+	if err != nil || !all || !matches(map[string]string{"project": "one", "hash": "value"}, labels) ||
+		matches(map[string]string{"project": "one"}, labels) || matches(map[string]string{"project": "two", "hash": "value"}, labels) {
+		t.Fatalf("label filters: %v %v %v", all, labels, err)
+	}
+}
+
 func TestNegotiation(t *testing.T) {
 	h, err := Handler("")
 	if err != nil {

@@ -36,6 +36,7 @@ func Handler(dir string) (http.Handler, error) {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
 		if dir != "" {
+			mux.HandleFunc("GET "+prefix+"/containers/json", selected.list)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", selected.logs)
 		}
@@ -80,16 +81,10 @@ func (c container) inspect(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "unsupported inspect options")
 		return
 	}
-	state := map[string]any{"Running": s.Status == "running", "Status": s.Status}
-	switch s.Status {
-	case "exited":
-		state["ExitCode"] = s.ExitCode
-	case "stopped":
-		state["Status"], state["ExitCode"] = "exited", 137
-	case "failed":
-		state["Status"], state["ExitCode"], state["Error"] = "exited", 125, s.Error
-	case "interrupted":
-		state["Status"], state["Dead"] = "dead", true
+	status, code := outcome(s)
+	state := map[string]any{"Running": status == "running", "Status": status, "Dead": status == "dead", "Error": s.Error}
+	if code != nil {
+		state["ExitCode"] = *code
 	}
 	ports := make(map[string]any)
 	if s.Status == "running" && s.Address != "" {
@@ -103,7 +98,7 @@ func (c container) inspect(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"Id": s.ID, "Name": "/" + c.name, "Created": s.Created, "Image": s.ImageID, "State": state,
-		"Config":          map[string]any{"Image": s.Digest, "Tty": false},
+		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels},
 		"NetworkSettings": map[string]any{"Ports": ports},
 	})
 }
