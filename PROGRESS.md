@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Main CI at 3a6a1cd](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
+- **Session reuse.** [Five and eight Compose cycles](docs/performance.md#repeated-compose-sessions) passed locally in two API processes. Container IDs changed, keys started empty, queue logs ended at EOF and both ports could be rebound. In the longer session the handle count stabilized at 207 over the final five cycles and 35 seconds idle.
 - **Redis memory and load.** In [five local runs per build](docs/performance.md#idle-redis-memory), median incremental private memory per idle instance fell from 34.97 to 8.29 MiB. [Dynamic mappings](internal/loader/heap_test.go) retain the 64 MiB guest budget. With [two SET/GET clients](docs/performance.md#redis-set-and-get), median peak working set fell from 104.48 to 50.66 MiB at similar median throughput. All ten trials verified distinct values, exit 0 and reuse of both ports.
 - **Live logs.** [Docker CLI 27.5.1](docs/testing.md#following-logs) followed the queue over a private pipe. The saved ready message, live SAVE error and shutdown bytes matched the final snapshot. Locally the [Python SDK](docs/testing.md#python-client) reconnected and skipped replay with `tail=0`. Compose followed queue to exit 0. Both streams, disconnect and idle delivery passed HTTP tests. Three local race detection runs passed for `dockerapi` and `service`.
 - **Container waits.** [Docker CLI](docs/testing.md#waiting-for-containers) returned 137 and 0 for the Redis pair. The local [Python SDK](docs/testing.md#python-client) waited for queue exit and removal and selected all four events by service label.
@@ -40,7 +41,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 3a6a1cd](https://github.com/
 
 ## Next actions
 
-1. Check repeated Compose up/down cycles in one long-lived pipe session. Track private memory, handles, container IDs, log subscriptions and port reuse after removal.
+1. Check the log viewer in Container Tools against the pinned Redis project. Record the requested log options and verify service selection, live updates and cleanup on close. Positive tail counts and timestamps are unsupported.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits

@@ -41,6 +41,12 @@ On the same host and builds, start a fresh pipe session and use detached Compose
 
 All ten trials verified every reply and both final values. Both services exited 0 after SHUTDOWN NOSAVE within their 20-million-instruction budgets. After Compose down the container list was empty and both ports could be rebound. Median throughput was 729 versus 730 commands/s. The short trials ran in two batches, optimized first. The slow second baseline trial remains unexplained. These samples establish a lower peak working set for this workload. They do not establish a speedup or sustained capacity.
 
+## Repeated Compose sessions
+
+On `3a6a1cd`, keep the same API process and pipe open across five cycles of the two-client test. Repeat with a new process for eight cycles. In each cycle, check for an empty key before writing and a new pair of full container IDs. Start `docker logs --follow` on queue before the timed calls. Require EOF, exit 0, empty stderr and the same log lines as a final snapshot. After Compose down check that container and network lists are empty, rebind both ports and sample the API process one second later.
+
+Both sessions passed all cycles. The first used 189, 190, 202, 205 and 207 handles after teardown. The second used 200, 206, 206 and then 207 for the last five cycles. Thread counts in the second session were 16, 16, 16, 18, 18, 18, 17 and 17. Private memory after teardown ranged from 82.53 to 87.71 MiB across both sessions. After another 35 seconds idle the second process still had 207 handles, 17 threads and 86.70 MiB of private memory. The early handle increase remains unattributed. Eight cycles give limited evidence about longer sessions.
+
 ## Phase 0 baseline
 
 [Run 50061515373](https://github.com/Sanjeever/lxnt/actions/runs/50061515373) used Windows 10.0.26100 amd64, AMD EPYC 7763, Go 1.27.5 and the Go interpreter at `7887d6a`. Each serial run of `hello` checked both streams and status 42. The first observation is separate from the next 100 samples. File caches were left intact.
