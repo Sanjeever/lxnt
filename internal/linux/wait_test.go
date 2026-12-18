@@ -1,12 +1,53 @@
 package linux
 
 import (
+	"encoding/binary"
 	"io"
 	"testing"
 	"time"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func TestChildEpollAndParentWait(t *testing.T) {
+	mem := make(data, 96)
+	parent := NewTask(mem, io.Discard, io.Discard)
+	mem[8] = 1
+	if parent.pipe(0) != 0 || parent.epollCreate(0) != 5 || parent.epollCtl(5, epollAdd, 3, 8) != 0 {
+		t.Fatal("set up pipe and epoll")
+	}
+	var child *Task
+	parent.RunChild = func(task *Task) (uint8, error) {
+		child = task
+		child.Memory = make(data, 96)
+		return 0, ErrChildRunning
+	}
+	if pid, err := parent.fork(); err != nil || pid != 2 || parent.wait4(2, 0, 1, 0) != 0 {
+		t.Fatalf("running child: %d %v", pid, err)
+	}
+	poll := cpu.Registers{cpu.RAX: sysEpollWait, cpu.RDI: 5, cpu.RSI: 32, cpu.RDX: 1, cpu.R10: ^uint64(0)}
+	if _, _, err := child.Handle(&poll); err != nil || child.pollWait == nil {
+		t.Fatalf("child did not block: %v", err)
+	}
+	if id, until, err := child.PollThread(); id != 0 || !until.IsZero() || err != nil {
+		t.Fatalf("unexpected wake: %d %v %v", id, until, err)
+	}
+	if n, err := parent.write(4, 8, 1); n != 1 || err != nil {
+		t.Fatal("parent write")
+	}
+	wait := cpu.Registers{cpu.RAX: sysWait4, cpu.RDI: 2, cpu.RSI: 64}
+	if _, _, err := parent.Handle(&wait); err != nil || parent.childWait == nil {
+		t.Fatalf("parent did not block: %v", err)
+	}
+	if id, _, err := child.PollThread(); id != 2 || err != nil || poll[cpu.RAX] != 1 || child.Memory.(data)[32] != 1 {
+		t.Fatalf("child wake: %d %v", id, err)
+	}
+	parent.FinishChild(child, 37)
+	if id, _, err := parent.PollThread(); id != 1 || err != nil || wait[cpu.RAX] != 2 ||
+		binary.LittleEndian.Uint32(mem[64:]) != 37<<8 || parent.wait4(-1, 0, 0, 0) != echild {
+		t.Fatalf("parent wake: %d %v", id, err)
+	}
+}
 
 func TestEpollTimeout(t *testing.T) {
 	task := NewTask(make(data, 64), io.Discard, io.Discard)

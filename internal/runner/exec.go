@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 	"github.com/Sanjeever/lxnt/internal/linux"
@@ -110,14 +111,77 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	return status, task.Files, err
 }
 
+type process struct {
+	task, parent *linux.Task
+	pid          int32
+	step         func(int32) (uint8, bool, error)
+}
+
+// 子进程优先。等待事件或子进程时，让其他进程继续使用同一解释器和指令预算。
 func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
+	var processes []process
+	startProcess(&processes, c, task, nil)
+	defer func() {
+		for _, p := range processes[1:] {
+			p.task.CloseDescriptors()
+		}
+	}()
+	for {
+		if task.Stop != nil {
+			select {
+			case <-task.Stop:
+				return 0, linux.ErrStopped
+			default:
+			}
+		}
+		var until time.Time
+		ran := false
+		for i := len(processes) - 1; i >= 0; i-- {
+			p := processes[i]
+			id, deadline, err := p.task.PollThread()
+			if err != nil {
+				return 0, err
+			}
+			if id == 0 {
+				if !deadline.IsZero() && (until.IsZero() || deadline.Before(until)) {
+					until = deadline
+				}
+				continue
+			}
+			status, exit, err := p.step(id)
+			if err != nil {
+				if p.parent != nil {
+					return 0, fmt.Errorf("guest child %d: %w", p.pid, err)
+				}
+				return 0, err
+			}
+			if exit {
+				if p.parent == nil {
+					return status, nil
+				}
+				p.parent.FinishChild(p.task, status)
+				processes = slices.Delete(processes, i, i+1)
+			}
+			ran = true
+			break
+		}
+		if !ran {
+			if err := task.WaitForEvent(until); err != nil {
+				return 0, err
+			}
+		}
+	}
+}
+
+func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 	var contexts map[int32]*cpu.CPU
 	task.RunChild = func(child *linux.Task) (uint8, error) {
 		mem := task.Memory.(*loader.Memory).Fork()
 		child.Memory = mem
 		childCPU := c.Fork(mem)
 		childCPU.Regs[cpu.RAX] = 0
-		return run(childCPU, child)
+		startProcess(processes, childCPU, child, task)
+		return 0, linux.ErrChildRunning
 	}
 	task.SpawnThread = func(tid int32, stack, tls uint64) {
 		if contexts == nil {
@@ -140,37 +204,27 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 		task.Memory = mem
 		return nil
 	}
-	for {
-		var err error
-		if task.Stop != nil {
-			select {
-			case <-task.Stop:
-				return 0, linux.ErrStopped
-			default:
-			}
+	step := func(id int32) (uint8, bool, error) {
+		if contexts != nil {
+			c = contexts[id]
 		}
+		var err error
 		if task.Threaded() || task.Stop != nil {
 			err = c.RunSlice()
 		} else {
 			err = c.Run()
 		}
-		if err == nil {
-			status, exit, err := task.Handle(&c.Regs)
-			if err != nil || exit {
-				return status, err
-			}
-		} else if err != cpu.ErrYield {
-			return 0, err
+		if err == cpu.ErrYield {
+			return 0, false, nil
 		}
-		if task.ThreadExited() {
-			delete(contexts, task.TID())
-		}
-		id, err := task.NextThread()
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
-		if contexts != nil {
-			c = contexts[id]
+		status, exit, err := task.Handle(&c.Regs)
+		if task.ThreadExited() {
+			delete(contexts, id)
 		}
+		return status, exit, err
 	}
+	*processes = append(*processes, process{task, parent, task.TID(), step})
 }

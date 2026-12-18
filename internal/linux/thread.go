@@ -18,6 +18,7 @@ type thread struct {
 	waitAddr      uint64
 	private       bool
 	pollWait      *eventWait
+	childWait     *childWait
 }
 
 const maxThreads = 16
@@ -74,48 +75,85 @@ func (t *Task) exitThread() error {
 	return nil
 }
 
-// NextThread 轮转至下一个可执行线程。所有线程都在等待时不伪造唤醒。
-func (t *Task) NextThread() (int32, error) {
+func (t *Task) trackWait() {
+	if len(t.threads) == 0 {
+		t.threads = []*thread{t.thread}
+	}
+}
+
+// PollThread 不阻塞宿主。返回 0 表示本进程暂时没有可运行的线程。
+func (t *Task) PollThread() (int32, time.Time, error) {
+	var until time.Time
 	if len(t.threads) == 0 && !t.waiting {
-		return t.tid, t.checkSignals()
+		return t.tid, until, t.checkSignals()
 	}
 	start := slices.Index(t.threads, t.thread) + 1
-	for {
-		var until time.Time
-		for i := range t.threads {
-			next := t.threads[(start+i)%len(t.threads)]
-			if next.waiting {
+	blocked := false
+	for i := range t.threads {
+		next := t.threads[(start+i)%len(t.threads)]
+		if next.waiting {
+			continue
+		}
+		if p := next.childWait; p != nil {
+			n := t.wait4(p.pid, p.addr, 0, 0)
+			if n == eagain {
+				blocked = true
 				continue
 			}
-			if p := next.pollWait; p != nil {
-				n := t.epollWait(p.fd, p.addr, p.count, 0)
-				if n == 0 && time.Now().Before(p.until) {
-					if until.IsZero() || p.until.Before(until) {
-						until = p.until
-					}
-					continue
+			complete(p.regs, n)
+			next.childWait = nil
+		}
+		if p := next.pollWait; p != nil {
+			n := t.epollWait(p.fd, p.addr, p.count, 0)
+			if n == 0 && (p.until.IsZero() || time.Now().Before(p.until)) {
+				blocked = true
+				if !p.until.IsZero() && (until.IsZero() || p.until.Before(until)) {
+					until = p.until
 				}
-				complete(p.regs, n)
-				next.pollWait = nil
+				continue
 			}
-			t.thread = next
-			return next.tid, t.checkSignals()
+			complete(p.regs, n)
+			next.pollWait = nil
 		}
-		if until.IsZero() {
-			return 0, errors.New("all guest threads are waiting on futexes")
-		}
-		var notify <-chan struct{}
-		if t.Ingress != nil {
-			notify = t.Ingress.Notify
-		}
+		t.thread = next
+		return next.tid, until, t.checkSignals()
+	}
+	if !blocked {
+		return 0, until, errors.New("all guest threads are waiting on futexes")
+	}
+	return 0, until, nil
+}
+
+func (t *Task) WaitForEvent(until time.Time) error {
+	var notify <-chan struct{}
+	if t.Ingress != nil {
+		notify = t.Ingress.Notify
+	}
+	var deadline <-chan time.Time
+	if !until.IsZero() {
 		timer := time.NewTimer(time.Until(until))
-		select {
-		case <-t.Stop:
-			timer.Stop()
-			return 0, ErrStopped
-		case <-notify:
-			timer.Stop()
-		case <-timer.C:
+		defer timer.Stop()
+		deadline = timer.C
+	} else if notify == nil && t.Stop == nil {
+		return errors.New("no guest task can wake a blocked wait")
+	}
+	select {
+	case <-t.Stop:
+		return ErrStopped
+	case <-notify:
+	case <-deadline:
+	}
+	return nil
+}
+
+func (t *Task) NextThread() (int32, error) {
+	for {
+		id, until, err := t.PollThread()
+		if id != 0 || err != nil {
+			return id, err
+		}
+		if err := t.WaitForEvent(until); err != nil {
+			return 0, err
 		}
 	}
 }

@@ -228,7 +228,13 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 		complete(r, pid)
 	case sysWait4:
-		complete(r, t.wait4(int32(c.args[0]), c.args[1], uint32(c.args[2]), c.args[3]))
+		pid, addr := int32(c.args[0]), c.args[1]
+		if n := t.wait4(pid, addr, uint32(c.args[2]), c.args[3]); n != eagain {
+			complete(r, n)
+		} else {
+			t.childWait = &childWait{pid, addr, r}
+			t.trackWait()
+		}
 	case sysExecve:
 		if errno := t.execve(c.args[0], c.args[1], c.args[2]); errno != 0 {
 			complete(r, errno)

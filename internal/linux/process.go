@@ -2,15 +2,38 @@ package linux
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 const maxForks = 16
 
+// 运行器接管子进程，退出时由 FinishChild 记录状态并释放描述符。
+var ErrChildRunning = errors.New("guest child scheduled")
+
 type childExit struct {
-	pid    int32
-	status uint8
+	pid     int32
+	status  uint8
+	running bool
+}
+
+type childWait struct {
+	pid  int32
+	addr uint64
+	regs *cpu.Registers
+}
+
+func (t *Task) FinishChild(child *Task, status uint8) {
+	child.CloseDescriptors()
+	for i := range t.children {
+		if t.children[i].pid == child.pid {
+			t.children[i] = childExit{pid: child.pid, status: status}
+			return
+		}
+	}
 }
 
 // 所有后代共享进程编号和 fork 配额。各父进程独立回收直接子进程。
@@ -34,11 +57,15 @@ func (t *Task) fork() (int64, error) {
 		}
 	}
 	status, err := t.RunChild(child)
+	if err == ErrChildRunning {
+		t.children = append(t.children, childExit{pid: child.pid, running: true})
+		return int64(child.pid), nil
+	}
 	child.CloseDescriptors()
 	if err != nil {
 		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}
-	t.children = append(t.children, childExit{child.pid, status})
+	t.children = append(t.children, childExit{pid: child.pid, status: status})
 	return int64(child.pid), nil
 }
 
@@ -47,8 +74,13 @@ func (t *Task) wait4(pid int32, addr uint64, options uint32, usage uint64) int64
 	if options&^wnohang != 0 || usage != 0 || pid < -1 || pid == 0 {
 		return enosys
 	}
+	running := false
 	for i, child := range t.children {
 		if pid != -1 && pid != child.pid {
+			continue
+		}
+		if child.running {
+			running = true
 			continue
 		}
 		t.children = slices.Delete(t.children, i, i+1)
@@ -61,5 +93,11 @@ func (t *Task) wait4(pid int32, addr uint64, options uint32, usage uint64) int64
 		}
 		return int64(child.pid)
 	}
-	return echild
+	if !running {
+		return echild
+	}
+	if options&wnohang != 0 {
+		return 0
+	}
+	return eagain
 }

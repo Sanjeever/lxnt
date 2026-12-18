@@ -130,14 +130,16 @@ type eventWait struct {
 func (t *Task) waitEvents(r *cpu.Registers, args [6]uint64) {
 	fd, addr, count, timeout := uint32(args[0]), args[1], int32(args[2]), int32(args[3])
 	n := t.epollWait(fd, addr, count, timeout)
-	if n != enosys || timeout <= 0 || timeout > 30000 {
+	if n != enosys || timeout == 0 || timeout > 30000 {
 		complete(r, n)
 		return
 	}
-	t.pollWait = &eventWait{fd, addr, count, time.Now().Add(time.Duration(timeout) * time.Millisecond), r}
-	if len(t.threads) == 0 {
-		t.threads = []*thread{t.thread}
+	var until time.Time
+	if timeout > 0 {
+		until = time.Now().Add(time.Duration(timeout) * time.Millisecond)
 	}
+	t.pollWait = &eventWait{fd, addr, count, until, r}
+	t.trackWait()
 }
 
 func (t *Task) epollWait(fd uint32, addr uint64, maxEvents, timeout int32) int64 {
