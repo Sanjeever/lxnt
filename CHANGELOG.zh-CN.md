@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 在拉取镜像的管道会话中可设置每容器指令上限，并用 `--allow-bind` 授权一个只读文件挂载。
+
 - 在管道会话中用 `docker kill --signal HUP <容器>` 或 `docker kill --signal QUIT <容器>` 向来宾 PID 1 发送信号。
 
 - 替换容器后，卷内文件保留来宾 UID 和 GID。缺少属主元数据的旧归档沿用原有加载行为。

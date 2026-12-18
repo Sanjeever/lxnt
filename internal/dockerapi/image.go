@@ -20,12 +20,20 @@ type localImage struct {
 	process   *oci.Process // 可供独立容器启动的进程配置
 }
 
+type PullOptions struct {
+	Instructions uint64   // 每个容器的指令上限，零使用会话默认值
+	Allowed      []string // 会话可拉取的镜像清单
+	VolumeRoot   string   // 创建匿名卷的宿主目录
+	BindFile     string   // 用户授权读取的宿主普通文件
+	BindTarget   string   // 用户授权覆盖的绝对来宾路径
+}
+
 // Session 在开放管道前加载本地镜像或验证允许拉取的引用。
-func Session(reference, layout, volumeRoot string, allowed ...string) (http.Handler, error) {
-	s := &session{volumeRoot: volumeRoot}
+func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
+	s := &session{}
 	if reference != "" || layout != "" {
 		name, digest, ok := strings.Cut(reference, "@")
-		if !ok || name == "" || layout == "" || len(allowed) != 0 {
+		if !ok || name == "" || layout == "" || len(opts.Allowed) != 0 {
 			return nil, fmt.Errorf("expected image name@sha256:<digest> and local layout")
 		}
 		p, err := oci.Load(layout, digest)
@@ -34,9 +42,14 @@ func Session(reference, layout, volumeRoot string, allowed ...string) (http.Hand
 		}
 		s.images = []localImage{{reference, p}}
 	}
-	if len(allowed) != 0 {
+	if len(opts.Allowed) != 0 {
+		if (opts.BindFile == "") != (opts.BindTarget == "") || opts.BindTarget != "" && !strings.HasPrefix(opts.BindTarget, "/") {
+			return nil, fmt.Errorf("expected a host file and absolute guest bind target")
+		}
+		s.volumeRoot, s.bindFile, s.bindTarget = opts.VolumeRoot, opts.BindFile, opts.BindTarget
+		s.instructions = opts.Instructions
 		s.allowed = make(map[oci.HubImage]imagePull)
-		for _, ref := range allowed {
+		for _, ref := range opts.Allowed {
 			h, err := oci.ParseHubImage(ref)
 			if err != nil {
 				return nil, err

@@ -114,6 +114,8 @@ $root = '.tmp/guests/alpine'
 
 ## Docker CLI
 
+手动触发 `docker-pull.yml` 还会在同一管道会话内运行 [nginx 对照](../test/reference/official-nginx.sh)，每容器一亿条指令。工作流授权只读挂载下载的测试页面。Docker CLI 请求发送 HUP 和 QUIT、核对日志并移除两个容器。每次 HTTP 响应正文均须与 Linux 一致。
+
 相关推送和手动触发都会在 Alpine 检查后运行 [Redis 对照](../test/reference/official-redis.sh)。Docker CLI 创建卷，映射 127.0.0.1:16379，并将两次运行的客户端回复与 Linux 比对。移除第二个容器后，同一管道会话还须释放卷。
 
 拉取后，同一客户端执行两次 Alpine `docker run --rm -i`。工作流将两路输出和退出码与 Linux 的 shell 运行和新容器检查逐一比较，要求最终容器列表为空。Windows 从 Linux 作业下载标准输入和对照结果，无需下载 OCI 布局。

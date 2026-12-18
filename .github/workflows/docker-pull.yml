@@ -111,7 +111,13 @@ jobs:
             refs+=("docker.io/library/$name@$digest")
           done
           mkdir .tmp/volumes
-          .tmp/lxnt.exe api --pipe --volume-root .tmp/volumes --allow-pull "${refs[@]}" > .tmp/endpoint &
+          options=(--volume-root .tmp/volumes)
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            page=$(cygpath -aw .tmp/official-nginx/mounted/index.html)
+            test -f .tmp/official-nginx/mounted/index.html
+            options=(--instructions 100000000 "${options[@]}" --allow-bind "$page" /usr/share/nginx/html/index.html)
+          fi
+          MSYS_NO_PATHCONV=1 .tmp/lxnt.exe api --pipe "${options[@]}" --allow-pull "${refs[@]}" > .tmp/endpoint &
           pid=$!
           trap 'kill "$pid"' EXIT
           for i in {1..100}; do

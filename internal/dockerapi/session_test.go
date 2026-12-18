@@ -4,11 +4,43 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
+
+func TestReadOnlyBindAuthorization(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "public.html")
+	const target = "/www/index.html"
+	img := &oci.Process{Files: []linux.File{{Name: "www", Directory: true}, {Name: "www/index.html"}}}
+	s := &session{images: []localImage{{"local", img}}, bindFile: source, bindTarget: target}
+	h := routes(container{}, s)
+	for _, tc := range []struct {
+		src, dst string
+		ro       bool
+		status   int
+	}{
+		{source, target, false, 400},
+		{source + ".other", target, true, 400},
+		{source, "/etc/passwd", true, 400},
+		{source, target, true, 201},
+	} {
+		body := fmt.Sprintf(`{"Image":"local","HostConfig":{"NetworkMode":"default","Mounts":[{"Type":"bind","Source":%q,"Target":%q,"ReadOnly":%t}]}}`, tc.src, tc.dst, tc.ro)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/containers/create?name=web", strings.NewReader(body)))
+		if w.Code != tc.status {
+			t.Fatalf("%+v: %d %s", tc, w.Code, w.Body)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/containers/web/json", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"Destination":"/www/index.html","Mode":"ro","RW":false`) || strings.Contains(w.Body.String(), "public.html") {
+		t.Fatalf("inspect: %d %s", w.Code, w.Body)
+	}
+}
 
 func TestSessionPort(t *testing.T) {
 	for _, tc := range []struct {

@@ -19,15 +19,18 @@ import (
 
 // 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
-	volumeRoot string                     // 用户授权的宿主卷存储目录
-	volume     string                     // 当前会话新建的私有卷目录
-	mu         sync.Mutex                 // 保护镜像列表、网络、容器和事件
-	pulling    sync.Mutex                 // 限制同时进行的下载
-	allowed    map[oci.HubImage]imagePull // 已授权的清单
-	images     []localImage               // 已校验的镜像
-	current    *network                   // 会话网络
-	containers []*managed                 // 已创建的容器
-	history    eventLog                   // 会话事件
+	instructions uint64                     // 启动者授权的容器指令上限
+	bindFile     string                     // 授权的宿主文件路径
+	bindTarget   string                     // 对应的来宾挂载点
+	volumeRoot   string                     // 用户授权的宿主卷存储目录
+	volume       string                     // 当前会话新建的私有卷目录
+	mu           sync.Mutex                 // 保护镜像列表、网络、容器和事件
+	pulling      sync.Mutex                 // 限制同时进行的下载
+	allowed      map[oci.HubImage]imagePull // 已授权的清单
+	images       []localImage               // 已校验的镜像
+	current      *network                   // 会话网络
+	containers   []*managed                 // 已创建的容器
+	history      eventLog                   // 会话事件
 }
 
 type managed struct {
@@ -137,13 +140,26 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		autoRemove: req.HostConfig.AutoRemove, openStdin: req.OpenStdin,
 		name: name, process: p, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
-			ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
+			Instructions: s.instructions,
+			ID:           hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
 			Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
 		},
 		aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases,
 	}
 	s.mu.Lock()
 	c.resources.HostPort = host
+	if mounts := req.HostConfig.Mounts; len(mounts) != 0 {
+		m := mounts[0]
+		if len(mounts) != 1 || len(req.HostConfig.Binds) != 0 || s.bindFile == "" || s.bindTarget == "" ||
+			m.Type != "bind" || !m.ReadOnly || m.Source != s.bindFile || m.Target != s.bindTarget {
+			s.mu.Unlock()
+			failure(w, http.StatusBadRequest, "expected the authorized read-only file mount")
+			return
+		}
+		c.resources.BindFile, c.resources.BindTarget = s.bindFile, s.bindTarget
+		c.state.MountKinds = []string{"bind"}
+		c.state.BindTargets = []string{s.bindTarget}
+	}
 	if binds := req.HostConfig.Binds; len(binds) != 0 {
 		if len(binds) != 1 || s.volume == "" || p.VolumeDir == "" ||
 			binds[0] != filepath.Base(s.volume)+":/"+p.VolumeDir {

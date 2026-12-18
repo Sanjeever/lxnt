@@ -114,6 +114,8 @@ A local Windows runner probe wrapped the real volume save callback and closed th
 
 ## Docker CLI
 
+Manual dispatch of `docker-pull.yml` also runs the [nginx comparison](../test/reference/official-nginx.sh) in the same pipe session with 100 million instructions per container. The workflow authorizes the downloaded test page for a read-only file mount. Docker CLI requests HUP and QUIT, checks logs and removes both containers. Each HTTP body must match Linux.
+
 The [Redis comparison](../test/reference/official-redis.sh) follows Alpine on relevant pushes and manual dispatch. Docker CLI creates a volume, maps 127.0.0.1:16379 and compares both sets of client replies with Linux. The same pipe session must release the volume after the second container is removed.
 
 After pulling, the same client runs Alpine twice with `docker run --rm -i`. The workflow compares both streams and exit codes with the Linux shell and fresh-container runs and requires an empty container list. Windows downloads the stdin and Linux results without the OCI layout.

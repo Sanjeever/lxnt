@@ -6,6 +6,8 @@
 
 ### Added
 
+- In a pipe session for pulled images, configure a per-container instruction limit and authorize one read-only bind mount with `--allow-bind`.
+
 - Send HUP or QUIT to guest PID 1 through a pipe session with `docker kill --signal HUP <container>` or `docker kill --signal QUIT <container>`.
 
 - Persist each volume file's guest UID and GID across container replacement. Older archives without owner metadata retain their previous behavior.

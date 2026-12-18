@@ -58,9 +58,11 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 }
 
 type Resources struct {
-	Stdin    io.Reader // 已连接的客户端输入
-	HostPort uint16    // IPv4 回环端口，零表示自动分配
-	Volume   string    // 会话管理的独占卷目录
+	BindFile   string    // 启动 API 时用户指定的宿主文件
+	BindTarget string    // 只读覆盖的镜像文件路径
+	Stdin      io.Reader // 已连接的客户端输入
+	HostPort   uint16    // IPv4 回环端口，零表示自动分配
+	Volume     string    // 会话管理的独占卷目录
 }
 
 func Start(s State, p *oci.Process, resources Resources) *Execution {
@@ -68,7 +70,9 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		resources.Stdin = bytes.NewReader(nil)
 	}
 	s.Status = "running"
-	s.Instructions = 20_000_000
+	if s.Instructions == 0 {
+		s.Instructions = 20_000_000
+	}
 	s.LogLimit = DefaultLogLimit
 	e := &Execution{state: s, stop: make(chan struct{}), done: make(chan struct{}), signals: make(chan int, 2)}
 	go func() {
@@ -88,6 +92,15 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 }
 
 func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io.Writer) (uint8, error) {
+	if r.BindFile != "" {
+		files, handle, err := runner.BindAt(r.BindFile, r.BindTarget, p.Files)
+		if err != nil {
+			return 0, err
+		}
+		p.Files = files
+		code, err := opts.ExecImage(&p, r.Stdin, stdout, stderr)
+		return code, errors.Join(err, handle.Close())
+	}
 	if r.Volume == "" {
 		return opts.ExecImage(&p, r.Stdin, stdout, stderr)
 	}

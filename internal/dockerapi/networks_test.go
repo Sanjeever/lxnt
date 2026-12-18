@@ -10,7 +10,7 @@ import (
 )
 
 func TestSessionNetwork(t *testing.T) {
-	session, err := Session("", "", "")
+	session, err := Session("", "", PullOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestSessionNetwork(t *testing.T) {
 	}
 	id := create()
 	request(session, "POST", "/create", spec, 409)
-	other, err := Session("", "", "")
+	other, err := Session("", "", PullOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

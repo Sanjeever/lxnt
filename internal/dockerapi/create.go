@@ -16,9 +16,15 @@ type createRequest struct {
 	ExposedPorts                      map[string]struct{}
 	containerDefaults
 	HostConfig struct {
-		NetworkMode  string
-		AutoRemove   bool
-		Binds        []string
+		NetworkMode string
+		AutoRemove  bool
+		Binds       []string
+		Mounts      []struct {
+			Type     string // Docker 挂载类型
+			Source   string // 客户端请求的源文件
+			Target   string // 来宾内挂载位置
+			ReadOnly bool   // 客户端是否要求只读
+		}
 		ExtraHosts   []string
 		PortBindings map[string][]struct{ HostIP, HostPort string }
 		hostDefaults
