@@ -2,13 +2,13 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 4 · 网络服务。** 在回环地址验证固定摘要的 Redis OCI 镜像。
+**Phase 4 网络服务已完成。** 下一阶段为 Phase 5 容器工作流。
 
 ## 已验证
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 11 个 Alpine 用例。
 
-- **Redis 服务。** [Windows CLI 用例](internal/runner/redis_test.go)在 127.0.0.1 上分配空闲端口，通过三个连接分别发送 SET、GET 和 SHUTDOWN NOSAVE，核对读回的 `LXNT`、退出状态 0、EOF 和端口复用。持久化已禁用。
+- **Phase 4。** [main 提交 1254713 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) 验证了 Redis 7.2.11 通过 `lxnt exec` 和 `lxnt run` 两种方式启动，后者使用[固定摘要的本地 OCI 镜像](README.zh-CN.md#运行本地-oci-示例)。[Windows CLI 用例](internal/runner/redis_test.go)通过三个独立回环连接执行 SET、GET 和 SHUTDOWN NOSAVE，读回 `LXNT`，确认 EOF 和退出状态 0，再重新绑定宿主端口。持久化已禁用。
 
 - **线程。** [线程用例](test/fixtures/thread.s)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50218545459) 一致，覆盖共享描述符和内存、独立 TLS 和线程号、futex 唤醒以及通过 clear_child_tid 等待线程退出，退出 35。
 
@@ -23,8 +23,8 @@
 
 ## 下一步
 
-1. [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50220617644) 已通过 Redis ELF 服务验证。阶段验收前还需确认[本地 OCI 镜像](README.zh-CN.md#运行本地-oci-示例)在 main CI 通过相同检查。
-2. 单独验证持久化。
+1. 从固定摘要的 Redis 镜像接续 Phase 5，验证服务生命周期、日志和清理，确保没有空闲守护进程。
+2. 验证挂载、卷和资源限制。单独测试 Redis 重启后的持久化。
 
 ## 限制
 

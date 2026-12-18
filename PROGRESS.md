@@ -2,13 +2,13 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 4 · Network services.** Verify Redis from a pinned OCI image on loopback.
+**Phase 4 complete · Network services.** Phase 5 covers container workflows.
 
 ## Verified
 
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and eleven Alpine cases.
 
-- **Redis service.** The [Windows CLI test](internal/runner/redis_test.go) publishes a free port on 127.0.0.1, sends SET, GET and SHUTDOWN NOSAVE over three connections, checks the value `LXNT`, status 0, EOF and successful port reuse. Persistence is disabled.
+- **Phase 4.** [Main CI at 1254713](https://github.com/Sanjeever/lxnt/actions/runs/50221001972) verified Redis 7.2.11 via both `lxnt exec` and `lxnt run` with the [pinned local OCI layout](README.md#run-the-local-oci-example). The [Windows CLI test](internal/runner/redis_test.go) used three separate loopback connections for SET, GET and SHUTDOWN NOSAVE. It read back `LXNT`, observed EOF and status 0, then rebound the host port. Persistence was disabled.
 
 - **Threads.** The [thread fixture](test/fixtures/thread.s) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50218545459) for shared descriptors and memory, TLS, distinct TIDs, futex wake and joining on clear_child_tid (exit 35).
 
@@ -23,8 +23,8 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50220617644) passed the Redis ELF check. Confirm the same round trip on main for the [local OCI layout](README.md#run-the-local-oci-example) before phase acceptance.
-2. Test persistence separately.
+1. Start Phase 5 with service lifecycle and log checks against the pinned Redis layout. Verify cleanup with no idle daemon.
+2. Check mounts, volumes and resource limits. Test Redis persistence across restarts separately.
 
 ## Limits
 
