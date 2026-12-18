@@ -114,6 +114,8 @@ The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against
 
 With `api --pipe --image`, create the Redis project and call `client.api.wait` for the queue ID. Before startup, `not-running` returned 0. Concurrent `next-exit` and `removed` requests returned 0 after Redis shutdown and Compose teardown respectively. Replaying `client.events` with `since=0`, a finite `until`, `decode=True` and [array filters](https://github.com/docker/docker-py/blob/7.1.0/docker/utils/utils.py) for container type, the four actions and `com.docker.compose.service=queue` returned four events for that ID. Check the HTTP status when diagnosing empty streams. This client returned an empty iterator for a rejected filter.
 
+After Compose create, `client.containers.list(all=True, filters={"label": "com.docker.compose.project=lxnt-demo"})` found both containers. Adding the queue service label selected its ID alone. The same project filter found one network through `client.networks.list`. Another project matched neither list. `client.images.list(filters={"dangling": False})` returned the pinned config ID and `True` returned no images.
+
 ## IDE client library
 
 On Windows, [Microsoft's shared container client](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 parsed version, info, the container list and a mount-free inspection. It interpreted the bare manifest digest in the foreground list as an image tag.

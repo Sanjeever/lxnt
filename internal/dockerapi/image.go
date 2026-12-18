@@ -52,9 +52,14 @@ func (s *session) listImages(w http.ResponseWriter, r *http.Request) {
 				failure(w, http.StatusBadRequest, "invalid all option")
 				return
 			}
+		case "only_ids":
+			if values[0] != "0" {
+				failure(w, http.StatusBadRequest, "unsupported only_ids option")
+				return
+			}
 		case "filters":
-			var filters map[string]map[string]bool
-			if err := json.Unmarshal([]byte(values[0]), &filters); err != nil || filters == nil {
+			filters, ok := decodeFilters(values[0])
+			if !ok {
 				failure(w, http.StatusBadRequest, "invalid image filters")
 				return
 			}

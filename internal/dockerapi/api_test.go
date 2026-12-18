@@ -109,10 +109,17 @@ func TestSDKListDefaults(t *testing.T) {
 }
 
 func TestListLabels(t *testing.T) {
-	all, labels, err := listOptions(url.Values{"all": {"1"}, "filters": {`{"label":{"project=one":true,"hash":true}}`}})
-	if err != nil || !all || !matches(map[string]string{"project": "one", "hash": "value"}, labels) ||
-		matches(map[string]string{"project": "one"}, labels) || matches(map[string]string{"project": "two", "hash": "value"}, labels) {
-		t.Fatalf("label filters: %v %v %v", all, labels, err)
+	for _, raw := range []string{`{"label":{"project=one":true,"hash":true}}`, `{"label":["project=one","hash"]}`} {
+		all, labels, err := listOptions(url.Values{"all": {"1"}, "filters": {raw}})
+		if err != nil || !all || !matches(map[string]string{"project": "one", "hash": "value"}, labels) ||
+			matches(map[string]string{"project": "one"}, labels) || matches(map[string]string{"project": "two", "hash": "value"}, labels) {
+			t.Fatalf("label filters: %v %v %v", all, labels, err)
+		}
+	}
+	for _, raw := range []string{`{"label":null}`, `{"label":[1]}`, `{"label":{"x":false}}`, `{"name":["demo"]}`} {
+		if _, _, err := listOptions(url.Values{"filters": {raw}}); err == nil {
+			t.Fatalf("invalid filter accepted: %s", raw)
+		}
 	}
 }
 

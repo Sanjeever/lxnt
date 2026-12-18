@@ -58,6 +58,8 @@ func TestSessionNetwork(t *testing.T) {
 	}
 	for filters, want := range map[string]bool{
 		`{"name":{"^demo":true},"label":{"project=one":true,"type":true}}`: true,
+		`{"name":["^demo"],"label":["project=one","type"]}`:                true,
+		`{"label":["project=two"]}`:                                        false,
 		`{"name":{"foo":true,"default":true}}`:                             true,
 		`{"name":{"^default":true}}`:                                       false,
 		`{"label":{"project=two":true}}`:                                   false,

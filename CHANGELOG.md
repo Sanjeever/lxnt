@@ -18,7 +18,7 @@
 
 - Query the guest platform and visible container and image counts with `docker info`. Container lists and inspection show read-only bind destinations and the writable root volume without disclosing host paths.
 
-- Read container lists and log snapshots using the default options in Docker SDK for Python 7.1.0.
+- Use Docker SDK for Python 7.1.0 to read log snapshots, filter containers and networks by label and find the pinned image with `dangling=False`.
 
 - Build a portable Windows x64 ZIP with `verify.ps1 -Portable`. Extract it to a user directory and run `lxnt.exe` directly.
 

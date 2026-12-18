@@ -35,12 +35,14 @@ func (n *session) listNetworks(w http.ResponseWriter, r *http.Request) {
 	}
 	var filters map[string]map[string]bool
 	if len(q) != 0 {
-		if err := json.Unmarshal([]byte(q.Get("filters")), &filters); err != nil || filters == nil {
+		var ok bool
+		filters, ok = decodeFilters(q.Get("filters"))
+		if !ok {
 			failure(w, http.StatusBadRequest, "invalid network filters")
 			return
 		}
-		for key, values := range filters {
-			if values == nil || key != "label" && key != "name" {
+		for key := range filters {
+			if key != "label" && key != "name" {
 				failure(w, http.StatusBadRequest, "unsupported network filter "+key)
 				return
 			}

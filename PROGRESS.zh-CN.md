@@ -6,7 +6,7 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 ae3baf8 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50265753517) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 b69aba6 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50267450982) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
 - **等待容器退出。** [Docker CLI](docs/testing.zh-CN.md#等待容器退出)对两个 Redis 容器依次返回 137 和 0。本机 [Python SDK](docs/testing.zh-CN.md#python-客户端)等到 queue 退出和移除，并按服务标签筛出全部四条事件。
 - **会话事件。** [Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)在两个 Redis 容器创建、启动、退出和移除时自动刷新。Docker CLI 回放了全部十条事件。[事件流测试](internal/dockerapi/events_test.go)覆盖断连、空闲和慢读。本机 [Compose 2.40.1](docs/testing.zh-CN.md#会话事件)筛出四条 queue 事件，包括 Redis 退出码 0。限时回放结束时客户端报告 EOF，退出码为 1。
@@ -38,7 +38,7 @@
 
 ## 下一步
 
-1. 使用和事件回放相同的数组过滤器，验证 Python SDK 能否查询 Redis 项目资源。
+1. 在独立 Windows 运行器上清空子进程 PATH，用安装后的 CLI 验证服务状态、日志和移除。
 2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制

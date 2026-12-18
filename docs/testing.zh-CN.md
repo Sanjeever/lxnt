@@ -114,6 +114,8 @@ Docker CLI 测试在停止任一服务前启动 `docker wait lxnt-demo-cache-1 l
 
 使用 `api --pipe --image` 创建 Redis 项目后，对 queue 的容器 ID 调用 `client.api.wait`。启动前，`not-running` 返回 0。并发等待的 `next-exit` 和 `removed` 分别在 Redis 退出和 Compose 清理后返回 0。回放 `client.events` 时设置 `since=0`、有限的 `until`、`decode=True`，用[数组过滤器](https://github.com/docker/docker-py/blob/7.1.0/docker/utils/utils.py)指定容器类型、四个动作和 `com.docker.compose.service=queue`，得到该 ID 的四条事件。排查空事件流时需检查 HTTP 状态。过滤器被拒绝时，该客户端返回空迭代器。
 
+Compose 创建容器后，`client.containers.list(all=True, filters={"label": "com.docker.compose.project=lxnt-demo"})` 查到两个容器。再加上 queue 服务标签后，结果中只有它的 ID。`client.networks.list` 用相同项目过滤器查到一个网络。换用其他项目时，两份列表均为空。`client.images.list(filters={"dangling": False})` 返回固定镜像的配置 ID，改为 `True` 后结果为空。
+
 ## IDE 客户端库
 
 Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 能解析版本、引擎信息、容器列表和无挂载服务的详情。该库将前台服务列表中的裸清单摘要解析成镜像标签。

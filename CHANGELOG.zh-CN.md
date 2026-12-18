@@ -18,7 +18,7 @@
 
 - 使用 `docker info` 查询来宾平台、可见容器数和镜像数。容器列表和详情显示只读绑定目标和可写根卷，隐藏宿主路径。
 
-- 兼容 Docker SDK for Python 7.1.0 的默认容器列表和日志快照查询参数。
+- 支持通过 Docker SDK for Python 7.1.0 读取日志快照、按标签筛选容器和网络，并用 `dangling=False` 查找固定镜像。
 
 - 可通过 `verify.ps1 -Portable` 构建 Windows x64 便携 ZIP 包，解压到用户目录后直接运行 `lxnt.exe`。
 

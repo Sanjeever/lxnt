@@ -19,6 +19,9 @@ func TestListImages(t *testing.T) {
 	}{
 		{"", 200, 1},
 		{"all=1&filters=" + url.QueryEscape(`{"dangling":{"false":true}}`), 200, 1},
+		{"only_ids=0&all=0&filters=" + url.QueryEscape(`{"dangling":["false"]}`), 200, 1},
+		{"only_ids=0&filters=" + url.QueryEscape(`{"dangling":["true"]}`), 200, 0},
+		{"only_ids=1", 400, 0},
 		{"filters=" + url.QueryEscape(`{"dangling":{"true":true}}`), 200, 0},
 		{"filters=" + url.QueryEscape(`{"dangling":{"false":false}}`), 400, 0},
 		{"filters=" + url.QueryEscape(`{"dangling":{"true":true,"false":true}}`), 400, 0},

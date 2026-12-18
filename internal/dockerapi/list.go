@@ -111,7 +111,9 @@ func listOptions(query url.Values) (bool, map[string]bool, error) {
 				return false, nil, err
 			}
 		case "filters":
-			if err := json.Unmarshal([]byte(values[0]), &filters); err != nil || filters == nil {
+			var ok bool
+			filters, ok = decodeFilters(values[0])
+			if !ok {
 				return false, nil, fmt.Errorf("invalid container filters")
 			}
 			for name := range filters {
