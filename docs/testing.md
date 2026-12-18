@@ -72,7 +72,7 @@ Full verification also [assembles a single-layer Redis OCI layout](../internal/r
 
 The [persistence case](../internal/runner/redis_test.go) uses the same image and a fresh `--volume`. It repeats both Linux saves, checks for a single nonempty `dump.rdb` in the volume before shutdown and writes the unsaved value. After SHUTDOWN NOSAVE a second CLI process must retrieve `saved` before any new write. Both runs must exit 0 and release their ports. Automatic snapshots, AOF and power-loss recovery remain unverified.
 
-The lifecycle case starts the same Redis image with `--state`, checks the reported digest, address and budget, performs SET and GET, reads live logs and rejects removal while running. It requests host cancellation, checks CLI status 137 and the saved log bytes, removes the state and rebinds the port. The two-layer example separately checks guest exit 28 and failure after one instruction.
+The lifecycle case starts the same Redis image with separate `--state` and `--volume` directories. It checks the digest, address and budget, saves `LXNT`, overwrites the key without saving, reads live logs and rejects removal while running. It requests host cancellation, checks CLI status 137 and the saved log bytes, removes the state and rebinds the port. A new process using the retained volume must recover `LXNT`. The two-layer example separately checks guest exit 28 and failure after one instruction.
 
 The volume case runs the Alpine pipeline in an OCI image, removes the service state, then overwrites `result.bin` and exhausts the instruction budget. A third run reads the saved bytes with BusyBox `cat` and compares them to the Linux pipeline result.
 

@@ -48,8 +48,19 @@ func checkRedis(t *testing.T, cli string, args []string) {
 }
 
 func checkRedisLifecycle(t *testing.T, cli, dir, pin string) {
-	state := filepath.Join(t.TempDir(), "redis")
-	checkRedisRun(t, cli, []string{"run", "--state", state, "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}, state, pin, nil)
+	parent := t.TempDir()
+	state := filepath.Join(parent, "redis")
+	args := []string{"--volume", filepath.Join(parent, "data"), "--publish", "0:16379", "--instructions", "20000000", "--digest", pin, dir}
+	checkRedisRun(t, cli, append([]string{"run", "--state", state}, args...), state, pin, func(addr string) {
+		redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
+		redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
+		redisExchange(t, addr, "SAVE", "+OK\r\n")
+		redisExchange(t, addr, "SET lxnt-key unsaved", "+OK\r\n")
+	})
+	// stop 取消解释器，rm 移除服务状态。新进程必须从独立卷恢复已保存的值。
+	checkRedisRun(t, cli, append([]string{"run"}, args...), "", "", func(addr string) {
+		redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
+	})
 }
 
 func checkRedisPersistence(t *testing.T, cli, dir, pin string) {
