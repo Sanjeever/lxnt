@@ -278,6 +278,26 @@ func TestTaskIdentity(t *testing.T) {
 	}
 }
 
+func TestGuestUname(t *testing.T) {
+	mem := data(bytes.Repeat([]byte{0xff}, 6*65+1))
+	task := NewTask(mem, io.Discard, io.Discard)
+	for addr, want := range map[uint64]int64{2: efault, 1: 0} {
+		r := cpu.Registers{cpu.RAX: 63, cpu.RDI: addr}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("uname(%d): %d, %v", addr, int64(r[cpu.RAX]), err)
+		}
+	}
+	if mem[0] != 0xff {
+		t.Fatal("overwrote byte before utsname")
+	}
+	for i, want := range []string{"Linux", "lxnt", "LXNT", "LXNT", "x86_64", "(none)"} {
+		field := mem[1+65*i : 1+65*(i+1)]
+		if string(bytes.TrimRight(field, "\x00")) != want {
+			t.Fatalf("field %d: %q", i, field)
+		}
+	}
+}
+
 func TestUnprivilegedCredentials(t *testing.T) {
 	task := NewTask(nil, io.Discard, io.Discard)
 	task.gid = 1234

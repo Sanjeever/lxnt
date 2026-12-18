@@ -197,6 +197,20 @@ func (t *Task) getcwd(addr, size uint64) int64 {
 	return int64(len(cwd))
 }
 
+func (t *Task) uname(out uint64) int64 {
+	// Linux x86-64 new_utsname。来宾报告自身 ABI 和运行时，不读取宿主身份。
+	const width = 65
+	fields := [...]string{"Linux", "lxnt", "LXNT", "LXNT", "x86_64", "(none)"}
+	var buf [len(fields) * width]byte
+	for i, field := range fields {
+		copy(buf[i*width:(i+1)*width], field)
+	}
+	if err := t.Memory.Write(out, buf[:]); err != nil {
+		return efault
+	}
+	return 0
+}
+
 func (t *Task) stat(addr, out uint64) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {

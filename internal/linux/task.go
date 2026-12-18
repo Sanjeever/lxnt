@@ -47,6 +47,7 @@ const (
 	sysExecve        = 59
 	sysExit          = 60
 	sysWait4         = 61
+	sysUname         = 63
 	sysFcntl         = 72
 	sysFsync         = 74
 	sysFdatasync     = 75
@@ -207,6 +208,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysGetppid:
 		complete(r, int64(t.parent))
+	case sysUname:
+		complete(r, t.uname(c.args[0]))
 	case sysGetuid, sysGeteuid:
 		complete(r, int64(t.uid))
 	case sysGetgid, sysGetegid:

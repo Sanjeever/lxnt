@@ -57,6 +57,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
 | `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |
+| [`uname`](https://man7.org/linux/man-pages/man2/uname.2.html) | 63 | Report the Linux x86_64 guest ABI, node `lxnt`, release and version `LXNT`, and domain `(none)`. No host identity or Linux kernel version is exposed. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and status flags. F_SETFL changes O_NONBLOCK on shared pipe and socket descriptions. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | [`fsync`, `fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74, 75 | Synchronize the [whole volume](architecture.md#local-oci-images) through its directory or a guest-created file inside it. Storage failures return EIO and leave edits pending. Files and directories outside the volume return ENOSYS. |
 | `getcwd` | 79 | Return the resolved guest working directory and its terminating NUL. A short buffer returns ERANGE. |
