@@ -4,7 +4,46 @@ import (
 	"encoding/binary"
 	"io"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func TestLocalSocketPair(t *testing.T) {
+	mem := make(data, 32)
+	task := NewTask(mem, io.Discard, io.Discard)
+	pair := func(at uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 53, cpu.RDI: 1, cpu.RSI: sockStream | sockNonblock | sockCloexec, cpu.R10: at}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("socketpair: %d %v", int64(r[cpu.RAX]), err)
+		}
+	}
+	task.nofile.soft = 4
+	pair(0, emfile)
+	task.nofile.soft = 5
+	pair(25, efault)
+	pair(0, 0)
+	if binary.LittleEndian.Uint32(mem) != 3 || binary.LittleEndian.Uint32(mem[4:]) != 4 ||
+		task.fcntl(3, 1, 0) != 1 || task.fcntl(4, 3, 0) != 2|nonblockFlag {
+		t.Fatal("pair allocation or flags")
+	}
+	for _, fd := range []uint32{3, 4} {
+		if n, err := task.read(fd, 16, 1); n != eagain || err != nil {
+			t.Fatalf("empty pair: %d %v", n, err)
+		}
+		mem[8] = byte(fd)
+		if n, err := task.write(fd, 8, 1); n != 1 || err != nil {
+			t.Fatalf("send: %d %v", n, err)
+		}
+		if n, err := task.read(7-fd, 16, 1); n != 1 || err != nil || mem[16] != byte(fd) {
+			t.Fatalf("receive: %d %v", n, err)
+		}
+	}
+	task.close(3)
+	if n, err := task.read(4, 16, 1); n != 0 || err != nil {
+		t.Fatalf("peer EOF: %d %v", n, err)
+	}
+}
 
 func TestLoopbackBind(t *testing.T) {
 	mem := make(data, 64)

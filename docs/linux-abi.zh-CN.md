@@ -54,6 +54,7 @@
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
+| [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | 用有容量限制的来宾队列创建互连的 AF_UNIX 流端点。支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。 |
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
 | `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态，设置 SETTLS、PARENT_SETTID 和 CHILD_CLEARTID。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程共享 16 次 fork 配额，包含嵌套调用。子进程独享内存，共享打开的文件和指令预算。子进程退出后父进程恢复。各父进程独立回收直接子进程。 |

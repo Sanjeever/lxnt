@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	afUnix        = 1
 	afInet        = 2
 	afInet6       = 10
 	sockStream    = 1
@@ -30,6 +31,7 @@ const (
 
 // 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
+	localPair bool
 	reuseAddr bool
 	wildcard  bool
 	port      uint16
@@ -149,6 +151,20 @@ func (t *Task) socket(domain, kind, protocol uint32) int64 {
 	return t.install(0, f, kind&sockCloexec != 0)
 }
 
+func (t *Task) socketpair(domain, kind, protocol uint32, addr uint64) int64 {
+	if domain != afUnix || kind&15 != sockStream || protocol != 0 {
+		return enosys
+	}
+	if kind&^(sockStream|sockNonblock|sockCloexec) != 0 {
+		return einval
+	}
+	a, b := &pipe{readers: 1, writers: 1}, &pipe{readers: 1, writers: 1}
+	flags := 2 | kind&sockNonblock
+	return t.installPair(addr, kind&sockCloexec != 0,
+		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{localPair: true, rx: a, tx: b}},
+		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{localPair: true, rx: b, tx: a}})
+}
+
 func (t *Task) socketCall(c call) int64 {
 	fd := uint32(c.args[0])
 	switch t.descriptor(fd) {
@@ -160,6 +176,15 @@ func (t *Task) socketCall(c call) int64 {
 	}
 	f := t.fds[fd].openFile
 	s := f.stream
+	if s.localPair {
+		switch c.number {
+		case sysGetpeername, sysGetsockname:
+			return t.socketResult(c.args[1], c.args[2], []byte{afUnix, 0}, true)
+		case sysShutdown, sysGetsockopt:
+		default:
+			return enosys
+		}
+	}
 	switch c.number {
 	case sysBind:
 		return t.bind(s, c.args[1], int32(c.args[2]))
@@ -216,9 +241,14 @@ func (t *Task) socketCall(c call) int64 {
 	case soType:
 		b[0] = sockStream
 	case soProtocol:
-		b[0] = ipprotoTCP
+		if !s.localPair {
+			b[0] = ipprotoTCP
+		}
 	case soDomain:
 		b[0] = afInet
+		if s.localPair {
+			b[0] = afUnix
+		}
 	case soAcceptConn:
 		if s.backlog != 0 {
 			b[0] = 1

@@ -104,12 +104,17 @@ func (t *Task) pipe2(addr uint64, flags uint32) int64 {
 		return einval
 	}
 	p := new(pipe)
-	cloexec := flags&cloexecFlag != 0
-	r := t.install(0, &openFile{kind: pipeReadFD, pipe: p, flags: flags & nonblockFlag}, cloexec)
+	return t.installPair(addr, flags&cloexecFlag != 0,
+		&openFile{kind: pipeReadFD, pipe: p, flags: flags & nonblockFlag},
+		&openFile{kind: pipeWriteFD, flags: 1 | flags&nonblockFlag, pipe: p})
+}
+
+func (t *Task) installPair(addr uint64, cloexec bool, first, second *openFile) int64 {
+	r := t.install(0, first, cloexec)
 	if r < 0 {
 		return r
 	}
-	w := t.install(uint32(r)+1, &openFile{kind: pipeWriteFD, flags: 1 | flags&nonblockFlag, pipe: p}, cloexec)
+	w := t.install(uint32(r)+1, second, cloexec)
 	if w < 0 {
 		t.close(uint32(r))
 		return w

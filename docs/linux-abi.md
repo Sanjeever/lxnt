@@ -54,6 +54,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `shutdown` | 48 | SHUT_WR delivers EOF to the peer after queued bytes drain. |
 | `bind` | 49 | Reserve a guest-local port on 127.0.0.1. Port 0 selects a free port from 32768–60999. The explicitly published guest port also accepts 0.0.0.0. Host publication stays on loopback. Fork and dup share the binding until the last close. |
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |
+| [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | Create two connected AF_UNIX stream endpoints using bounded guest queues. Support SOCK_NONBLOCK and SOCK_CLOEXEC. |
 | `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN, SO_PROTOCOL and SO_ACCEPTCONN. |
 | `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state, SETTLS, PARENT_SETTID and CHILD_CLEARTID. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |
 | `fork` | 57 | All processes share a limit of 16 forks per execution, including nested forks. Each child runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Each parent waits for its direct children. |

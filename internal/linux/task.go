@@ -44,6 +44,7 @@ const (
 	sysListen        = 50
 	sysGetsockname   = 51
 	sysGetpeername   = 52
+	sysSocketpair    = 53
 	sysSetsockopt    = 54
 	sysGetsockopt    = 55
 	sysClone         = 56
@@ -198,6 +199,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			return 0, false, err
 		}
 		complete(r, result)
+	case sysSocketpair:
+		complete(r, t.socketpair(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2]), c.args[3]))
 	case sysSocket:
 		complete(r, t.socket(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
 	case sysBind, sysListen, sysConnect, sysAccept, sysAccept4, sysShutdown, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
