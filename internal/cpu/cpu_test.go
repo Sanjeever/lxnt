@@ -749,6 +749,16 @@ func TestRegisterBitTest(t *testing.T) {
 	}
 }
 
+func TestRegisterBitSet(t *testing.T) {
+	for _, tc := range []struct{ before, carry uint64 }{{3, 0}, {3 | 1<<44, 1}} {
+		c := New(code{0x48, 0x0f, 0xba, 0xe8, 0x2c}, 0, 0, 1)
+		c.Regs[RAX], c.flags = tc.before, 0x247^tc.carry
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != 3|1<<44 || c.flags != 0x246|tc.carry {
+			t.Fatalf("bts: rax %#x flags %#x, %v", c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func TestBitScan(t *testing.T) {
 	for _, value := range []uint64{0, 1, 0x48, 1 << 63} {
 		c := New(code{0x48, 0x0f, 0xbc, 0xc2, 0x0f, 5}, 0, 0, 2)

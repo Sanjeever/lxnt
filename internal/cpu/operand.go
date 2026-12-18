@@ -81,7 +81,7 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 			return c.store(inst, dest, next)
 		case x86asm.CMPXCHG:
 			return c.compareExchange(inst, dest, next)
-		case x86asm.BT, x86asm.BTR, x86asm.BTC:
+		case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 			// 寄存器位偏移可以跨越当前内存操作数，不能按立即数取模。
 			if _, ok := inst.Args[1].(x86asm.Imm); !ok {
 				return unsupported(c.IP, inst)
@@ -146,7 +146,7 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
-	case x86asm.BT, x86asm.BTR, x86asm.BTC:
+	case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 		bit := value & uint64(bits.Len64(dst.mask)-1)
 		c.flags = c.flags&^1 | dst.read()>>bit&1
 		switch inst.Op {
@@ -154,6 +154,8 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 			dst.write(dst.read() ^ (uint64(1) << bit))
 		case x86asm.BTR:
 			dst.write(dst.read() &^ (uint64(1) << bit))
+		case x86asm.BTS:
+			dst.write(dst.read() | (uint64(1) << bit))
 		}
 	case x86asm.BSF, x86asm.BSR:
 		if value == 0 {

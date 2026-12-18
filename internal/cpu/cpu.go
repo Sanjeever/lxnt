@@ -391,7 +391,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG,
-			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTC:
+			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
