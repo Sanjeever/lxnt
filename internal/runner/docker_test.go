@@ -103,6 +103,26 @@ func checkDocker(t *testing.T, cli string) {
 		return inspectCLI(t, cli, state)
 	}
 	s := start()
+	t.Run("session", func(t *testing.T) {
+		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe")
+		project := filepath.Join("..", "..", "test", "compose.yaml")
+		out, err := command("compose", "-f", project, "up", "--no-build", "--pull", "never", "--detach").CombinedOutput()
+		if err == nil || !bytes.Contains(out, []byte("POST /v1.47/containers/create")) {
+			t.Fatalf("Compose up: %s %v", out, err)
+		}
+		out, err = command("network", "ls", "--filter", "label=com.docker.compose.project=lxnt-demo", "--format", "{{.Name}} {{.Driver}}").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "lxnt-demo_default lxnt" {
+			t.Fatalf("project network: %s %v", out, err)
+		}
+		out, err = command("compose", "-f", project, "down").CombinedOutput()
+		if err != nil {
+			t.Fatalf("Compose down: %s %v", out, err)
+		}
+		out, err = command("network", "ls", "-q").CombinedOutput()
+		if err != nil || len(out) != 0 {
+			t.Fatalf("remaining networks: %s %v", out, err)
+		}
+	})
 	t.Run("pipe", func(t *testing.T) {
 		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
 		out, err := command("container", "inspect", "--format", "{{.Id}}", s.ID).CombinedOutput()

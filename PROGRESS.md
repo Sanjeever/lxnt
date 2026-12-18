@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Implement [Compose](test/compose.yaml) network creation and removal in a private pipe session. Verify two-service startup, name resolution, logs and teardown.
+1. Local [Compose](test/compose.yaml) creates the default network via `api --pipe`, stops at `POST /v1.47/containers/create` and removes the network on `down`. Bind a verified local image to the session. Implement container lifecycle, then verify two-service startup, name resolution, logs and teardown.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

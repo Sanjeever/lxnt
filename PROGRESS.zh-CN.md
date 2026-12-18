@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 在私有管道会话中实现 [Compose](test/compose.yaml) 网络创建和移除。验证双服务启动、名称解析、日志和清理。
+1. 本机 [Compose](test/compose.yaml) 经 `api --pipe` 创建默认网络，在 `POST /v1.47/containers/create` 失败，`down` 能移除网络。下一步将校验过的本地镜像绑定到会话，实现容器生命周期，验证双服务启动、名称解析、日志和清理。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制

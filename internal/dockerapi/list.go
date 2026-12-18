@@ -37,6 +37,11 @@ func (c container) list(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if c.id == "" {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, "[]")
+		return
+	}
 	s, err := service.Inspect(c.path)
 	if err != nil || s.ID != c.id {
 		failure(w, http.StatusNotFound, "selected container unavailable")

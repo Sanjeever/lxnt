@@ -76,6 +76,8 @@ Full verification downloads the [official Windows archive](https://download.dock
 
 The verifier also checks the SHA-256 of the [Compose 2.40.1 Windows plugin](https://github.com/docker/compose/releases/tag/v2.40.1) on every run. The temporary Docker config points to this plugin. Compose parses [two services](../test/compose.yaml) pinned to the locally assembled Redis manifest. With an unrelated service selected, `ps --all --quiet` must be empty. The read-only endpoint must reject `up --no-build --pull never --detach` at network creation after discovery.
 
+With `api --pipe` and no selected service, Compose creates the default network. Docker lists its project label and local `lxnt` driver. Container creation fails and `compose down` removes the network. This checks session metadata and cleanup. Container traffic and name resolution remain pending.
+
 `docker ps` must show the running Redis service and its assigned host port, then omit it after stop. The exited `hello` service must appear with `-a` and disappear when a project label does not match. Unsupported filters fail explicitly.
 
 The client inspects the `hello` service by name and full ID. It checks the manifest reference, config digest, exit status 42 and running flag. An unknown name and a new service reusing the same directory must both fail.

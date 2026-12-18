@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func TestNetworkDiscovery(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 		if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" ||
-			tc.status == 200 && w.Body.String() != "[]" || !json.Valid(w.Body.Bytes()) {
+			tc.status == 200 && strings.TrimSpace(w.Body.String()) != "[]" || !json.Valid(w.Body.Bytes()) {
 			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body)
 		}
 	}

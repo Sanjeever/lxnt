@@ -15,8 +15,12 @@ import (
 
 const Version = "1.47"
 
+// Session 创建随命名管道进程退出而销毁的独立会话。
+func Session() http.Handler {
+	return routes(container{}, &networks{})
+}
+
 func Handler(dir string) (http.Handler, error) {
-	mux := http.NewServeMux()
 	var selected container
 	if dir != "" {
 		path, err := filepath.Abs(dir)
@@ -32,13 +36,24 @@ func Handler(dir string) (http.Handler, error) {
 		}
 		selected = container{path, filepath.Base(path), s.ID}
 	}
+	return routes(selected, nil), nil
+}
+
+func routes(selected container, nets *networks) http.Handler {
+	mux := http.NewServeMux()
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
-		mux.HandleFunc("GET "+prefix+"/networks", listNetworks)
-		mux.HandleFunc("GET "+prefix+"/networks/{id}", inspectNetwork)
-		if dir != "" {
+		mux.HandleFunc("GET "+prefix+"/networks", nets.list)
+		mux.HandleFunc("GET "+prefix+"/networks/{id}", nets.inspect)
+		if nets != nil {
+			mux.HandleFunc("POST "+prefix+"/networks/create", nets.create)
+			mux.HandleFunc("DELETE "+prefix+"/networks/{id}", nets.remove)
+		}
+		if selected.id != "" || nets != nil {
 			mux.HandleFunc("GET "+prefix+"/containers/json", selected.list)
+		}
+		if selected.id != "" {
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/json", selected.inspect)
 			mux.HandleFunc("GET "+prefix+"/containers/{id}/logs", selected.logs)
 		}
@@ -46,7 +61,7 @@ func Handler(dir string) (http.Handler, error) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "unsupported LXNT API request: "+r.Method+" "+r.URL.Path)
 	})
-	return mux, nil
+	return mux
 }
 
 func failure(w http.ResponseWriter, code int, message string) {

@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 使用 `lxnt api --pipe [--state <目录>]` 创建限当前账户访问的 Windows Docker 接口。
+- 使用 `lxnt api --pipe` 创建限当前账户访问的 Windows Docker 接口。会话支持创建、查询和移除一个本地网络。加 `--state <目录>` 选中前台服务时，接口保持只读。
 
 - 支持通过 Docker CLI 按名称或标签查询本地网络列表。前台服务没有共享网络。
 

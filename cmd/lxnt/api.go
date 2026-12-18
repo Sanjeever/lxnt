@@ -41,9 +41,15 @@ func parseAPI(args []string) (apiOptions, bool) {
 }
 
 func serveAPI(opt apiOptions, ready io.Writer) error {
-	handler, err := dockerapi.Handler(opt.state)
-	if err != nil {
-		return err
+	var handler http.Handler
+	var err error
+	if opt.pipe && opt.state == "" {
+		handler = dockerapi.Session()
+	} else {
+		handler, err = dockerapi.Handler(opt.state)
+		if err != nil {
+			return err
+		}
 	}
 	var ln net.Listener
 	var endpoint string
