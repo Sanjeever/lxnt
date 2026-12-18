@@ -9,7 +9,7 @@
 Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and thirteen Alpine cases, plus a stock Docker client.
 
 - **Docker client.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) selected an isolated LXNT context with Docker CLI 27.5.1, negotiated API 1.47, inspected a service by name and ID and retrieved stdout and stderr separately. The [client checks](internal/runner/docker_test.go) cover listing, label filtering and [live Redis ports](internal/runner/redis_test.go).
-- **Network discovery.** Local full verification passed Docker CLI network listing and missing-network inspection. Foreground services have private sockets and no shared networks. [API tests](internal/dockerapi/api_test.go) check Compose label filters and refusal of network creation.
+- **Network discovery.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50249599434) verified Docker CLI network discovery and Compose 2.40.1 rejection at network creation over TCP. On Windows, the [pipe ACL](cmd/lxnt/pipe_windows_test.go), Docker inspect and Compose ps passed locally with `api --pipe --state`.
 
 - **Phase 5.** [Main CI at a34986f](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) verified the foreground service workflow, read-only mounts, volumes, log and instruction limits and cleanup. The [CLI checks](internal/runner/exec_test.go) verified a shared stdout/stderr budget (7 bytes fails, 8 passes) and port reuse after the `connect` guest exhausted 40 instructions.
 - **Volumes.** [Main CI at 3864f80](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) preserved the Linux pipeline output across service removal and a subsequent instruction-limit failure. [Volume tests](internal/service/volume_test.go) check exclusive ownership, name conflicts and corrupt input.
@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. [Compose 2.40.1](test/compose.yaml) now reaches `POST /v1.47/networks/create` on local Windows. The read-only endpoint rejects it. Establish a restricted control channel before adding mutations. Verify two-service startup, name resolution, logs and teardown.
+1. Implement [Compose](test/compose.yaml) network creation and removal in a private pipe session. Verify two-service startup, name resolution, logs and teardown.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

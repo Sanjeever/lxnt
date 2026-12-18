@@ -5,22 +5,61 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/Sanjeever/lxnt/internal/dockerapi"
 )
 
-func serveAPI(port uint16, state string, ready io.Writer) error {
-	handler, err := dockerapi.Handler(state)
+type apiOptions struct {
+	pipe  bool
+	port  uint16
+	state string
+}
+
+func parseAPI(args []string) (apiOptions, bool) {
+	var opt apiOptions
+	switch {
+	case len(args) >= 1 && args[0] == "--pipe":
+		opt.pipe = true
+		args = args[1:]
+	case len(args) >= 2 && args[0] == "--listen":
+		port, err := strconv.ParseUint(args[1], 10, 16)
+		if err != nil {
+			return opt, false
+		}
+		opt.port = uint16(port)
+		args = args[2:]
+	default:
+		return opt, false
+	}
+	if len(args) == 2 && args[0] == "--state" && args[1] != "" {
+		opt.state = args[1]
+		return opt, true
+	}
+	return opt, len(args) == 0
+}
+
+func serveAPI(opt apiOptions, ready io.Writer) error {
+	handler, err := dockerapi.Handler(opt.state)
 	if err != nil {
 		return err
 	}
-	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
+	var ln net.Listener
+	var endpoint string
+	if opt.pipe {
+		ln, endpoint, err = listenPipe()
+	} else {
+		ln, err = net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(opt.port)})
+		if err == nil {
+			endpoint = "tcp://" + ln.Addr().String()
+		}
+	}
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
-	if _, err := fmt.Fprintf(ready, "tcp://%s\n", ln.Addr()); err != nil {
+	if _, err := fmt.Fprintln(ready, endpoint); err != nil {
 		return err
 	}
 	server := http.Server{

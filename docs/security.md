@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+`api --pipe` creates a fresh Windows named pipe with a [protected access list](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) granting access to the process user SID. [go-winio](https://github.com/microsoft/go-winio/blob/v0.6.2/pipe.go) rejects remote clients. Any process running as that user can connect. The [Windows test](../cmd/lxnt/pipe_windows_test.go) reads the actual pipe ACL. Cross-account access has not been tested with a second login.
+
 `api --listen` serves unauthenticated HTTP on IPv4 loopback. Adding `--state` allows any local client to read that service's metadata, errors and both output streams. Use disposable public data in a private state directory. Request names are matched against the selected service and never resolved as host paths. Stop the API process when finished.
 
 ## Before accepting untrusted input

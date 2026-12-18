@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `lxnt api --pipe [--state <dir>]` for a Windows Docker context restricted to the current account.
+
 - Query the local network list by name or label with Docker CLI. Foreground services have no shared networks.
 
 - Select a local service with `api --listen <port> --state <dir>` to list it, filter by label, inspect it and retrieve saved stdout and stderr from the Docker CLI.

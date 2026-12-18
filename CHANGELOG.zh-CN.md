@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用 `lxnt api --pipe [--state <目录>]` 创建限当前账户访问的 Windows Docker 接口。
+
 - 支持通过 Docker CLI 按名称或标签查询本地网络列表。前台服务没有共享网络。
 
 - 使用 `api --listen <端口> --state <目录>` 指定本地服务，通过 Docker CLI 查看容器列表、按标签筛选、查询详情并读取保存的标准输出和标准错误。

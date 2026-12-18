@@ -121,7 +121,7 @@ function Invoke-LxntTests {
     if ($Full) {
         $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image',
                      'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker',
-                     'TestApplications/docker/compose'
+                     'TestApplications/docker/compose', 'TestApplications/docker/pipe'
     } else { $options += '-skip=^TestApplications$' }
     $passed = [Collections.Generic.HashSet[string]]::new()
     go test -json -count=1 @options ./... | ForEach-Object {

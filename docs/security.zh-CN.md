@@ -20,6 +20,8 @@
 
 ## 本地 Docker API
 
+`api --pipe` 每次创建新的 Windows 命名管道，通过[受保护的访问控制列表](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)授权进程用户 SID。[go-winio](https://github.com/microsoft/go-winio/blob/v0.6.2/pipe.go) 拒绝远程客户端。同一账户下的其他进程也可以连接。[Windows 测试](../cmd/lxnt/pipe_windows_test.go)读取实际管道 ACL。尚未使用第二个账户实测跨账户访问。
+
 `api --listen` 在 IPv4 回环地址提供无身份验证的 HTTP 接口。指定 `--state` 后，任何本机客户端都可读取该服务的元数据、错误和两路输出。请使用私有状态目录和可丢弃的公开数据。请求名称用于匹配选中的服务，不参与宿主路径解析。使用完毕后请结束 API 进程。
 
 ## 接受不可信输入前

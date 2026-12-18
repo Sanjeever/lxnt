@@ -15,6 +15,10 @@ import (
 )
 
 func dockerClient(t *testing.T, cli, state string) func(...string) *exec.Cmd {
+	return apiClient(t, cli, "tcp://127.0.0.1:", "--listen", "0", "--state", state)
+}
+
+func apiClient(t *testing.T, cli, prefix string, args ...string) func(...string) *exec.Cmd {
 	t.Helper()
 	docker := os.Getenv("LXNT_DOCKER")
 	if docker == "" {
@@ -22,7 +26,7 @@ func dockerClient(t *testing.T, cli, state string) func(...string) *exec.Cmd {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	server := exec.CommandContext(ctx, cli, "api", "--listen", "0", "--state", state)
+	server := exec.CommandContext(ctx, cli, append([]string{"api"}, args...)...)
 	server.Env = append(os.Environ(), "LXNT_DIAGNOSTICS=")
 	var diag bytes.Buffer
 	server.Stderr = &diag
@@ -50,7 +54,7 @@ func dockerClient(t *testing.T, cli, state string) func(...string) *exec.Cmd {
 	})
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	endpoint = strings.TrimSpace(line)
-	if err != nil || !strings.HasPrefix(endpoint, "tcp://127.0.0.1:") {
+	if err != nil || !strings.HasPrefix(endpoint, prefix) {
 		t.Fatalf("API address %q: %v", line, err)
 	}
 	config := t.TempDir()
@@ -99,6 +103,17 @@ func checkDocker(t *testing.T, cli string) {
 		return inspectCLI(t, cli, state)
 	}
 	s := start()
+	t.Run("pipe", func(t *testing.T) {
+		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
+		out, err := command("container", "inspect", "--format", "{{.Id}}", s.ID).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != s.ID {
+			t.Fatalf("pipe inspect: %s %v", out, err)
+		}
+		out, err = command("compose", "-f", filepath.Join("..", "..", "test", "compose.yaml"), "ps", "--all", "--quiet").CombinedOutput()
+		if err != nil || len(out) != 0 {
+			t.Fatalf("pipe Compose ps: %s %v", out, err)
+		}
+	})
 	command := dockerClient(t, cli, state)
 	client := func(args ...string) (string, error) {
 		b, err := command(args...).CombinedOutput()
