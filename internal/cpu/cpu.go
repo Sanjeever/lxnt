@@ -75,13 +75,18 @@ func (c *CPU) Run() error {
 		n, fault := c.mem.Fetch(c.IP, buf[:])
 		inst, err := x86asm.Decode(buf[:n], 64)
 		if err != nil || inst.Op == 0 {
+			// x86asm v0.20.0 未识别 ENDBR64。来宾未启用 CET，指令不改变寄存器或标志。
+			if n >= 4 && [4]byte(buf[:4]) == [4]byte{0xf3, 0x0f, 0x1e, 0xfa} {
+				c.IP += 4
+				continue
+			}
 			if fault != nil && (err == nil || errors.Is(err, x86asm.ErrTruncated)) {
 				return fmt.Errorf("fetch at %#x: %w", c.IP, fault)
 			}
 			if err == nil {
 				err = x86asm.ErrUnrecognized
 			}
-			return fmt.Errorf("decode at %#x: %w", c.IP, err)
+			return fmt.Errorf("decode at %#x: %w (bytes % x)", c.IP, err, buf[:min(n, 8)])
 		}
 		next := c.IP + uint64(inst.Len)
 		if inst.Op == x86asm.NOP {
@@ -97,6 +102,12 @@ func (c *CPU) Run() error {
 			continue
 		}
 		prefix := 0
+		// 链接器可用 67 E8 rel32 替换六字节的 GOT 间接调用，返回地址仍是 64 位。
+		if inst.Op == x86asm.CALL && inst.Prefix[0]&0xff == x86asm.PrefixAddrSize {
+			if _, ok := inst.Args[0].(x86asm.Rel); ok {
+				prefix++
+			}
+		}
 		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD || inst.Op == x86asm.STOSB || inst.Op == x86asm.STOSQ
 		repeat := inst.Prefix[0] == x86asm.PrefixREP && stringInstruction
 		if repeat {
@@ -115,7 +126,7 @@ func (c *CPU) Run() error {
 			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.PSHUFD, x86asm.PUNPCKLDQ, x86asm.PUNPCKLQDQ, x86asm.PXOR:
 				prefix++
 			}
-		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU) {
+		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU || inst.Op == x86asm.RET) {
 			prefix++
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
@@ -130,6 +141,8 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.CPUID:
+			c.cpuid()
 		case x86asm.BSWAP:
 			dst, ok := c.register(inst.Args[0])
 			if !ok || dst.mask < 0xffffffff {
@@ -335,6 +348,28 @@ func (c *CPU) Run() error {
 		c.IP = next
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+}
+
+// 只报告解释器的虚拟 CPU，避免来宾按宿主特性分派到未实现的加速指令。
+func (c *CPU) cpuid() {
+	leaf := uint32(c.Regs[RAX])
+	var eax, ebx, ecx, edx uint32
+	switch leaf {
+	case 0:
+		eax = 1
+		const vendor = "LXNTEmulator"
+		ebx = binary.LittleEndian.Uint32([]byte(vendor[:4]))
+		edx = binary.LittleEndian.Uint32([]byte(vendor[4:8]))
+		ecx = binary.LittleEndian.Uint32([]byte(vendor[8:]))
+	case 0x80000000:
+		eax = 0x80000001
+	case 0x80000001:
+		edx = 1 << 29 // Long mode
+	default:
+		// 叶 1 和超出范围的查询均返回最高基本叶，不声明可选扩展。
+		eax = 6 << 8
+	}
+	c.Regs[RAX], c.Regs[RBX], c.Regs[RCX], c.Regs[RDX] = uint64(eax), uint64(ebx), uint64(ecx), uint64(edx)
 }
 
 func (c *CPU) divide64(divisor uint64) error {

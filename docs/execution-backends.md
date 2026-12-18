@@ -21,6 +21,8 @@ Use the same ELF fixtures and ABI tests across candidates. Compare cold startup,
 
 The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit IDIV. The interpreter divides the signed RDX:RAX pair and preserves both registers on division by zero or quotient overflow.
 
+The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It identifies long mode without advertising optional host extensions.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.

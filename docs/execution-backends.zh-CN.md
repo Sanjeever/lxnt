@@ -21,6 +21,8 @@
 
 BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 位 IDIV。解释器将 RDX:RAX 作为有符号被除数，除数为零或商溢出时保留两个寄存器的原值。
 
+解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。来宾可查询长模式，无法看到宿主可选扩展。
+
 ## 参考项目
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) 探索在 Windows 用户态翻译执行 Linux 程序。

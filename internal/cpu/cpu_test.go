@@ -102,6 +102,46 @@ func TestForkBudget(t *testing.T) {
 	}
 }
 
+func TestCPUID(t *testing.T) {
+	for _, tc := range []struct{ leaf, a, b, c, d uint64 }{
+		{0, 1, 0x544e584c, 0x726f7461, 0x6c756d45},
+		{1, 0x600, 0, 0, 0}, {7, 0x600, 0, 0, 0},
+		{0x80000000, 0x80000001, 0, 0, 0}, {0x80000001, 0, 0, 0, 1 << 29},
+	} {
+		c := New(code{0x0f, 0xa2}, 0, 0, 1)
+		c.Regs = Registers{RAX: 1<<32 | tc.leaf, RBX: ^uint64(0), RCX: 42, RDX: 123}
+		want := Registers{RAX: tc.a, RBX: tc.b, RCX: tc.c, RDX: tc.d}
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs != want || c.flags != 0x202 {
+			t.Errorf("leaf %#x: %x, %v", tc.leaf, c.Regs, err)
+		}
+	}
+}
+
+func TestEndbr64(t *testing.T) {
+	b := code{0xf3, 0x0f, 0x1e, 0xfa, 0x0f, 5}
+	c := New(b, 0, 64, 2)
+	c.flags = 0x247
+	if err := c.Run(); err != nil || c.IP != 6 || c.Regs[R11] != 0x247 {
+		t.Fatalf("endbr64: %+v, %v", c, err)
+	}
+	if err := New(b[:3], 0, 64, 1).Run(); err == nil || errors.Is(err, ErrLimit) {
+		t.Fatalf("truncated endbr64: %v", err)
+	}
+}
+
+func TestAddressPrefixCall(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})
+	c := New(b, 0, 64, 3)
+	if err := c.Run(); err != nil || c.IP != 8 || c.Regs[RSP] != 64 || binary.LittleEndian.Uint64(b[56:]) != 6 {
+		t.Fatalf("direct call: %+v, %v", c, err)
+	}
+	c = New(code{0x67, 0xff, 0x10}, 0, 64, 1)
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") {
+		t.Fatalf("indirect call: %v", err)
+	}
+}
+
 func TestCallStack(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{
