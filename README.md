@@ -4,7 +4,7 @@
 
 LXNT (Linux on Windows NT) aims to make Windows a first-class platform for Linux containers. The long-term goal is a Windows-native alternative to Docker Desktop that runs existing Linux workloads without WSL, a VM or a Linux kernel.
 
-**Current focus** · Run unmodified [official Alpine, Redis and nginx images](docs/roadmap.md#official-images) on Windows x64, then verify Docker CLI and Compose workflows. See [progress](PROGRESS.md) for the status of each image.
+**Verified on Windows x64** · [Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50363693009) pulled and ran pinned official Alpine, Redis and nginx images through LXNT. Compose 2.40.1 started both services on a private network where Alpine reached them by name. See [progress](PROGRESS.md) for the workloads and limits.
 
 [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) verified [two Redis services](#run-the-two-service-compose-example) using a project-built image with Docker CLI 27.5.1 and Compose 2.40.1, cold and warm [external BuildKit exports](docs/testing.md#buildkit) and the [portable CLI](docs/testing.md#portable-cli). Use trusted programs only. LXNT has [no sandbox](docs/security.md).
 
@@ -88,6 +88,8 @@ Saved stdout and stderr share a 16 MiB budget. Set `--log-limit <bytes>` with `-
 
 ## Check a Docker context
 
+To start from an empty store, run `lxnt api --pipe --allow-pull docker.io/library/<name>@sha256:<digest> ...` with trusted linux/amd64 manifests. Point Docker CLI at the printed endpoint and use the same references with `docker pull` and `docker run`. The session keeps verified images in memory until exit. The [official image check](docs/testing.md#docker-cli) includes Redis recovery, nginx reload, a read-only page and Compose teardown.
+
 On Windows, run `.\.tmp\lxnt.exe api --pipe` for a random named pipe restricted to your account. Use the printed `npipe:////./pipe/lxnt-...` address as the context host. Add `--state .tmp/redis` to select a service. Close the context when the foreground process exits.
 
 To make a verified local image available for inspection, run `lxnt api --pipe --image <name>@sha256:<hash> <layout>`. List it with `docker --context lxnt image ls --digests`. Use the same reference or the config digest with `docker --context lxnt image inspect`. The API loads the local layout before printing the endpoint. The name is a session alias. No registry is contacted.
@@ -117,7 +119,7 @@ docker --context lxnt compose -f test/compose.yaml down
 docker context rm lxnt
 ```
 
-Wait for both ready messages before querying ports. Each service gets a separate loopback port. Other local processes can access these unauthenticated Redis instances. Guest DNS and cross-container traffic are unsupported. Stop the API with Ctrl+C. See [session limits](docs/security.md#local-docker-api).
+Wait for both ready messages before querying ports. Each service gets a separate loopback port. Other local processes can access these unauthenticated Redis instances. This preloaded example uses host-side discovery. The [official Compose project](test/official-compose.yaml) uses private connections and a snapshot of service names in each guest's `/etc/hosts`. Stop the API with Ctrl+C. See [session limits](docs/security.md#local-docker-api).
 
 ## Coding agent prompts
 

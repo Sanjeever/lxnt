@@ -4,7 +4,7 @@
 
 LXNT（Linux on Windows NT）旨在让 Windows 成为 Linux 容器的一等运行平台。长期产品目标是为开发者提供 Windows 原生的 Docker Desktop 替代方案，无需 WSL、虚拟机或 Linux 内核即可运行现有 Linux 工作负载。
 
-**当前目标**是在 Windows x64 上依次运行未经修改的 [Alpine、Redis 和 nginx 官方镜像](docs/roadmap.zh-CN.md#官方镜像)，再验收 Docker CLI 和 Compose 工作流。各镜像状态见[开发进度](PROGRESS.zh-CN.md)。
+**Windows x64 验证结果** · [Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50363693009) 已通过 LXNT 拉取并运行固定摘要的 Alpine、Redis 和 nginx 官方镜像。Compose 2.40.1 启动了两个服务，Alpine 在私有网络中按服务名访问了它们。验证范围和限制见[开发进度](PROGRESS.zh-CN.md)。
 
 [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) 已验证 Docker CLI 27.5.1 和 Compose 2.40.1 用项目自制镜像运行[两个 Redis 服务](#运行双服务-compose-示例)、[外部 BuildKit 冷热构建产物](docs/testing.zh-CN.md#buildkit)和[便携 CLI](docs/testing.zh-CN.md#便携-cli)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。
 
@@ -88,6 +88,8 @@ $LASTEXITCODE
 
 ## 验证 Docker 上下文
 
+从空镜像存储开始时，用可信的 linux/amd64 清单运行 `lxnt api --pipe --allow-pull docker.io/library/<名称>@sha256:<摘要> ...`。将 Docker CLI 指向输出的管道地址，用同一组引用执行 `docker pull` 和 `docker run`。会话在内存中保留已校验镜像，退出时释放。[官方镜像检查](docs/testing.zh-CN.md#docker-cli)覆盖 Redis 恢复、nginx 重载、只读页面和 Compose 清理。
+
 在 Windows 上运行 `.\.tmp\lxnt.exe api --pipe`，创建限当前账户访问的随机命名管道。将输出的 `npipe:////./pipe/lxnt-...` 地址用作上下文的宿主地址。可加 `--state .tmp/redis` 选中服务。前台进程退出后移除该上下文。
 
 运行 `lxnt api --pipe --image <名称>@sha256:<摘要> <镜像目录>` 后，用 `docker --context lxnt image ls --digests` 列出镜像，用同一引用或配置摘要执行 `docker --context lxnt image inspect`。接口在输出地址前校验并加载本地镜像。名称是会话别名，加载过程无需访问镜像仓库。
@@ -117,7 +119,7 @@ docker --context lxnt compose -f test/compose.yaml down
 docker context rm lxnt
 ```
 
-看到两个服务的就绪日志后再查询端口。每个服务分配独立的回环端口。其他本机进程可访问这两个没有身份验证的 Redis 实例。暂不支持来宾 DNS 和跨容器通信。按 Ctrl+C 停止 API。详见[会话限制](docs/security.zh-CN.md#本地-docker-api)。
+看到两个服务的就绪日志后再查询端口。每个服务分配独立的回环端口。其他本机进程可访问这两个没有身份验证的 Redis 实例。这个预载示例在宿主侧发现服务。[官方镜像 Compose 项目](test/official-compose.yaml)使用私有连接和每个来宾 `/etc/hosts` 中的服务名快照。按 Ctrl+C 停止 API。详见[会话限制](docs/security.zh-CN.md#本地-docker-api)。
 
 ## Coding Agent 任务提示词
 
