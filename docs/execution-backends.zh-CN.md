@@ -31,6 +31,8 @@ Redis 镜像中 `gosu` 的 Go 运行时使用 MOVSS、UCOMISS 和内存 LOCK AND
 
 同一启动路径还使用 PCMPEQB 和 PMOVMSKB 查找字节，用 16 位无符号 DIV 对 DX:AX 做除法。解释器按顺序完成 LFENCE 前后的读取。RDTSC 读取频率为 1 GHz 的虚拟计数器，数值来自来宾进程树启动后经过的单调时间。fork 和 exec 保留计时起点。
 
+运行时调度使用 32 位无符号 MUL 将乘积写入 EDX:EAX，并使用 RCR 将进位标志纳入循环右移。
+
 x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 64、80 位内存或栈寄存器，以及 FXCH 交换。部分有限数加减乘、比较和整数转换使用 64 位有效数。支持的控制字为 0x037f 和 0x0f7f。遇到未支持的运算、无效栈深度或结果越界时停止执行并报告诊断。[Linux 用例](../test/fixtures/float.s)验证超出 binary64 精度范围的整数和两种舍入方式。
 
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTTSD2SI、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。

@@ -246,17 +246,22 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.MUL:
-			if inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes != 8 {
+			if inst.DataSize != 64 && inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
-			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != ^uint64(0) {
+			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
 			value, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
-			c.Regs[RDX], c.Regs[RAX] = bits.Mul64(c.Regs[RAX], value)
+			if inst.DataSize == 32 {
+				hi, lo := bits.Mul32(uint32(c.Regs[RAX]), uint32(value))
+				c.Regs[RDX], c.Regs[RAX] = uint64(hi), uint64(lo)
+			} else {
+				c.Regs[RDX], c.Regs[RAX] = bits.Mul64(c.Regs[RAX], value)
+			}
 			c.flags &^= 1 | overflowFlag
 			if c.Regs[RDX] != 0 {
 				c.flags |= 1 | overflowFlag
@@ -404,7 +409,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
-			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG,
+			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
 			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 			if err := c.executeData(inst, next); err != nil {
 				return err

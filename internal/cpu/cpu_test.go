@@ -753,6 +753,13 @@ func TestUnsignedDivision(t *testing.T) {
 }
 
 func TestUnsignedProduct(t *testing.T) {
+	for _, tc := range []struct{ input, hi, lo, flags uint64 }{{1000, 0, 2000, 0}, {0xffffffff, 1, 0xfffffffe, 0x801}} {
+		c := New(code{0xf7, 0xe2, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.Regs[RDX], c.flags = tc.input|1<<48, 2|1<<48, 0xa03
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.lo || c.Regs[RDX] != tc.hi || c.flags&0x801 != tc.flags {
+			t.Fatalf("mul edx %+v: %x %x %v", tc, c.Regs, c.flags, err)
+		}
+	}
 	for _, tc := range []struct{ input, hi, lo, ip uint64 }{{10, 0, 20, 7}, {1 << 63, 1, 0, 9}} {
 		c := New(code{0x48, 0xf7, 0xe6, 0x70, 2, 0x0f, 5, 0x0f, 5}, 0, 0, 3)
 		c.Regs[RAX], c.Regs[RSI] = tc.input, 2
@@ -998,6 +1005,20 @@ func TestBitReset(t *testing.T) {
 	c.Regs[RAX], c.Regs[RCX] = 0xffffffff00000003, 33
 	if err := c.Run(); err != nil || c.Regs[RAX] != 1 || c.flags != 0x203 {
 		t.Fatalf("btr register: %x %v", c.Regs, err)
+	}
+}
+
+func TestRotateThroughCarry(t *testing.T) {
+	for _, tc := range []struct{ value, flags, result, want uint64 }{
+		{2, 0x247, 1<<63 | 1, 0xa46},
+		{1<<63 | 1, 0x246, 1 << 62, 0xa47},
+		{1 << 63, 0xa47, 3 << 62, 0x246},
+	} {
+		c := New(code{0x48, 0xd1, 0xda, 0x0f, 5}, 0, 0, 2)
+		c.flags, c.Regs[RDX] = tc.flags, tc.value
+		if err := c.Run(); err != nil || c.Regs[RDX] != tc.result || c.flags != tc.want {
+			t.Fatalf("rcr %+v: %x %x %v", tc, c.Regs[RDX], c.flags, err)
+		}
 	}
 }
 

@@ -205,6 +205,24 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		dst.write(result)
 	case x86asm.ROL, x86asm.ROR:
 		c.rotate(dst, value, inst.Op == x86asm.ROL)
+	case x86asm.RCR:
+		width := uint64(bits.Len64(dst.mask))
+		count := value & (max(width, 32) - 1)
+		n := count % (width + 1)
+		v := dst.read()
+		if n == 0 {
+			dst.write(v)
+			break
+		}
+		result := v>>n | (c.flags&1)<<(width-n) | v<<(width+1-n)
+		dst.write(result & dst.mask)
+		c.flags = c.flags&^1 | (v>>(n-1))&1
+		if count == 1 {
+			c.flags &^= overflowFlag
+			if (result^(result<<1))&(1<<(width-1)) != 0 {
+				c.flags |= overflowFlag
+			}
+		}
 	case x86asm.SAR, x86asm.SHR, x86asm.SHL:
 		c.shift(dst, value, inst.Op)
 	case x86asm.CMP, x86asm.SUB, x86asm.ADD, x86asm.SBB, x86asm.ADC:
