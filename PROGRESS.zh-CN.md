@@ -6,7 +6,7 @@
 
 ## 已验证
 
-- **文件重定向。** Windows 10.0.26100 x64 上的 Alpine shell 完成文件创建、子进程截断、父进程追加和读回，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50202788828)一致。标准输出为 `LXNT!\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 覆盖 20 个 ELF、9 个静态 BusyBox 和 6 个 Alpine 用例。
+- **文件重定向。** Windows 10.0.26100 x64 上的 Alpine shell 完成文件创建、子进程截断、父进程追加和读回，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50203029095)一致。标准输出为 `LXNT!\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 覆盖 20 个 ELF、9 个静态 BusyBox 和 6 个 Alpine 用例。
 - **内建命令管道。** Windows x64 上的 Go 解释器运行两个 Alpine shell 子进程，结果与 [Linux 观测](https://github.com/Sanjeever/lxnt/actions/runs/50202331804)一致。`printf` 通过管道将 `LXNT\n` 交给 `read`，重定向到标准错误后恢复标准输出并写入 `done\n`，退出 37。[进程用例](test/fixtures/process.s)验证独立内存、描述符生命周期、EOF 和等待状态。
 - **Shell 与 RELRO。** Windows 10.0.26100 x64 上的 Go 解释器执行 Alpine `sh -c 'printf "LXNT\n" && exit 37'`，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50200979398)一致。标准输出为 `LXNT\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 检查 musl 两段只读区（4 KiB 和 16 KiB）和 ELF 用例，覆盖 mprotect、F_GETFL、getcwd 和 getppid。
 - **动态 echo。** [运行 50196719926](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) 在 Windows x64 上通过 musl 运行 Alpine 3.22.8 BusyBox。普通、无参数和 UTF-8 三组 echo 均与 Linux 一致，退出 0，标准错误和诊断文件为空。运行 `./verify.ps1 -Full` 可复测。

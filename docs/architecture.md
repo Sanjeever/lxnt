@@ -34,7 +34,13 @@ Local ELF or OCI process configuration
 
 When the backend stops for `write(1, buf, n)`, the ABI layer looks up guest descriptor 1 and obtains readable bytes through the guest memory interface. The Windows adapter writes to the configured output stream. The ABI layer returns the number of bytes written or a Linux error. The backend resumes the guest at the next instruction.
 
-Start with a single guest task and explicit output streams. Before accepting third-party workloads, evaluate a restricted worker process with a separate supervisor. Measure any cross-process cost on the syscall path. See [security](security.md) and [execution backends](execution-backends.md).
+## Guest processes
+
+The runner executes one guest task at a time. On fork it copies the CPU state and mapped bytes, then runs the child until exit. The parent resumes with the child PID. The Linux layer retains the exit status until wait4. All tasks in one invocation draw from the same instruction budget. A child fault stops the run with a diagnostic.
+
+Parent and child have separate descriptor tables. Entries refer to shared open files, including their offsets and pipe endpoints. Each invocation has its own in-memory root. Children can create files that the parent reads, while imported snapshots stay read-only. The [ABI reference](linux-abi.md) lists limits on forks, pipe capacity and file storage.
+
+Before accepting third-party workloads, evaluate a restricted worker process with a separate supervisor. Measure any cross-process cost on the syscall path. See [security](security.md) and [execution backends](execution-backends.md).
 
 ## From runner to engine
 
