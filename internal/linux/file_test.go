@@ -26,6 +26,32 @@ func TestGuestOwnerAccess(t *testing.T) {
 	}
 }
 
+func TestGuestDirectoryChown(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "tmp\x00alias\x00image\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{{Name: "alias", Link: "tmp"}, {Name: "image", Directory: true, Owner: &Owner{}, Mode: 0755}})
+	if task.mkdir(0, 0700) != 0 {
+		t.Fatal("mkdir")
+	}
+	change := func(path, uid, gid uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 92, cpu.RDI: path, cpu.RSI: uid, cpu.RDX: gid}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("chown: %d, %v", int64(r[cpu.RAX]), err)
+		}
+	}
+	change(4, 101, 0xffffffff, 0)
+	change(0, ^uint64(0), 42, 0)
+	change(10, 101, 42, enosys)
+	task.uid = 101
+	change(0, 102, 42, eperm)
+	if task.stat(0, 32) != 0 || binary.LittleEndian.Uint32(mem[60:]) != 101 ||
+		binary.LittleEndian.Uint32(mem[64:]) != 42 || task.chdir(0) != 0 || *task.Files[1].Owner != (Owner{}) {
+		t.Fatal("directory ownership or access")
+	}
+}
+
 func TestGuestMkdir(t *testing.T) {
 	mem := make(data, 256)
 	task := NewTask(mem, io.Discard, io.Discard)

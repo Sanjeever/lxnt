@@ -19,6 +19,7 @@ type File struct {
 	Created    bool
 	Mode       uint32
 	nullDevice bool
+	tempDir    bool
 }
 
 type Owner struct {

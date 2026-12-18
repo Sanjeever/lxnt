@@ -79,7 +79,7 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 	if node == 0 {
 		return enospc
 	}
-	f := File{Name: name, Directory: true, Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
+	f := File{Name: name, Directory: true, tempDir: true, Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
 	if parentNode := findNode(t.Files, dir); parentNode != 0 {
 		d := t.Files[parentNode-1]
 		if d.Mode&0o2000 != 0 && d.Owner != nil {
@@ -91,6 +91,29 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 		t.Files = append(t.Files, File{})
 	}
 	t.Files[node-1] = f
+	return 0
+}
+
+func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
+	node, _, errno := t.lookup(addr)
+	if errno != 0 {
+		return errno
+	}
+	if node == 0 || !t.Files[node-1].tempDir {
+		return enosys
+	}
+	f := &t.Files[node-1]
+	owner := *f.Owner
+	if uid != ^uint32(0) {
+		owner.UID = uid
+	}
+	if gid != ^uint32(0) {
+		owner.GID = gid
+	}
+	if t.uid != 0 && (f.Owner.UID != t.uid || owner.UID != t.uid || owner.GID != f.Owner.GID && owner.GID != t.gid) {
+		return eperm
+	}
+	f.Owner = &owner
 	return 0
 }
 
