@@ -18,6 +18,7 @@ type File struct {
 	Executable bool
 	Created    bool
 	Mode       uint32
+	nullDevice bool
 }
 
 type Owner struct {
@@ -128,7 +129,8 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		}
 		f := &t.Files[node-1]
 		perm := f.Access()
-		if (flags&3 != 0 || flags&truncate != 0) && (!f.Created || perm&2 == 0) || flags&3 != 1 && perm&4 == 0 {
+		writable := (f.Created || f.nullDevice) && perm&2 != 0
+		if flags&(3|truncate) != 0 && !writable || flags&3 != 1 && perm&4 == 0 {
 			return eacces
 		}
 		kind = fileFD
@@ -154,7 +156,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 			}
 		}
 		t.FilesChanged = true
-	} else if flags&truncate != 0 {
+	} else if flags&truncate != 0 && !t.Files[node-1].nullDevice {
 		f := &t.Files[node-1]
 		t.FilesChanged = t.FilesChanged || len(f.Data) != 0
 		t.written -= len(f.Data)
@@ -273,6 +275,8 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 			}
 			if f.Directory {
 				kind = 4
+			} else if f.nullDevice {
+				kind = 2
 			} else if f.Link != "" {
 				kind = 10
 			}

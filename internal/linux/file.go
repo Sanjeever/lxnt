@@ -15,6 +15,18 @@ const MaxWritten = 16 << 20
 const MaxFiles = 4096
 const MaxVolumeFiles = 256
 
+// 仅在镜像已有 /dev 目录且挂载点空缺时提供来宾设备，保留原有节点和链接。
+func MountNull(files []File) ([]File, error) {
+	dev := findNode(files, "dev")
+	if dev == 0 || !files[dev-1].Directory || findNode(files, "dev/null") != 0 {
+		return files, nil
+	}
+	if len(files) >= MaxFiles {
+		return nil, fmt.Errorf("no guest file slot for /dev/null")
+	}
+	return append(files, File{Name: "dev/null", Mode: 0666, Owner: &Owner{}, nullDevice: true}), nil
+}
+
 func (t *Task) canCreate(name string) int64 {
 	if dir := parent(name); dir != "" {
 		if t.SyncVolume != nil && t.VolumeDir == "" {

@@ -24,6 +24,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 
 ## First behaviors
 
+For OCI runs, an existing `/dev` directory gets a guest [null device](https://man7.org/linux/man-pages/man4/null.4.html) at `/dev/null` if that name is free. This character device (1, 3) consumes one file slot, returns EOF on read and discards writes without opening a host device.
+
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |

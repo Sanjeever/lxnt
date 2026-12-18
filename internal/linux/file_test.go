@@ -11,6 +11,51 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestNullDevice(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "/dev/null\x00alias\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	files, err := MountNull([]File{
+		{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755},
+		{Name: "alias", Link: "dev/null"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.LoadFiles(files)
+	if task.open(0, 0x241, 0666) != 3 || task.dup2(3, 2) != 2 || task.close(3) != 0 || task.open(10, 0, 0) != 3 {
+		t.Fatal("redirect stderr and open device via symlink")
+	}
+	if n, err := task.write(2, 0, 9); n != 9 || err != nil || task.FilesChanged || task.written != 0 {
+		t.Fatalf("discard: %d, %v", n, err)
+	}
+	if n, err := task.read(3, 0, 9); n != 0 || err != nil {
+		t.Fatalf("expected EOF: %d, %v", n, err)
+	}
+	if n, _ := task.write(3, 0, 1); n != ebadf {
+		t.Fatal("write to read-only descriptor")
+	}
+	if task.stat(0, 32) != 0 || binary.LittleEndian.Uint32(mem[56:]) != 0o020666 ||
+		binary.LittleEndian.Uint64(mem[72:]) != 0x103 || binary.LittleEndian.Uint64(mem[80:]) != 0 {
+		t.Fatal("expected empty character device 1:3")
+	}
+	if got := task.mmap([6]uint64{0, 4096, 1, 2, 3}); got != enodev {
+		t.Fatalf("device mapping returned %d", got)
+	}
+}
+
+func TestNullMountBoundaries(t *testing.T) {
+	files := make([]File, MaxFiles)
+	files[0] = File{Name: "dev", Directory: true}
+	if _, err := MountNull(files); err == nil {
+		t.Fatal("mounted beyond the guest file limit")
+	}
+	files[1] = File{Name: "dev/null", Link: "/target"}
+	if got, err := MountNull(files[:2]); err != nil || len(got) != 2 || got[1].Link != "/target" {
+		t.Fatal("existing dev/null was replaced")
+	}
+}
+
 func TestMountedVolume(t *testing.T) {
 	mem := data("work/item\x00outside\x00work\x00/\x00")
 	task := NewTask(mem, io.Discard, io.Discard)

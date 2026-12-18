@@ -65,6 +65,10 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 			files[i].Data = bytes.Clone(f.Data)
 		}
 	}
+	files, err = linux.MountNull(files)
+	if err != nil {
+		return 0, err
+	}
 	o.volumeDir = p.VolumeDir
 	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, stdin, stdout, stderr)
 	return status, err

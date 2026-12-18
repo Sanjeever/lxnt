@@ -364,6 +364,9 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		}
 		entry := t.fds[fd]
 		f := &t.Files[entry.node-1]
+		if f.nullDevice {
+			return enodev
+		}
 		if entry.flags&3 == 1 || prot&4 != 0 && !f.Executable {
 			return eacces
 		}
@@ -634,7 +637,14 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 			return t.writeStream(t.fds[fd].openFile, vectors)
 		}
 	case fileFD:
-		return t.writeFile(t.fds[fd].openFile, vectors), nil
+		entry := t.fds[fd]
+		if !t.Files[entry.node-1].nullDevice {
+			return t.writeFile(entry.openFile, vectors), nil
+		}
+		if entry.flags&3 == 0 {
+			return ebadf, nil
+		}
+		dst = io.Discard
 	case pipeWriteFD:
 		return t.writePipe(t.fds[fd].openFile, vectors)
 	case stdoutFD:

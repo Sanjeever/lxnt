@@ -240,6 +240,9 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		if file.Directory {
 			kind = 0o040000
 			le.PutUint64(buf[16:], 2)
+		} else if file.nullDevice {
+			kind = 0o020000
+			le.PutUint64(buf[40:], 0x103)
 		} else if file.Link != "" {
 			kind = 0o120000
 			size = int64(len(file.Link))
