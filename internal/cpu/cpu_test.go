@@ -58,6 +58,14 @@ func TestResume(t *testing.T) {
 	}
 }
 
+func TestByteSwap(t *testing.T) {
+	c := New(code{0x41, 0x0f, 0xc8, 0x48, 0x0f, 0xc8, 0x0f, 5}, 0, 64, 3)
+	c.Regs[R8], c.Regs[RAX], c.flags = 0xdeadbeef12345678, 0x0123456789abcdef, 0x247
+	if err := c.Run(); err != nil || c.Regs[R8] != 0x78563412 || c.Regs[RAX] != 0xefcdab8967452301 || c.Regs[R11] != 0x247 {
+		t.Fatalf("bswap registers %x: %v", c.Regs, err)
+	}
+}
+
 func TestReplace(t *testing.T) {
 	c := New(code{0x0f, 5}, 0, 64, 2)
 	if err := c.Run(); err != nil {
@@ -541,6 +549,34 @@ func TestShifts(t *testing.T) {
 		c.Regs[RAX], c.Regs[RCX] = tc.input, 31
 		if err := c.Run(); err != nil || c.Regs[RAX] != tc.result || c.Regs[R11] != tc.flags {
 			t.Errorf("%x: rax %#x, flags %#x, %v", tc.insn, c.Regs[RAX], c.Regs[R11], err)
+		}
+	}
+}
+
+func TestSignedDivision64(t *testing.T) {
+	for _, tc := range []struct{ a, b, q, r int64 }{
+		{-9, 4, -2, -1}, {9, -4, -2, 1}, {-9, -4, 2, -1},
+		{-1 << 63, 1, -1 << 63, 0}, {-1 << 63, -1 << 63, 1, 0},
+	} {
+		c := New(code{0x48, 0x99, 0x48, 0xf7, 0xf9, 0x0f, 5}, 0, 0, 3)
+		c.Regs[RAX], c.Regs[RCX] = uint64(tc.a), uint64(tc.b)
+		if err := c.Run(); err != nil || int64(c.Regs[RAX]) != tc.q || int64(c.Regs[RDX]) != tc.r {
+			t.Errorf("%+v: %x, %v", tc, c.Regs, err)
+		}
+	}
+	c := New(code{0x48, 0xf7, 0xf9, 0x0f, 5}, 0, 0, 2)
+	c.Regs[RDX], c.Regs[RCX] = 1, 3
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0x5555555555555555 || c.Regs[RDX] != 1 {
+		t.Fatalf("wide dividend: %x %v", c.Regs, err)
+	}
+	for _, r := range []Registers{
+		{RCX: 0}, {RDX: 1, RCX: 1}, {RAX: 1 << 63, RCX: 1},
+		{RDX: ^uint64(0), RAX: 1 << 63, RCX: ^uint64(0)},
+	} {
+		c := New(code{0x48, 0xf7, 0xf9}, 0, 0, 1)
+		c.Regs = r
+		if err := c.Run(); !errors.Is(err, ErrDivide) || c.IP != 0 || c.Regs != r {
+			t.Fatalf("fault %+v: %x %v", r, c.Regs, err)
 		}
 	}
 }

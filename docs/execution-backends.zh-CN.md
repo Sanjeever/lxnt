@@ -19,6 +19,8 @@
 
 候选后端使用相同的 ELF 测试程序和 ABI 测试。比较冷启动耗时、重复系统调用延迟、计算吞吐和峰值内存，明确记录未支持的情况。模拟器测试为 ABI 提供基准。原生执行与隔离能力分别验收。
 
+BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 位 IDIV。解释器将 RDX:RAX 作为有符号被除数，除数为零或商溢出时保留两个寄存器的原值。
+
 ## 参考项目
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) 探索在 Windows 用户态翻译执行 Linux 程序。

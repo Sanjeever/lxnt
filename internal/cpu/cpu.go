@@ -130,6 +130,16 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.BSWAP:
+			dst, ok := c.register(inst.Args[0])
+			if !ok || dst.mask < 0xffffffff {
+				return unsupported(c.IP, inst)
+			}
+			if dst.mask == 0xffffffff {
+				dst.write(uint64(bits.ReverseBytes32(uint32(dst.read()))))
+			} else {
+				dst.write(bits.ReverseBytes64(dst.read()))
+			}
 		case x86asm.XCHG:
 			if err := c.exchange(inst, next); err != nil {
 				return err
@@ -165,6 +175,8 @@ func (c *CPU) Run() error {
 			}
 		case x86asm.CDQ:
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
+		case x86asm.CQO:
+			c.Regs[RDX] = uint64(int64(c.Regs[RAX]) >> 63)
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
 		case x86asm.BT:
@@ -206,17 +218,22 @@ func (c *CPU) Run() error {
 				c.Regs[RAX], c.Regs[RDX] = bits.Div64(hi, lo, divisor)
 			}
 		case x86asm.IDIV:
-			if inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes != 4 {
+			if inst.DataSize != 32 && inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
-			if reg, ok := c.register(inst.Args[0]); ok && reg.mask != 0xffffffff {
+			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
 			raw, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
-			if err := c.divide32(int64(int32(raw))); err != nil {
+			if inst.DataSize == 64 {
+				err = c.divide64(raw)
+			} else {
+				err = c.divide32(int64(int32(raw)))
+			}
+			if err != nil {
 				return err
 			}
 		case x86asm.SYSCALL:
@@ -318,6 +335,38 @@ func (c *CPU) Run() error {
 		c.IP = next
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
+}
+
+func (c *CPU) divide64(divisor uint64) error {
+	if divisor == 0 {
+		return fmt.Errorf("%w at %#x: zero divisor", ErrDivide, c.IP)
+	}
+	hi, lo := c.Regs[RDX], c.Regs[RAX]
+	negative := int64(hi) < 0
+	negQuotient := negative != (int64(divisor) < 0)
+	if negative {
+		var borrow uint64
+		lo, borrow = bits.Sub64(0, lo, 0)
+		hi, _ = bits.Sub64(0, hi, borrow)
+	}
+	if int64(divisor) < 0 {
+		divisor = -divisor
+	}
+	if hi >= divisor {
+		return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
+	}
+	q, r := bits.Div64(hi, lo, divisor)
+	if q > 1<<63 || q == 1<<63 && !negQuotient {
+		return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
+	}
+	if negQuotient {
+		q = -q
+	}
+	if negative {
+		r = -r
+	}
+	c.Regs[RAX], c.Regs[RDX] = q, r
+	return nil
 }
 
 func (c *CPU) divide32(divisor int64) error {

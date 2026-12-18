@@ -19,6 +19,8 @@ The subset covers 8/16/32/64-bit MOV, XCHG, CMP, XOR, AND, OR, ADD, SUB, ADC, SB
 
 Use the same ELF fixtures and ABI tests across candidates. Compare cold startup, repeated syscall latency, compute throughput and peak memory. Record unsupported cases explicitly. An emulator pass establishes a reference for the ABI. Native execution and isolation each require their own evidence.
 
+The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit IDIV. The interpreter divides the signed RDX:RAX pair and preserves both registers on division by zero or quotient overflow.
+
 ## Prior work
 
 - [Foreign Linux](https://github.com/wishstudio/flinux) explores user-mode translation on Windows.
