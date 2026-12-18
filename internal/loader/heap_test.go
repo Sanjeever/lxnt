@@ -5,6 +5,51 @@ import (
 	"testing"
 )
 
+func TestPrivateReservation(t *testing.T) {
+	m := &Memory{heapBase: pageSize, brk: pageSize}
+	const size = 512 << 20
+	if _, ok := m.MapAnonymous(0, maxReservation+1, false, false, false); ok {
+		t.Fatal("oversized reservation")
+	}
+	base, ok := m.MapAnonymous(0, size, false, false, false)
+	if !ok || len(m.regions) != 1 || m.Read(base, make([]byte, 1)) == nil || m.Write(base+size-1, []byte{1}) == nil {
+		t.Fatal("expected an inaccessible sparse reservation")
+	}
+	if _, ok := m.MapSharedAnonymous(0, size, false, false, false); ok {
+		t.Fatal("oversized shared memory")
+	}
+	if _, ok := m.MapFile(0, size, false, false, false, false, nil); ok {
+		t.Fatal("oversized file mapping")
+	}
+	if addr, ok := m.MapAnonymous(0, pageSize, true, true, false); !ok || addr+pageSize != base {
+		t.Fatal("overlapping allocation")
+	}
+	mid := base + size/2
+	if m.Protect(base, size, true, true) || m.Write(base, []byte{1}) == nil {
+		t.Fatal("protection bypassed budget")
+	}
+	if _, ok := m.MapAnonymous(mid, maxDynamicPages*pageSize, true, true, true); ok ||
+		m.Write(mid, []byte{1}) == nil || m.dynamicPages != 2 {
+		t.Fatal("fixed mapping bypassed budget or damaged reservation")
+	}
+	if !m.Protect(mid, pageSize, true, true) || m.Write(mid, []byte{3}) != nil || m.Write(mid-1, []byte{4}) == nil || m.Write(mid+pageSize, []byte{4}) == nil {
+		t.Fatal("partial activation")
+	}
+	child := m.Fork()
+	if !child.Unmap(base+pageSize, pageSize) || child.Protect(base+pageSize, pageSize, true, true) || !m.Protect(base+pageSize, pageSize, true, true) {
+		t.Fatal("fork or unmap changed parent reservation")
+	}
+	if addr, ok := child.MapAnonymous(mid+2*pageSize, pageSize, true, true, true); !ok || addr != mid+2*pageSize || child.Write(addr, []byte{1}) != nil || m.Write(addr, []byte{1}) == nil {
+		t.Fatal("fixed replacement")
+	}
+	if !child.Protect(mid+pageSize, pageSize, true, true) || !child.Protect(base+size-pageSize, pageSize, true, true) {
+		t.Fatal("lost either side of replacement")
+	}
+	if !m.Unmap(base, size) || m.dynamicPages != 1 || len(m.regions) != 1 {
+		t.Fatal("unmap leaked reservation")
+	}
+}
+
 func TestDemandZeroPages(t *testing.T) {
 	m := &Memory{heapBase: pageSize}
 	base, ok := m.MapAnonymous(pageSize, 3*pageSize, true, true, true)

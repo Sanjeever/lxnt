@@ -8,6 +8,16 @@ import (
 
 const maxDynamicPages = (64 << 20) / pageSize
 
+// 每个不可访问的预留区间占一个动态页额度。获得访问权限后按实际页数计费。
+const maxReservation = 1 << 30
+
+func (r region) end() uint64 {
+	if r.reservedEnd != 0 {
+		return r.reservedEnd
+	}
+	return r.base + uint64(len(r.data))
+}
+
 // 动态页在首次写入前共用只读零页或导入文件中的完整页。
 var zeroPage [pageSize]byte
 
@@ -26,7 +36,7 @@ func (m *Memory) Brk(addr uint64) uint64 {
 	switch {
 	case to > from:
 		i := m.pageIndex(from)
-		if m.regions[i].base < to || !m.replacePages(i, i, from, to, elf.PF_R|elf.PF_W) {
+		if i < len(m.regions) && m.regions[i].base < to || !m.replacePages(from, to, elf.PF_R|elf.PF_W, true) {
 			return m.brk
 		}
 	case to < from:
@@ -36,15 +46,38 @@ func (m *Memory) Brk(addr uint64) uint64 {
 	return addr
 }
 
-func (m *Memory) replacePages(first, end int, from, to uint64, flags elf.ProgFlag) bool {
-	count := int((to - from) / pageSize)
+// 固定映射和解除映射都可切开预留区间。配额不足时保留原映射。
+func (m *Memory) replacePages(from, to uint64, flags elf.ProgFlag, mapData bool) bool {
+	first, end := m.pageIndex(from), m.pageIndex(to)
+	var left, right region
+	count := 0
+	if first > 0 && m.regions[first-1].reservedEnd > from {
+		first--
+		left = region{base: m.regions[first].base, reservedEnd: from}
+		count++
+	}
+	if end > first && m.regions[end-1].reservedEnd > to {
+		right = region{base: to, reservedEnd: m.regions[end-1].reservedEnd}
+		count++
+	}
+	if mapData {
+		count += int((to - from) / pageSize)
+	}
 	delta := count - (end - first)
 	if delta > maxDynamicPages-m.dynamicPages {
 		return false
 	}
-	pages := make([]region, count)
-	for i := range pages {
-		pages[i] = region{base: from + uint64(i)*pageSize, flags: flags, data: zeroPage[:], copyOnWrite: true}
+	pages := make([]region, 0, count)
+	if left.reservedEnd != 0 {
+		pages = append(pages, left)
+	}
+	if mapData {
+		for at := from; at < to; at += pageSize {
+			pages = append(pages, region{base: at, flags: flags, data: zeroPage[:], copyOnWrite: true})
+		}
+	}
+	if right.reservedEnd != 0 {
+		pages = append(pages, right)
 	}
 	m.regions = slices.Replace(m.regions, first, end, pages...)
 	m.dynamicPages += delta
@@ -53,8 +86,12 @@ func (m *Memory) replacePages(first, end int, from, to uint64, flags elf.ProgFla
 
 // MapAnonymous 在静态映像和栈之间分配。固定映射只能替换动态页。
 func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
+	return m.mapDynamic(addr, length, read, write, fixed, !fixed && !read && !write)
+}
+
+func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve bool) (uint64, bool) {
 	const top = stackTop - stackSize
-	if length == 0 || length > maxDynamicPages*pageSize {
+	if length == 0 || length > maxReservation || !reserve && length > maxDynamicPages*pageSize {
 		return 0, false
 	}
 	size := pageEnd(length)
@@ -66,11 +103,10 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 		// 自高地址向下找空闲区间，为堆向上增长保留空间。
 		ceiling := uint64(top)
 		for i := m.pageIndex(top) - 1; i >= 0 && m.regions[i].base >= m.heapBase; i-- {
-			base := m.regions[i].base
-			if ceiling-(base+pageSize) >= size {
+			if ceiling-m.regions[i].end() >= size {
 				break
 			}
-			ceiling = base
+			ceiling = m.regions[i].base
 		}
 		if ceiling-m.heapBase < size {
 			return 0, false
@@ -78,7 +114,13 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 		addr = ceiling - size
 	}
 	end := addr + size
-	if !m.replacePages(m.pageIndex(addr), m.pageIndex(end), addr, end, dataFlags(read, write)) {
+	if reserve {
+		if m.dynamicPages == maxDynamicPages {
+			return 0, false
+		}
+		m.regions = slices.Insert(m.regions, m.pageIndex(addr), region{base: addr, reservedEnd: end})
+		m.dynamicPages++
+	} else if !m.replacePages(addr, end, dataFlags(read, write), true) {
 		return 0, false
 	}
 	return addr, true
@@ -86,7 +128,7 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 
 // 每个共享页独立分配，fork 后共享数据，权限和映射仍归各自的地址空间。
 func (m *Memory) MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
-	base, ok := m.MapAnonymous(addr, length, read, write, fixed)
+	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)
 	if !ok {
 		return 0, false
 	}
@@ -102,7 +144,7 @@ func (m *Memory) MapSharedAnonymous(addr, length uint64, read, write, fixed bool
 
 // MapFile 要求 data 是不可变快照。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
 func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool) {
-	base, ok := m.MapAnonymous(addr, length, read, write, fixed)
+	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)
 	if !ok {
 		return 0, false
 	}
@@ -162,11 +204,25 @@ func (m *Memory) Protect(addr, length uint64, read, write bool) bool {
 	}
 	end := pageEnd(addr + length)
 	first := m.splitAt(addr)
-	last := m.splitAt(end)
-	for i := first; i < last; i++ {
+	m.splitAt(end)
+	if first > 0 && m.regions[first-1].reservedEnd > addr {
+		first--
+	}
+	for i := first; addr < end && i < len(m.regions); i++ {
 		r := &m.regions[i]
 		if r.base&^(pageSize-1) > addr {
 			return false
+		}
+		if r.reservedEnd != 0 {
+			stop := min(end, r.reservedEnd)
+			if read || write {
+				if !m.replacePages(addr, stop, dataFlags(read, write), true) {
+					return false
+				}
+				i = m.pageIndex(stop) - 1
+			}
+			addr = stop
+			continue
 		}
 		if !r.pastEOF {
 			r.flags = dataFlags(read, write)
@@ -181,8 +237,7 @@ func (m *Memory) Unmap(addr, length uint64) bool {
 	if length == 0 || addr%pageSize != 0 || addr < m.heapBase || addr >= top || length > top-addr {
 		return false
 	}
-	m.removePages(m.pageIndex(addr), m.pageIndex(pageEnd(addr+length)))
-	return true
+	return m.replacePages(addr, pageEnd(addr+length), 0, false)
 }
 
 func (m *Memory) removePages(first, end int) {

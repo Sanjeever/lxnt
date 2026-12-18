@@ -23,6 +23,7 @@ type Memory struct {
 }
 
 type region struct {
+	reservedEnd uint64       // 私有匿名 PROT_NONE 区间的排他上界，尚无可访问页
 	base        uint64       // 区域起始来宾地址
 	flags       elf.ProgFlag // 当前地址空间内的读写执行权限
 	data        []byte       // 区域对应的存储
@@ -134,7 +135,7 @@ func (m *Memory) WritablePrefix(addr uint64, size int) int {
 func (m *Memory) span(addr uint64, size int, access elf.ProgFlag) (int, int) {
 	first := sort.Search(len(m.regions), func(i int) bool {
 		r := &m.regions[i]
-		return r.base+uint64(len(r.data)) > addr
+		return r.end() > addr
 	})
 	n := 0
 	for i := first; n < size; i++ {
