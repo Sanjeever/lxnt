@@ -11,6 +11,34 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestOpenStandardOutputLinks(t *testing.T) {
+	var out, errout bytes.Buffer
+	task := NewTask(data("log\x00/dev/stdout\x00/dev/stderr\x00"), &out, &errout)
+	task.LoadFiles([]File{
+		{Name: "dev", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "log", Link: "/dev/stderr"},
+	})
+	if task.open(0, 0x80441, 0644) != 3 || task.fcntl(3, 1, 0) != 1 ||
+		task.dup2(1, 2) != 2 || task.open(16, 1, 0) != 4 || task.open(4, 1, 0) != 5 {
+		t.Fatal("open output links before and after redirect")
+	}
+	for fd := uint32(3); fd <= 5; fd++ {
+		if n, err := task.write(fd, 0, 3); n != 3 || err != nil {
+			t.Fatalf("write fd %d: %d, %v", fd, n, err)
+		}
+	}
+	if errout.String() != "log" || out.String() != "loglog" || task.FilesChanged {
+		t.Fatalf("stdout %q, stderr %q", out.String(), errout.String())
+	}
+	if task.close(2) != 0 || task.open(0, 0x41, 0644) != enoent || task.open(4, 0x10000, 0) != enotdir {
+		t.Fatal("closed output or directory lookup")
+	}
+	task.Files = append(task.Files, File{Name: "dev/stdout"})
+	if task.open(4, 1, 0) != eacces {
+		t.Fatal("bypassed an existing read-only node")
+	}
+}
+
 func TestNullDevice(t *testing.T) {
 	mem := make(data, 256)
 	copy(mem, "/dev/null\x00alias\x00")

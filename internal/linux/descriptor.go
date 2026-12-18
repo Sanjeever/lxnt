@@ -92,7 +92,27 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		flags&3 == 3 || flags&create != 0 && flags&directory != 0 {
 		return einval
 	}
+	openFlags := flags&^(cloexecFlag|create|truncate) | largefileFlag
 	node, missing, errno := t.lookup(addr)
+	// 路径解析已检查 /dev 和所有中间链接。已有镜像节点优先，缺失时按当前来宾描述符打开流。
+	if missing == "dev/stdout" || missing == "dev/stderr" {
+		fd := uint32(1)
+		if missing == "dev/stderr" {
+			fd = 2
+		}
+		kind := t.descriptor(fd)
+		if kind == closedFD {
+			return enoent
+		}
+		if flags&directory != 0 {
+			return enotdir
+		}
+		if flags&3 != 1 || kind != stdoutFD && kind != stderrFD {
+			return enosys
+		}
+		file := &openFile{kind: kind, flags: openFlags}
+		return t.install(0, file, flags&cloexecFlag != 0)
+	}
 	if errno != 0 && (missing == "" || flags&create == 0) {
 		return errno
 	}
@@ -139,7 +159,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	} else if node != 0 && t.Files[node-1].Access()&4 == 0 {
 		return eacces
 	}
-	file := &openFile{kind: kind, node: node, flags: flags&^(cloexecFlag|create|truncate) | largefileFlag}
+	file := &openFile{kind: kind, node: node, flags: openFlags}
 	fd := t.install(0, file, flags&cloexecFlag != 0)
 	if fd < 0 {
 		return fd

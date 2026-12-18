@@ -26,6 +26,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 
 For OCI runs, an existing `/dev` directory gets a guest [null device](https://man7.org/linux/man-pages/man4/null.4.html) at `/dev/null` if that name is free. This character device (1, 3) consumes one file slot, returns EOF on read and discards writes without opening a host device.
 
+In that directory, `open` can reopen the current guest output streams for writing through `/dev/stdout` and `/dev/stderr`. Existing image entries take precedence. Closed descriptors return ENOENT. Streams redirected to other descriptor types and general `/proc/self/fd` lookup remain unsupported.
+
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
