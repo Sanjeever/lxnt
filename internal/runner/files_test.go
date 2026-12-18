@@ -9,6 +9,39 @@ import (
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
+func TestBindAtImageFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(path, []byte("mounted"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root := []linux.File{
+		{Name: "web", Directory: true},
+		{Name: "web/index.html", Data: []byte("image")},
+		{Name: "link", Link: "web/index.html"},
+		{Name: "app", Executable: true},
+	}
+	for _, target := range []string{"web/index.html", "/", "/web/", "/web/../app", "/missing", "/link", "/app", "/web"} {
+		if _, h, err := BindAt(path, target, root); err == nil {
+			h.Close()
+			t.Fatalf("accepted %q", target)
+		}
+	}
+	files, closer, err := BindAt(path, "/web/index.html", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	f := files[1]
+	if f.Source == nil || f.Name != "web/index.html" || f.Created || f.Executable || f.Mode != 0444 ||
+		len(f.Data) != 0 || string(root[1].Data) != "image" || root[1].Source != nil {
+		t.Fatal("mount changed the underlying image or allowed writes")
+	}
+	var buf [7]byte
+	if n, err := f.Source.ReadAt(buf[:], 0); n != len(buf) || err != nil || string(buf[:]) != "mounted" {
+		t.Fatalf("read bound page: %q %v", buf, err)
+	}
+}
+
 func TestBindLiveFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data")
 	if err := os.WriteFile(path, []byte("first"), 0600); err != nil {

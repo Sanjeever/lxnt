@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
@@ -55,6 +56,38 @@ func (files boundFiles) Close() error {
 		err = errors.Join(err, f.Close())
 	}
 	return err
+}
+
+// BindAt 按来宾绝对路径覆盖已有普通文件。目标只与镜像条目比较，不参与宿主路径解析。
+func BindAt(path, target string, files []linux.File) ([]linux.File, io.Closer, error) {
+	if target == "" {
+		return Bind(path, files)
+	}
+	name, absolute := strings.CutPrefix(target, "/")
+	if !absolute || name == "" {
+		return nil, nil, fmt.Errorf("expected an absolute guest file path, got %q", target)
+	}
+	for i, file := range files {
+		if name != file.Name {
+			continue
+		}
+		if file.Directory || file.Link != "" || file.HardLink != nil || file.Executable || file.Source != nil || file.Created {
+			break
+		}
+		f, err := openRegular(path, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		space := int64(16 << 20)
+		src := &boundFile{File: f, space: &space}
+		if _, err := src.Size(); err != nil {
+			return nil, nil, errors.Join(err, f.Close())
+		}
+		root := slices.Clone(files)
+		root[i] = linux.File{Name: file.Name, Source: src, Mode: 0444, Owner: file.Owner}
+		return root, f, nil
+	}
+	return nil, nil, fmt.Errorf("expected an existing non-executable image file at %q", target)
 }
 
 func Bind(path string, files []linux.File) ([]linux.File, io.Closer, error) {

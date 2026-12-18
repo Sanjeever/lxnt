@@ -28,9 +28,9 @@ func run(args []string) int {
 		defer f.Close()
 		diag = f
 	}
-	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--image-user] [--state dir [--log-limit bytes]] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
+	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--image-user] [--state dir [--log-limit bytes]] [--bind path [--bind-target guest_path]] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
-		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--image-user] [--state 目录 [--log-limit 字节数]] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
+		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--image-user] [--state 目录 [--log-limit 字节数]] [--bind 路径 [--bind-target 来宾路径]] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
 		usage += "\n     lxnt signal HUP|QUIT <状态目录>\n     lxnt api (--listen 端口 | --pipe) [--state 目录]\n     lxnt api --pipe --image 名称@sha256:<摘要> <镜像目录>"
 	} else {
 		usage += "\n       lxnt signal HUP|QUIT <state-dir>\n       lxnt api (--listen port | --pipe) [--state dir]\n       lxnt api --pipe --image name@sha256:<hash> <layout>"
@@ -84,7 +84,7 @@ func run(args []string) int {
 		return 125
 	}
 	image := args[0] == "run"
-	var digest, state, bind, volume string
+	var digest, state, bind, bindTarget, volume string
 	var logLimit uint64
 	args = args[1:]
 	var program runner.Program
@@ -102,7 +102,7 @@ options:
 			args = args[1:]
 			continue
 		case "--instructions", "--publish":
-		case "--state", "--digest", "--bind", "--volume", "--log-limit":
+		case "--state", "--digest", "--bind", "--bind-target", "--volume", "--log-limit":
 			if !image {
 				fmt.Fprintln(diag, usage)
 				return 125
@@ -139,6 +139,12 @@ options:
 				return 125
 			}
 			bind = args[1]
+		case "--bind-target":
+			if bindTarget != "" {
+				fmt.Fprintln(diag, usage)
+				return 125
+			}
+			bindTarget = args[1]
 		case "--volume":
 			if volume != "" {
 				fmt.Fprintln(diag, usage)
@@ -193,7 +199,7 @@ options:
 		}
 		args = args[2:]
 	}
-	if len(args) == 0 || image && (len(args) != 1 || digest == "" || logLimit != 0 && state == "") {
+	if len(args) == 0 || image && (len(args) != 1 || digest == "" || logLimit != 0 && state == "" || bindTarget != "" && bind == "") {
 		fmt.Fprintln(diag, usage)
 		return 125
 	}
@@ -207,7 +213,7 @@ options:
 			return 125
 		}
 		if bind != "" {
-			root, handle, err := runner.Bind(bind, p.Files)
+			root, handle, err := runner.BindAt(bind, bindTarget, p.Files)
 			if err != nil {
 				fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)
 				return 125

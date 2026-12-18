@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `--bind-target` with `run --bind` to mount a read-only file over an existing image file, including a web server's index page.
+
 - Queue HUP or QUIT for a running service's guest PID 1 with `lxnt signal`. The existing `stop` command still cancels execution.
 
 - Serve the official nginx 1.28.0 Alpine welcome page through a published loopback port with the original master and worker configuration.
