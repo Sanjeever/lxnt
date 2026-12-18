@@ -39,6 +39,36 @@ _start:
     jne failed
     movw %ax, 4098(%r12)
     andw $0, 4098(%r12)
+    mov $10, %eax
+    lea 4096(%r12), %rdi
+    mov $1, %esi
+    mov $1, %edx
+    syscall
+    test %rax, %rax
+    jne failed
+    mov $228, %eax
+    xor %edi, %edi
+    lea 4096(%r12), %rsi
+    syscall
+    cmp $-14, %rax
+    jne failed
+    cmpq $42, 4096(%r12)
+    jne failed
+    mov $10, %eax
+    lea 4097(%r12), %rdi
+    xor %esi, %esi
+    xor %edx, %edx
+    syscall
+    cmp $-22, %rax
+    jne failed
+    mov $10, %eax
+    lea 4096(%r12), %rdi
+    mov $4096, %esi
+    mov $3, %edx
+    syscall
+    test %rax, %rax
+    jne failed
+    movq $42, 4096(%r12)
     mov $9, %eax
     mov %r12, %rdi
     mov $4096, %esi
@@ -64,6 +94,13 @@ _start:
     jne failed
     add $4096, %r12
     call check_fault
+    mov $10, %eax
+    mov %r12, %rdi
+    mov $4096, %esi
+    mov $1, %edx
+    syscall
+    cmp $-12, %rax
+    jne failed
     mov $22, %edi
     jmp finish
 check_fault:

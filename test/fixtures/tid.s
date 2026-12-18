@@ -6,6 +6,17 @@ _start:
     test %rax, %rax
     jle failed
     mov %rax, %r12
+    mov $110, %eax
+    syscall
+    test %rax, %rax
+    js failed
+    cmp %r12, %rax
+    je failed
+    mov %rax, %r13
+    mov $110, %eax
+    syscall
+    cmp %r13, %rax
+    jne failed
     mov $186, %eax
     syscall
     cmp %r12, %rax

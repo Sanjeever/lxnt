@@ -10,7 +10,7 @@ From a trusted checkout on Windows x64, use PowerShell and Go 1.23.12 or later. 
 | --- | --- |
 | `.\verify.ps1 -Quick` | Unit tests during iteration. Excludes reference and CLI comparisons. |
 | `.\verify.ps1` | Build `.tmp/lxnt.exe`, run unit tests, compare the runner and CLI with 19 Linux fixtures and check malformed input. |
-| `.\verify.ps1 -Full` | Include nine static BusyBox cases and three Alpine echo cases. |
+| `.\verify.ps1 -Full` | Include nine static BusyBox cases and four Alpine cases. |
 | `.\verify.ps1 -Benchmark` | Add the interpreter and CLI startup benchmark to standard checks. Can combine with `-Full`. |
 
 Use `-Verbose` to see individual tests. The verifier sets `CGO_ENABLED=0`, `LXNT_REFERENCE` and `LXNT_CLI` for the run and restores the previous environment. Plain `go test ./...` can skip comparisons. Standard and full verification fail on stale inputs, skipped tests or missing required results.
@@ -39,7 +39,7 @@ Full verification downloads [pinned guests](../test/reference/guests.json) on fi
 
 ## Alpine user space
 
-Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases. The redirected shell pipeline still runs on Linux alone. It writes `LXNT\n` to `result.bin` and exits 37.
+Linux explicitly invokes musl from Alpine 3.22.8 and records both ELF digests. Windows verifies these digests and compares stdout, stderr, exit status and separate diagnostics for three echo cases and `sh -c 'printf "LXNT\n" && exit 37'`. The runner separately checks both musl RELRO requests, read-only pages and the writable byte after each range. The redirected shell pipeline still runs on Linux alone. It writes `LXNT\n` to `result.bin` and exits 37.
 
 ## Differential tests
 

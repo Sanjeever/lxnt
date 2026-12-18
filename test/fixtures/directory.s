@@ -4,6 +4,25 @@ path:
 .text
 .global _start
 _start:
+    sub $4096, %rsp
+    mov $79, %eax
+    mov %rsp, %rdi
+    mov $1, %esi
+    syscall
+    cmp $-34, %rax
+    jne failed
+    mov $79, %eax
+    mov $4096, %esi
+    syscall
+    cmp $2, %rax
+    jl failed
+    cmp $4096, %rax
+    ja failed
+    cmpb $47, (%rsp)
+    jne failed
+    cmpb $0, -1(%rsp,%rax)
+    jne failed
+    add $4096, %rsp
     sub $64, %rsp
     mov $2, %eax
     lea path(%rip), %rdi
@@ -12,6 +31,11 @@ _start:
     test %rax, %rax
     js failed
     mov %eax, %edi
+    mov $72, %eax
+    mov $3, %esi
+    syscall
+    cmp $0x18000, %rax
+    jne failed
     mov $72, %eax
     mov $1, %esi
     syscall

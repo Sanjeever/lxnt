@@ -2,10 +2,11 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 2 · Alpine 用户空间。** 对比动态 BusyBox 与 Linux 的执行结果，推进 shell 启动。
+**Phase 2 · Alpine 用户空间。** 推进 shell 管道和重定向。
 
 ## 已验证
 
+- **Shell 与 RELRO。** Windows 10.0.26100 x64 上的 Go 解释器执行 Alpine `sh -c 'printf "LXNT\n" && exit 37'`，与 [Linux 产物](https://github.com/Sanjeever/lxnt/actions/runs/50200698726)一致。标准输出为 `LXNT\n`，退出 37，标准错误和诊断为空。`./verify.ps1 -Full` 检查 musl 两段只读区（4 KiB 和 16 KiB）和 19 个 ELF 用例，覆盖 mprotect、F_GETFL、getcwd 和 getppid。
 - **动态 echo。** [运行 50196719926](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) 在 Windows x64 上通过 musl 运行 Alpine 3.22.8 BusyBox。普通、无参数和 UTF-8 三组 echo 均与 Linux 一致，退出 0，标准错误和诊断文件为空。运行 `./verify.ps1 -Full` 可复测。
 - **解释器交接。** [运行 50196228798](https://github.com/Sanjeever/lxnt/actions/runs/50196228798) 在 Windows 上通过 19 个 ELF 用例，覆盖 XMM 参数排列、内存压栈与交换、可写 BSS 页尾填充。解释器核对 AT_BASE 后跳转到 AT_ENTRY，主程序核对 AT_PHDR 后退出 24。
 - **Phase 2，Linux。** [运行 50088001550](https://github.com/Sanjeever/lxnt/actions/runs/50088001550) 在 Ubuntu x86-64 上显式调用 Alpine 3.22.8 musl。动态 echo 退出 0。shell 管道创建子进程，将 `LXNT\n` 重定向到 `result.bin`，退出 37。
@@ -15,8 +16,8 @@
 
 ## 下一步
 
-1. 本机两次 musl RELRO 请求均成功。`./verify.ps1 -Full` 检查 4 KiB 和 16 KiB 保护区及其可写边界。待采集 mprotect 错误路径的 Linux 结果。
-2. 对比 Alpine `sh -c 'printf "LXNT\n" && exit 37'` 与 Linux。实现 PSHUFD 和 F_GETFL 后，本机输出 `LXNT\n` 并退出 37。管道执行到 `pipe` 返回 ENOSYS，随后 `close(-1)` 返回 EBADF。
+1. 实现 `pipe` 和描述符复制。管道执行到 `pipe` 返回 ENOSYS，随后 `close(-1)` 的 EBADF 掩盖了原始错误。
+2. 根据 Linux 跟踪结果推进 fork、dup2、wait4、重定向和 execve。分别核对输出字节与子进程状态。
 
 ## 待验证
 
