@@ -10,11 +10,16 @@ type File struct {
 }
 
 type fdEntry struct {
-	kind    descriptor
+	*openFile
 	cloexec bool
-	node    uint16
-	cursor  uint32
-	flags   uint32
+}
+
+// 复制描述符时共享打开文件的偏移和状态，FD_CLOEXEC 仍由各描述符持有。
+type openFile struct {
+	kind   descriptor
+	node   uint16
+	cursor uint32
+	flags  uint32
 }
 
 const (
@@ -35,7 +40,7 @@ const (
 )
 
 func (t *Task) descriptor(fd uint32) descriptor {
-	if fd >= uint32(len(t.fds)) {
+	if fd >= uint32(len(t.fds)) || t.fds[fd].openFile == nil {
 		return closedFD
 	}
 	return t.fds[fd].kind
@@ -67,13 +72,28 @@ func (t *Task) open(addr uint64, flags uint32) int64 {
 	} else if flags&3 != 0 {
 		return eisdir
 	}
-	for fd := range t.fds {
-		if t.fds[fd].kind == closedFD {
-			t.fds[fd] = fdEntry{kind: kind, node: node, cloexec: flags&cloexec != 0, flags: flags&^cloexec | largefile}
+	file := &openFile{kind: kind, node: node, flags: flags&^cloexec | largefile}
+	return t.install(0, file, flags&cloexec != 0)
+}
+
+func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
+	for fd := minFD; fd < uint32(len(t.fds)); fd++ {
+		if t.fds[fd].openFile == nil {
+			t.fds[fd] = fdEntry{file, cloexec}
 			return int64(fd)
 		}
 	}
 	return emfile
+}
+
+func (t *Task) dup2(old, newFD uint32) int64 {
+	if t.descriptor(old) == closedFD || newFD >= uint32(len(t.fds)) {
+		return ebadf
+	}
+	if old != newFD {
+		t.fds[newFD] = fdEntry{openFile: t.fds[old].openFile}
+	}
+	return int64(newFD)
 }
 
 func (t *Task) close(fd uint32) int64 {
@@ -89,6 +109,11 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		return ebadf
 	}
 	switch cmd {
+	case 0, 1030: // F_DUPFD, F_DUPFD_CLOEXEC
+		if uint32(arg) >= uint32(len(t.fds)) {
+			return einval
+		}
+		return t.install(uint32(arg), t.fds[fd].openFile, cmd == 1030)
 	case 1: // F_GETFD
 		if t.fds[fd].cloexec {
 			return 1

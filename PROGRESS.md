@@ -6,7 +6,7 @@
 
 ## Verified
 
-- **Shell and RELRO.** Windows 10.0.26100 x64 matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50200698726) for Alpine `sh -c 'printf "LXNT\n" && exit 37'` with the Go interpreter. Stdout was `LXNT\n`, status 37, stderr and diagnostics empty. `./verify.ps1 -Full` checks both musl read-only ranges (4 KiB and 16 KiB) and all 19 ELF cases including mprotect, F_GETFL, getcwd and getppid.
+- **Shell and RELRO.** Windows 10.0.26100 x64 matched the [Linux artifacts](https://github.com/Sanjeever/lxnt/actions/runs/50200979398) for Alpine `sh -c 'printf "LXNT\n" && exit 37'` with the Go interpreter. Stdout was `LXNT\n`, status 37, stderr and diagnostics empty. `./verify.ps1 -Full` checks both musl read-only ranges (4 KiB and 16 KiB) and all 19 ELF cases including mprotect, F_GETFL, getcwd and getppid.
 - **Dynamic echo.** [Run 50196719926](https://github.com/Sanjeever/lxnt/actions/runs/50196719926) matched Linux on Windows x64 for plain, empty and UTF-8 echo with Alpine 3.22.8 BusyBox and musl. All three exited 0 with empty stderr and diagnostics. Reproduce with `./verify.ps1 -Full`.
 - **Interpreter handoff.** [Run 50196228798](https://github.com/Sanjeever/lxnt/actions/runs/50196228798) passed all 19 ELF cases on Windows, including XMM packing, memory PUSH and XCHG, and writable BSS page padding. The interpreter checked AT_BASE and jumped to AT_ENTRY. The program checked AT_PHDR and exited 24.
 - **Phase 2, Linux.** [Run 50088001550](https://github.com/Sanjeever/lxnt/actions/runs/50088001550) explicitly invoked Alpine 3.22.8 musl on Ubuntu x86-64. Dynamic echo exited 0. A shell pipeline forked children, redirected `LXNT\n` into `result.bin` and exited 37.
@@ -16,7 +16,7 @@
 
 ## Next actions
 
-1. Implement `pipe` and descriptor duplication. The pipeline returns ENOSYS from `pipe`, then `close(-1)` masks it with EBADF.
+1. Verify `echo LXNT >&2; echo done` against Linux and implement `pipe`. The pipeline returns ENOSYS from `pipe`, then `close(-1)` masks it with EBADF.
 2. Follow the Linux trace through fork, dup2, wait4, redirection and execve. Check output bytes and child status separately.
 
 ## Pending verification

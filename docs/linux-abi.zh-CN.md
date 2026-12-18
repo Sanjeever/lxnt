@@ -34,10 +34,11 @@
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。尚未实现信号投递。 |
 | `ioctl` | 16 | 标准流和目录都不是终端，窗口大小查询返回 ENOTTY。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
+| `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
-| `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。 |
+| `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | `getcwd` | 79 | 返回来宾工作目录 `/` 和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 均为 1000，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |

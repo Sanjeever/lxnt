@@ -92,6 +92,38 @@ func TestDescriptorLifetime(t *testing.T) {
 	}
 }
 
+func TestDuplicateDescriptors(t *testing.T) {
+	mem := make(data, 32)
+	copy(mem, "name\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Files = []File{{Name: "name", Data: []byte("test")}}
+	if task.open(0, 0x80000) != 3 || task.dup2(3, 3) != 3 || task.fcntl(3, 1, 0) != 1 {
+		t.Fatal("dup2 to self lost close-on-exec")
+	}
+	if task.dup2(3, 1) != 1 || task.fcntl(1, 1, 0) != 0 || task.dup2(4, 1) != ebadf ||
+		task.dup2(3, 1024) != ebadf || task.dup2(4, 4) != ebadf {
+		t.Fatal("dup2 replacement or invalid descriptor")
+	}
+	if task.fcntl(1, 1030, 10) != 10 || task.fcntl(10, 1, 0) != 1 ||
+		task.fcntl(10, 0, 10) != 11 || task.fcntl(11, 1, 0) != 0 {
+		t.Fatal("fcntl duplication flags")
+	}
+	if task.fcntl(1, 0, 1024) != einval || task.fcntl(1, 0, 1023) != 1023 || task.fcntl(1, 0, 1023) != emfile {
+		t.Fatal("descriptor limit")
+	}
+	if task.close(3) != 0 {
+		t.Fatal("close original")
+	}
+	for i, fd := range []uint32{1, 10, 11, 1023} {
+		if n, err := task.read(fd, uint64(8+i), 1); err != nil || n != 1 {
+			t.Fatalf("read fd %d: %d, %v", fd, n, err)
+		}
+	}
+	if string(mem[8:12]) != "test" {
+		t.Fatalf("shared offset: %q", mem[8:12])
+	}
+}
+
 func TestRealtime(t *testing.T) {
 	mem := make(data, 16)
 	task := NewTask(mem, io.Discard, io.Discard)
