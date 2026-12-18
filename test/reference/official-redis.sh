@@ -8,14 +8,20 @@ ref=.tmp/official-redis
 echo "$image"
 mkdir -p .tmp
 case "${1:-}" in
-  linux)
-    test "$(uname -sm)" = "Linux x86_64"
-    mkdir "$ref"
-    out=$ref
-    skopeo copy --preserve-digests "docker://$image" "oci:$ref/image"
-    jq -e --arg pin "$digest" '.manifests | length == 1 and .[0].digest == $pin' "$ref/image/index.json"
-    echo "${digest#sha256:}  $ref/image/blobs/sha256/${digest#sha256:}" | sha256sum -c -
-    docker pull "$image"
+  linux|docker)
+    if [[ $1 == linux ]]; then
+      test "$(uname -sm)" = "Linux x86_64"
+      mkdir "$ref"
+      out=$ref
+      skopeo copy --preserve-digests "docker://$image" "oci:$ref/image"
+      jq -e --arg pin "$digest" '.manifests | length == 1 and .[0].digest == $pin' "$ref/image/index.json"
+      echo "${digest#sha256:}  $ref/image/blobs/sha256/${digest#sha256:}" | sha256sum -c -
+      docker pull "$image"
+    else
+      [[ $DOCKER_HOST == npipe:////./pipe/lxnt-* ]]
+      out=$(mktemp -d .tmp/docker-redis-XXXXXX)
+      export MSYS_NO_PATHCONV=1
+    fi
     docker image inspect "$image" | jq '.[0].Config | {Entrypoint,Cmd,WorkingDir,Volumes,User,Env}'
     volume=$(docker volume create)
     state=lxnt-redis-$volume
@@ -33,7 +39,7 @@ case "${1:-}" in
     run=("$cli" run --state "$state" --volume "$out/volume" --publish 16379:6379
          --instructions 100000000 --digest "$digest" "$ref/image")
     ;;
-  *) echo "Usage: $0 linux|lxnt" >&2; exit 2 ;;
+  *) echo "Usage: $0 linux|lxnt|docker" >&2; exit 2 ;;
 esac
 
 echo "$out"
@@ -82,6 +88,11 @@ for phase in save recover; do
   if [[ $1 == lxnt ]]; then
     test ! -e "$state"
     echo '127.0.0.1:16379' | diff -u - "$base.diag"
+  elif [[ $1 == docker ]]; then
+    remaining=$(docker ps -aq)
+    test -z "$remaining"
+  fi
+  if [[ $1 != linux ]]; then
     diff -u "$ref/$phase.replies" "$base.replies"
   fi
 done
