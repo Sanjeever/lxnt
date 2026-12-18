@@ -88,6 +88,7 @@
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
+| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析，stat 标志必须为零。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 
 分开验证无效描述符和不可读缓冲区。无效描述符应返回 `-EBADF`。使用有效输出流，从完全未映射的地址范围写入非空数据时应返回 `-EFAULT`。未知系统调用返回 `-ENOSYS`。后端故障与来宾错误应能明确区分。

@@ -7,7 +7,36 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func TestStatCurrentExecutable(t *testing.T) {
+	mem := make(data, 512)
+	copy(mem, "/app\x00/proc/self/exe\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "app", Data: []byte("image"), Mode: 0o6755, Owner: &Owner{UID: 42}, Executable: true}})
+	task.ReplaceImage = func([]byte, []string, []string) error { return nil }
+	if task.stat(5, 64) != enoent || task.execve(0, 0, 0) != 0 {
+		t.Fatal("initial exec")
+	}
+	const cwd = 0xffffff9c
+	for _, tc := range []struct {
+		nr, dir, path, arg, flags uint64
+		want                      int64
+	}{
+		{262, cwd, 5, 64, 0, 0}, {262, cwd, 5, 511, 0, efault}, {262, cwd, 5, 64, 1, enosys},
+		{257, 3, 0, 0, 0, enosys}, {257, cwd, 0, cloexecFlag, 0, 3},
+	} {
+		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.dir, cpu.RSI: tc.path, cpu.RDX: tc.arg, cpu.R10: tc.flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("%+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if task.stat(0, 224) != 0 || !bytes.Equal(mem[64:208], mem[224:368]) || binary.LittleEndian.Uint32(mem[88:]) != 0o106755 || !task.fds[3].cloexec {
+		t.Fatal("lost guest executable identity, special permissions or descriptor flags")
+	}
+}
 
 func TestGuestRoot(t *testing.T) {
 	mem := make(data, 5000)

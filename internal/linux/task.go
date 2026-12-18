@@ -87,6 +87,8 @@ const (
 	sysExitGroup     = 231
 	sysEpollWait     = 232
 	sysEpollCtl      = 233
+	sysOpenat        = 257
+	sysNewfstatat    = 262
 	sysEpollPwait    = 281
 	sysAccept4       = 288
 	sysEpollCreate1  = 291
@@ -143,6 +145,7 @@ type Task struct {
 	*guestRoot                                          // 本进程所属的运行实例
 	*thread                                             // 当前调度的来宾线程
 	pid          int32                                  // 来宾进程号
+	executable   uint16                                 // 当前进程在来宾文件表中的可执行节点
 	threads      []*thread                              // 本进程可调度和等待中的线程
 	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
 	parent       int32                                  // 来宾父进程号
@@ -322,6 +325,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysNewfstatat:
+		if int32(c.args[0]) != -100 || c.args[3] != 0 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.stat(c.args[1], c.args[2]))
+		}
 	case sysLstat:
 		node, _, errno := t.lookupPath(c.args[0], false)
 		if errno == 0 {
@@ -401,6 +410,12 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.ioctl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysOpen:
 		complete(r, t.open(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
+	case sysOpenat:
+		if int32(c.args[0]) != -100 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.open(c.args[1], uint32(c.args[2]), uint32(c.args[3])))
+		}
 	case sysClose:
 		complete(r, t.close(uint32(c.args[0])))
 	case sysBrk:

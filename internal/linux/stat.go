@@ -212,7 +212,14 @@ func (t *Task) uname(out uint64) int64 {
 }
 
 func (t *Task) stat(addr, out uint64) int64 {
-	node, _, errno := t.lookup(addr)
+	path, errno := t.pathname(addr)
+	if errno != 0 {
+		return errno
+	}
+	if string(path) == "/proc/self/exe" && t.executable != 0 {
+		return t.statNode(t.executable, out)
+	}
+	node, _, errno := t.Identity().resolve(t.Files, t.CWD.node, string(path), true)
 	if errno != 0 {
 		return errno
 	}

@@ -38,6 +38,7 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	t.clearChildTID = 0
 	t.frame = nil
 	t.altStack = alternateStack{}
+	t.executable = node
 	for i, action := range t.actions {
 		t.actions[i] = signalAction{}
 		if action.handler == 1 { // SIG_IGN 在 execve 后保留
