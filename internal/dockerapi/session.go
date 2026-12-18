@@ -21,6 +21,7 @@ type session struct {
 	image      *localImage
 	current    *network
 	containers []*managed
+	history    eventLog
 }
 
 type managed struct {

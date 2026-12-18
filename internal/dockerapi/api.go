@@ -55,6 +55,7 @@ func routes(selected container, s *session) http.Handler {
 		mux.HandleFunc("GET "+prefix+"/networks", s.listNetworks)
 		mux.HandleFunc("GET "+prefix+"/networks/{id}", s.inspectNetwork)
 		if s != nil {
+			mux.HandleFunc("GET "+prefix+"/events", s.events)
 			mux.HandleFunc("POST "+prefix+"/networks/create", s.createNetwork)
 			mux.HandleFunc("DELETE "+prefix+"/networks/{id}", s.removeNetwork)
 			mux.HandleFunc("GET "+prefix+"/containers/json", s.listContainers)

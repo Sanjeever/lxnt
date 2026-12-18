@@ -96,6 +96,10 @@ $root = '.tmp/guests/alpine'
 
 `docker logs demo` 的标准输出应为 `LXNT\n`，标准错误应为 `ok\n`。[多路复用响应](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go)先发送保存的标准输出，再发送标准错误。暂不支持还原两路时序、跟随、时间戳和行数筛选。客户端验证 `--tail 1` 会被拒绝。
 
+### 会话事件
+
+使用 `api --pipe` 时，在创建网络前运行 `docker --context lxnt events --filter type=network`。应收到网络 ID 相同的 `create` 和 `destroy`。[事件流测试](../internal/dockerapi/events_test.go)覆盖空闲后的实时推送、客户端断连、回放和读取阻塞。支持 `type` 和 `event` 过滤器以及最多九位小数的 Unix 时间戳。指定时间范围时从本次会话最近 256 条事件中回放。读者落后超过此范围时连接断开。只读 `--state` 接口没有事件流。
+
 ## Python 客户端
 
 本机 Windows 使用 Python 3.12 和 Docker SDK for Python 7.1.0，通过 `api --pipe --state` 访问已退出的双层 OCI 示例。`docker.DockerClient` 将管道地址作为 `base_url` 并指定 `version="auto"`，协商 API 1.47。探测、版本、容器查询、运行中和全部容器列表、退出码 28 和日志字节 `OK` 均通过验证。[Go 回归测试](../internal/dockerapi/api_test.go)覆盖 SDK 显式发送的默认查询参数。常规验证无需 Python 客户端。

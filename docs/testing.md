@@ -96,6 +96,10 @@ The client inspects the `hello` service by name and full ID. It checks the manif
 
 `docker logs demo` must return `LXNT\n` on stdout and `ok\n` on stderr. The [multiplexed response](https://github.com/moby/moby/blob/v27.5.1/client/container_logs.go) sends saved stdout first, then stderr. Cross-stream timing, follow, timestamps and line selection are unsupported. The client checks rejection of `--tail 1`.
 
+### Session events
+
+With `api --pipe`, open `docker --context lxnt events --filter type=network` before creating a network. Expect `create` and `destroy` with the same network ID. The [stream tests](../internal/dockerapi/events_test.go) cover live delivery after an idle period, client disconnect, replay and a blocked reader. Queries support `type` and `event` filters and Unix timestamps with up to nine fractional digits. A time bound requests replay from the last 256 events in this session. A reader that falls behind that window loses its connection. The read-only `--state` endpoint has no event stream.
+
 ## Python client
 
 The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against `api --pipe --state` for an exited two-layer OCI example. With the pipe URL as `base_url` and `version="auto"`, `docker.DockerClient` negotiated API 1.47. Ping, version, container lookup, running and all-container lists, exit 28 and log bytes `OK` passed. [Go regression tests](../internal/dockerapi/api_test.go) cover the SDK's explicit default query options. The Python client is outside routine verification.

@@ -127,6 +127,7 @@ func (n *session) createNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.current = net
+	n.networkEvent("create")
 	n.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -150,6 +151,7 @@ func (n *session) removeNetwork(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusConflict, "network is in use")
 		return
 	}
+	n.networkEvent("destroy")
 	n.current = nil
 	n.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
