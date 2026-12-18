@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Main CI at 807002e](https://github.com/Sanjeever/lxnt/actions/runs/50272363924) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
+- **Idle memory.** In [five local runs per build](docs/performance.md#idle-redis-memory), median incremental private memory per Redis instance fell from 34.97 to 8.29 MiB. Median peak working set through startup of both services fell from 101.60 to 47.92 MiB. [Dynamic mappings](internal/loader/heap_test.go) retain the 64 MiB guest budget and copy shared pages on first write.
 - **Live logs.** [Docker CLI 27.5.1](docs/testing.md#following-logs) followed the queue over a private pipe. The saved ready message, live SAVE error and shutdown bytes matched the final snapshot. Locally the [Python SDK](docs/testing.md#python-client) reconnected and skipped replay with `tail=0`. Compose followed queue to exit 0. Both streams, disconnect and idle delivery passed HTTP tests. Three local race detection runs passed for `dockerapi` and `service`.
 - **Container waits.** [Docker CLI](docs/testing.md#waiting-for-containers) returned 137 and 0 for the Redis pair. The local [Python SDK](docs/testing.md#python-client) waited for queue exit and removal and selected all four events by service label.
 - **Session events.** [Container Tools 2.5.3](docs/testing.md#ide-client-library) refreshed both Redis entries on create, start, exit and removal without manual refresh. Docker CLI replayed all ten events. [Stream tests](internal/dockerapi/events_test.go) cover disconnect, idle and slow readers. Locally, [Compose 2.40.1](docs/testing.md#session-events) selected four queue events including Redis exit 0, then reported EOF and exited 1 on bounded replay.
@@ -39,9 +40,9 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 807002e](https://github.com/
 
 ## Next actions
 
-1. Compare idle Redis memory with the [20 MiB target](docs/performance.md). Profile the two-service session and verify any change against the same image and guest memory limits.
+1. Measure Redis under a fixed SET/GET workload on both published ports. Check values, throughput, p99 latency, peak working set and port reuse, and record any instruction-budget failure.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
 
-Trusted x86-64 programs only. [No sandbox](docs/security.md). The [flat OCI root](docs/architecture.md#local-oci-images) holds 256 files with 16 MiB each for imports and writes. PID 1 can fork 16 sequential children. All share one million instructions by default. Redis tests use 20 million. Blocking pipe operations stop execution. Registry pulls, general-purpose root filesystems, signal delivery, concurrent processes, peak working set, DBT performance and isolation remain unverified.
+Trusted x86-64 programs only. [No sandbox](docs/security.md). The [flat OCI root](docs/architecture.md#local-oci-images) holds 256 files with 16 MiB each for imports and writes. PID 1 can fork 16 sequential children. All share one million instructions by default. Redis tests use 20 million. Blocking pipe operations stop execution. Registry pulls, general-purpose root filesystems, signal delivery, concurrent processes, DBT performance and isolation remain unverified.

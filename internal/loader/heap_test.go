@@ -5,6 +5,40 @@ import (
 	"testing"
 )
 
+func TestDemandZeroPages(t *testing.T) {
+	m := &Memory{heapBase: pageSize}
+	base, ok := m.MapAnonymous(pageSize, 3*pageSize, true, true, true)
+	if !ok || m.dynamicPages != 3 {
+		t.Fatal("map three pages")
+	}
+	buf := bytes.Repeat([]byte{0xff}, pageSize+2)
+	if m.Read(base+pageSize-1, buf) != nil || !bytes.Equal(buf, make([]byte, len(buf))) {
+		t.Fatal("nonzero anonymous data across pages")
+	}
+	if !m.Protect(base+pageSize, pageSize, true, false) || m.Write(base+pageSize-1, []byte{1, 2}) == nil {
+		t.Fatal("write through read-only page")
+	}
+	for _, r := range m.regions {
+		if !r.shared || &r.data[0] != &zeroPage[0] {
+			t.Fatal("read or rejected write allocated page storage")
+		}
+	}
+	child := m.Fork()
+	if !child.Protect(base+pageSize, pageSize, true, true) || child.Write(base+pageSize-1, []byte{3, 4}) != nil {
+		t.Fatal("child write across two pages")
+	}
+	if !child.regions[2].shared || child.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{3, 4}) {
+		t.Fatal("unexpected child page contents or allocation")
+	}
+	if m.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{0, 0}) {
+		t.Fatal("child changed parent")
+	}
+	if _, ok := child.MapAnonymous(base, pageSize, true, true, true); !ok ||
+		child.Read(base+pageSize-1, buf[:2]) != nil || !bytes.Equal(buf[:2], []byte{0, 4}) {
+		t.Fatal("fixed replacement did not reset just the first page")
+	}
+}
+
 func TestPrivateFilePages(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {
@@ -33,6 +67,41 @@ func TestPrivateFilePages(t *testing.T) {
 	}
 	if n, _ := m.Fetch(addr+pageSize, buf[:]); n != 0 {
 		t.Fatal("executed a data page")
+	}
+}
+
+func TestSharedFilePages(t *testing.T) {
+	m := &Memory{heapBase: pageSize}
+	src := bytes.Repeat([]byte{0x90}, pageSize+1)
+	base, ok := m.MapFile(pageSize, 3*pageSize, true, false, true, true, src)
+	if !ok || m.dynamicPages != 3 || &m.regions[0].data[0] != &src[0] {
+		t.Fatal("expected an immutable full page backed by the imported file")
+	}
+	alias, ok := m.MapFile(base+3*pageSize, pageSize, true, true, false, true, src)
+	if !ok || !m.Protect(base, 3*pageSize, true, true) {
+		t.Fatal("map alias and allow writes")
+	}
+	child := m.Fork()
+	if &child.regions[0].data[0] != &src[0] || child.Write(base+pageSize-1, []byte{1, 2}) != nil {
+		t.Fatal("fork or cross-page write")
+	}
+	if m.Write(alias, []byte{3}) != nil || m.Write(base+2*pageSize-1, []byte{4, 5}) == nil {
+		t.Fatal("private write or access beyond EOF")
+	}
+	check := func(mem *Memory, addr uint64, want ...byte) {
+		t.Helper()
+		got := make([]byte, len(want))
+		if err := mem.Read(addr, got); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("read at %#x: %x, want %x, %v", addr, got, want, err)
+		}
+	}
+	check(child, base+pageSize-1, 1, 2, 0)
+	check(m, base+pageSize-1, 0x90, 0x90, 0)
+	check(m, base+2*pageSize-1, 0)
+	check(m, alias, 3)
+	check(child, alias, 0x90)
+	if !bytes.Equal(src, bytes.Repeat([]byte{0x90}, len(src))) {
+		t.Fatal("private mapping changed imported bytes")
 	}
 }
 

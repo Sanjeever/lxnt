@@ -8,6 +8,9 @@ import (
 
 const maxDynamicPages = (64 << 20) / pageSize
 
+// 动态页在首次写入前共用只读零页或导入文件中的完整页。
+var zeroPage [pageSize]byte
+
 func pageEnd(addr uint64) uint64 { return (addr + pageSize - 1) &^ (pageSize - 1) }
 
 func (m *Memory) pageIndex(addr uint64) int {
@@ -41,7 +44,7 @@ func (m *Memory) replacePages(first, end int, from, to uint64, flags elf.ProgFla
 	}
 	pages := make([]region, count)
 	for i := range pages {
-		pages[i] = region{base: from + uint64(i)*pageSize, flags: flags, data: make([]byte, pageSize)}
+		pages[i] = region{base: from + uint64(i)*pageSize, flags: flags, data: zeroPage[:], shared: true}
 	}
 	m.regions = slices.Replace(m.regions, first, end, pages...)
 	m.dynamicPages += delta
@@ -81,7 +84,7 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 	return addr, true
 }
 
-// MapFile 复制快照中的整页。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
+// MapFile 要求 data 是不可变快照。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
 func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool) {
 	base, ok := m.MapAnonymous(addr, length, read, write, fixed)
 	if !ok {
@@ -98,7 +101,15 @@ func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, 
 		if execute {
 			r.flags |= elf.PF_X
 		}
-		data = data[copy(r.data, data):]
+		if len(data) >= pageSize {
+			r.data = data[:pageSize:pageSize]
+			data = data[pageSize:]
+		} else {
+			r.data = make([]byte, pageSize)
+			r.shared = false
+			copy(r.data, data)
+			data = nil
+		}
 	}
 	return base, true
 }
