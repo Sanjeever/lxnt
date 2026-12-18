@@ -42,10 +42,10 @@
 | `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件当前位置复制到输出流，要求 offset 为空。标准输入返回 EINVAL。 |
-| `socket` | 41 | 创建未绑定的 IPv4 TCP 流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。 |
+| `socket` | 41 | 创建未绑定的 IPv4 TCP 流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。IPv6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 连接同一次执行中已绑定的监听端。来宾根目录共限 128 个待接收连接，每个方向缓冲 64 KiB。尚不支持非阻塞连接和阻塞等待。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
-| `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。fork 和 dup 共享绑定，最后一次关闭时释放。此操作不占用宿主端口。 |
+| `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
 | `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态，设置 SETTLS、PARENT_SETTID 和 CHILD_CLEARTID。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |

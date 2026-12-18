@@ -22,9 +22,12 @@ func (t *Task) listen(s *tcpStream, backlog int32) int64 {
 }
 
 func (t *Task) connect(f *openFile, addr uint64, size int32) int64 {
-	port, errno := t.loopbackPort(addr, size)
+	ip, port, errno := t.ipv4Address(addr, size)
 	if errno != 0 {
 		return errno
+	}
+	if ip != loopback {
+		return eaddrnotavail
 	}
 	client := f.stream
 	if client.peer != 0 || client.backlog != 0 {
@@ -79,7 +82,7 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 	s.queue = s.queue[1:]
 	t.pending--
 	if addr != 0 {
-		if errno := t.socketAddress(peer.peer, addr, length); errno != 0 {
+		if errno := t.socketAddress(loopback, peer.peer, addr, length); errno != 0 {
 			t.close(uint32(fd))
 			return errno
 		}

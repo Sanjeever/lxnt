@@ -7,6 +7,7 @@ import (
 
 const (
 	afInet        = 2
+	afInet6       = 10
 	sockStream    = 1
 	ipprotoTCP    = 6
 	sockNonblock  = nonblockFlag
@@ -30,6 +31,7 @@ const (
 // 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
 	reuseAddr bool
+	wildcard  bool
 	port      uint16
 	refs      int
 	root      *guestRoot
@@ -76,29 +78,33 @@ func (s *tcpStream) ref(delta int) {
 	}
 }
 
-func (t *Task) loopbackPort(addr uint64, size int32) (uint16, int64) {
+func (t *Task) ipv4Address(addr uint64, size int32) (uint32, uint16, int64) {
 	if size < 16 || size > 128 {
-		return 0, einval
+		return 0, 0, einval
 	}
 	var raw [128]byte
 	if err := t.Memory.Read(addr, raw[:size]); err != nil {
-		return 0, efault
+		return 0, 0, efault
 	}
 	if binary.LittleEndian.Uint16(raw[:]) != afInet {
-		return 0, eafnosupport
+		return 0, 0, eafnosupport
 	}
-	if binary.BigEndian.Uint32(raw[4:]) != loopback {
-		return 0, eaddrnotavail
-	}
-	return binary.BigEndian.Uint16(raw[2:]), 0
+	return binary.BigEndian.Uint32(raw[4:]), binary.BigEndian.Uint16(raw[2:]), 0
 }
 
 func (t *Task) bind(s *tcpStream, addr uint64, size int32) int64 {
-	port, errno := t.loopbackPort(addr, size)
+	ip, port, errno := t.ipv4Address(addr, size)
 	if errno != 0 {
 		return errno
 	}
-	return t.reservePort(s, port)
+	if ip != loopback && !(ip == 0 && port != 0 && t.Ingress != nil && port == t.Ingress.GuestPort) {
+		return eaddrnotavail
+	}
+	if errno := t.reservePort(s, port); errno != 0 {
+		return errno
+	}
+	s.wildcard = ip == 0
+	return 0
 }
 
 func (t *Task) reservePort(s *tcpStream, port uint16) int64 {
@@ -130,6 +136,9 @@ func (t *Task) reservePort(s *tcpStream, port uint16) int64 {
 }
 
 func (t *Task) socket(domain, kind, protocol uint32) int64 {
+	if domain == afInet6 {
+		return eafnosupport
+	}
 	if domain != afInet || kind&15 != sockStream || protocol != 0 && protocol != ipprotoTCP {
 		return enosys
 	}
@@ -177,9 +186,13 @@ func (t *Task) socketCall(c call) int64 {
 		if s.peer == 0 {
 			return enotconn
 		}
-		return t.socketAddress(s.peer, c.args[1], c.args[2])
+		return t.socketAddress(loopback, s.peer, c.args[1], c.args[2])
 	case sysGetsockname:
-		return t.socketAddress(s.port, c.args[1], c.args[2])
+		ip := uint32(loopback)
+		if s.wildcard && s.peer == 0 {
+			ip = 0
+		}
+		return t.socketAddress(ip, s.port, c.args[1], c.args[2])
 	}
 	if uint32(c.args[1]) != solSocket {
 		return enosys
@@ -220,12 +233,12 @@ func (t *Task) socketCall(c call) int64 {
 	return t.socketResult(buf, length, b[:], false)
 }
 
-func (t *Task) socketAddress(port uint16, buf, length uint64) int64 {
+func (t *Task) socketAddress(ip uint32, port uint16, buf, length uint64) int64 {
 	var addr [16]byte
 	binary.LittleEndian.PutUint16(addr[:], afInet)
 	if port != 0 {
 		binary.BigEndian.PutUint16(addr[2:], port)
-		binary.BigEndian.PutUint32(addr[4:], loopback)
+		binary.BigEndian.PutUint32(addr[4:], ip)
 	}
 	return t.socketResult(buf, length, addr[:], true)
 }

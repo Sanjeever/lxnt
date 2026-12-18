@@ -63,6 +63,9 @@ func TestBindAddressScope(t *testing.T) {
 func TestStreamOptions(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socket(10, sockStream, ipprotoTCP) != eafnosupport {
+		t.Fatal("IPv6 should report an unavailable address family")
+	}
 	if task.socket(afInet, sockStream, 0) != 3 || task.socket(afInet, 0x101, 0) != einval ||
 		task.socket(1, sockStream, 0) != enosys || task.socket(afInet, 2, 0) != enosys {
 		t.Fatal("socket arguments")

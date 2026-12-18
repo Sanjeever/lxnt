@@ -42,10 +42,10 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |
-| `socket` | 41 | Create an unbound IPv4 TCP stream with optional SOCK_NONBLOCK and SOCK_CLOEXEC. No host socket is opened. |
+| `socket` | 41 | Create an unbound IPv4 TCP stream with optional SOCK_NONBLOCK and SOCK_CLOEXEC. No host socket is opened. IPv6 returns EAFNOSUPPORT. |
 | `connect`, `accept`, `accept4`, `listen` | 42, 43, 288, 50 | Connect to a bound listener within the same invocation. Up to 128 pending connections share the guest root. Each direction buffers 64 KiB. Nonblocking connect and waits that would block are unsupported. |
 | `shutdown` | 48 | SHUT_WR delivers EOF to the peer after queued bytes drain. |
-| `bind` | 49 | Reserve a guest-local port on 127.0.0.1. Port 0 selects a free port from 32768–60999. Fork and dup share the binding until the last close. The host port remains untouched. |
+| `bind` | 49 | Reserve a guest-local port on 127.0.0.1. Port 0 selects a free port from 32768–60999. The explicitly published guest port also accepts 0.0.0.0. Host publication stays on loopback. Fork and dup share the binding until the last close. |
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |
 | `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN, SO_PROTOCOL and SO_ACCEPTCONN. |
 | `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state, SETTLS, PARENT_SETTID and CHILD_CLEARTID. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |

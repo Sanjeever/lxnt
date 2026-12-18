@@ -6,6 +6,8 @@
 
 ### Added
 
+- Allow a guest service to bind 0.0.0.0 on the port selected by `--publish`. The host listener stays on 127.0.0.1. IPv6 sockets report EAFNOSUPPORT.
+
 - Look up OCI commands on the image's PATH and start entrypoint scripts with their guest interpreter.
 
 - Persist files in one existing empty directory declared by an OCI image with `run --volume`. The 256-file volume quota now counts volume files separately from image entries.
