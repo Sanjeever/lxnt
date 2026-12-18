@@ -150,6 +150,14 @@ With `-Full -Portable`, the installed executable also starts `api --pipe --state
 
 CI repeats the pipe check on a separate Windows Server 2025 hosted runner without checkout or Go setup. That runner downloads and verifies Docker CLI 27.5.1 separately. The test artifact expires after one day. The runner has preinstalled tools. This check does not establish clean consumer Windows installation, signing or upgrade behavior.
 
+### Single executable
+
+On Windows 10.0.26100 x64, a clean `807002e` build with Go 1.27.5 and `-Portable` produced a 6,970,075-byte ZIP containing a 12,235,264-byte executable, `LICENSE` and `THIRD-PARTY.txt`. Keep both notices in the distribution. The Go interpreter runs inside the executable. Supply the trusted OCI layout separately.
+
+For the local check, extract just `lxnt.exe` into an empty directory. Use that directory as the working directory with an empty child PATH. Run the two-layer example with `--state` outside the directory, start `api --pipe --state` for that service and fetch its logs with Docker CLI 27.5.1. Guest output and Docker logs both contained exactly `OK`. The guest exited 28 and `rm` removed the service after the API stopped. The directory still contained one file.
+
+`go version -m` reported `CGO_ENABLED=0` and `-trimpath=true`. LLVM's `llvm-objdump -p` listed `kernel32.dll` as the sole static DLL import. After the log request, the API process had also loaded other DLLs. All 12 DLLs in the process module list were under Windows System32. This observation covers that request on this host.
+
 ## Differential tests
 
 1. Build an x86-64 fixture once. Record its source revision, build command, toolchain and Linux host version.

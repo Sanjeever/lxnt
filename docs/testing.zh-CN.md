@@ -150,6 +150,14 @@ Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-
 
 CI 在另一台 Windows Server 2025 托管运行器上重复管道测试，无需检出代码或配置 Go。该运行器单独下载并校验 Docker CLI 27.5.1。测试产物保留一天。运行器预装了工具，全新消费版 Windows 环境、签名和升级行为仍待验证。
 
+### 单文件运行
+
+在 Windows 10.0.26100 x64 上使用 Go 1.27.5 和 `-Portable` 从干净提交 `807002e` 构建，ZIP 为 6,970,075 字节，内含 12,235,264 字节的可执行文件、`LICENSE` 和 `THIRD-PARTY.txt`。分发时保留两份声明。Go 解释器内置于可执行文件中，可信 OCI 布局由用户另外提供。
+
+本机验证时，将 `lxnt.exe` 单独解压到空目录，以该目录为工作目录并清空子进程 PATH。运行双层示例，将 `--state` 指向目录外，再为该服务启动 `api --pipe --state`，使用 Docker CLI 27.5.1 读取日志。来宾输出和日志均为 `OK`，来宾退出码为 28。结束 API 后，`rm` 成功移除服务。安装目录中仍只有一个文件。
+
+`go version -m` 显示 `CGO_ENABLED=0` 和 `-trimpath=true`。LLVM 的 `llvm-objdump -p` 列出的静态 DLL 导入仅有 `kernel32.dll`。读取日志后，API 进程还加载了其他 DLL。此时进程模块列表中的 12 个 DLL 均来自 Windows System32。该结果对应这台宿主上的本次请求。
+
 ## 差分测试
 
 1. 构建一次 x86-64 测试程序，记录源码版本、构建命令、工具链和 Linux 宿主版本。

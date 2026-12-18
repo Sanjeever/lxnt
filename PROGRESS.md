@@ -6,7 +6,7 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Main CI at 57b2879](https://github.com/Sanjeever/lxnt/actions/runs/50271130087) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
+Windows 10.0.26100 x64, Go interpreter. [Main CI at 807002e](https://github.com/Sanjeever/lxnt/actions/runs/50272363924) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
 - **Live logs.** [Docker CLI 27.5.1](docs/testing.md#following-logs) followed the queue over a private pipe. The saved ready message, live SAVE error and shutdown bytes matched the final snapshot. Locally the [Python SDK](docs/testing.md#python-client) reconnected and skipped replay with `tail=0`. Compose followed queue to exit 0. Both streams, disconnect and idle delivery passed HTTP tests. Three local race detection runs passed for `dockerapi` and `service`.
 - **Container waits.** [Docker CLI](docs/testing.md#waiting-for-containers) returned 137 and 0 for the Redis pair. The local [Python SDK](docs/testing.md#python-client) waited for queue exit and removal and selected all four events by service label.
@@ -14,7 +14,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 57b2879](https://github.com/
 - **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. A blocked archive replacement returned `-ERR`. The previous snapshot survived host cancellation (137) and service removal. A [local interruption probe](docs/testing.md#interrupted-redis-save) also recovered the previous value after file sync but before rename.
 - **Vectored reads.** The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
 - **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) inspected the two-layer service and pinned Redis image over private pipes. IDs, exit 28, read-only bind and writable volume matched locally.
-- **Portable CLI and SDK.** A [fresh Windows Server 2025 runner](https://github.com/Sanjeever/lxnt/actions/runs/50268160842/job/155044340413) installed the ZIP without checkout. With an empty child PATH, both two-layer runs exited 28. Inspect, logs, service removal and uninstall passed. [Python SDK 7.1.0](docs/testing.md#python-client) discovered the Redis pair, network and pinned image locally over a private pipe.
+- **Portable CLI and SDK.** On a [fresh Windows Server 2025 runner](https://github.com/Sanjeever/lxnt/actions/runs/50272363924/job/155059014240) without checkout, Docker CLI read the installed service's IDs, exit 28 and logs over a private pipe with empty PATH. Service removal and uninstall passed. The [standalone executable](docs/testing.md#single-executable) also passed locally. [Python SDK 7.1.0](docs/testing.md#python-client) discovered the Redis pair, network and pinned image.
 - **Phase 7.** [Main CI at 8042982](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) and local Windows verification ran both [scratch Dockerfile](test/buildkit/Dockerfile) exports. An [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same pinned manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). No native Windows image builder.
 - **Phase 6.** [Main CI at cce01ed](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) ran [Compose 2.40.1](test/compose.yaml) over a [private Windows pipe](cmd/lxnt/pipe_windows_test.go). Docker CLI 27.5.1 negotiated API 1.47. The [test](internal/runner/docker_test.go) discovered two Redis endpoints by service name with `compose port`, checked independent values, logs, stop and teardown, and rebound both ports. Starting directly with `up` also passed locally. Redis reduced maxclients to 992 under the 1024-descriptor limit. Discovery is host-side. Guest DNS and cross-container connections remain unsupported.
 
@@ -39,7 +39,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 57b2879](https://github.com/
 
 ## Next actions
 
-1. Confirm the [portable pipe check](docs/testing.md#portable-cli) on a fresh CI runner. Measure the archive, executable and runtime dependencies for single-file delivery.
+1. Compare idle Redis memory with the [20 MiB target](docs/performance.md). Profile the two-service session and verify any change against the same image and guest memory limits.
 2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
