@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
@@ -25,6 +26,45 @@ func redisLayout(t *testing.T, guests string) (string, string) {
 		t.Fatalf("Redis image digest %s, want %s", got, redisPin)
 	}
 	return dir, redisPin
+}
+
+func checkBuildKit(t *testing.T, cli, reference, root string) {
+	want, err := os.ReadFile(filepath.Join(reference, "hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cold string
+	for _, pass := range []string{"cold", "warm"} {
+		t.Run(pass, func(t *testing.T) {
+			layout := filepath.Join(root, pass)
+			raw, err := os.ReadFile(filepath.Join(layout, "index.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var index v1.Index
+			if err := json.Unmarshal(raw, &index); err != nil || len(index.Manifests) != 1 {
+				t.Fatalf("expected one BuildKit manifest: %v", err)
+			}
+			pin := index.Manifests[0].Digest.String()
+			if pass == "cold" {
+				cold = pin
+			} else if pin != cold {
+				t.Fatalf("warm manifest %s differs from cold %s", pin, cold)
+			}
+			p, err := oci.Load(layout, pin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Files) != 1 || !bytes.Equal(p.ELF, want) || len(p.Argv) != 1 || p.Argv[0] != "/hello" || p.User != "1000:1000" {
+				t.Fatal("BuildKit image differs from the pinned hello input")
+			}
+			out, errout, status, diag := runCLI(t, cli, input("hello"), "run", "--digest", pin, layout)
+			if len(diag) != 0 {
+				t.Fatalf("BuildKit image diagnostics: %s", diag)
+			}
+			checkOutput(t, reference, "hello", out, errout, status)
+		})
+	}
 }
 
 func testLayout(t *testing.T, dir, root string, files, args []string) string {

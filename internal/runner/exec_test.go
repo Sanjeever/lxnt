@@ -118,6 +118,9 @@ func TestCLI(t *testing.T) {
 	if dir == "" || cli == "" {
 		t.Skip("set LXNT_REFERENCE and LXNT_CLI to test the built command")
 	}
+	if root := os.Getenv("LXNT_BUILDKIT"); root != "" {
+		t.Run("buildkit", func(t *testing.T) { checkBuildKit(t, cli, dir, root) })
+	}
 	t.Run("bind", func(t *testing.T) {
 		layout := t.TempDir()
 		pin := testLayout(t, layout, dir, []string{"file"}, nil)

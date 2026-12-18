@@ -3,6 +3,7 @@ param(
     [Parameter(ParameterSetName = 'Quick')][switch]$Quick,
     [Parameter(ParameterSetName = 'Verify')][switch]$Full,
     [Parameter(ParameterSetName = 'Verify')][switch]$Benchmark,
+    [Parameter(ParameterSetName = 'Verify')][ValidateNotNullOrEmpty()][string]$BuildKitLayouts,
     [Parameter(ParameterSetName = 'Verify')][ValidateNotNullOrEmpty()][string]$CompareReference,
     [Parameter(ParameterSetName = 'Refresh', Mandatory)][string]$RefreshReference
 )
@@ -118,6 +119,7 @@ function Invoke-LxntTests {
     $required = @('TestLinuxReference', 'TestReferenceStops', 'TestLinuxFixtures', 'TestCLI',
                   'TestCLI/state', 'TestCLI/bind', 'TestCLI/log-limit', 'TestCLI/port-limit')
     $options = @()
+    if ($BuildKitLayouts) { $required += 'TestCLI/buildkit/cold', 'TestCLI/buildkit/warm' }
     if ($Full) {
         $required += 'TestApplications', 'TestApplications/alpine/service', 'TestApplications/alpine/image',
                      'TestApplications/alpine/lifecycle', 'TestApplications/alpine/volume', 'TestApplications/docker',
@@ -149,6 +151,7 @@ function Invoke-LxntTests {
         if (!$passed.Contains($test)) { throw "Missing result for $test" }
     }
     Write-Host "PASS  $(@($passed -like 'TestLinuxFixtures/*').Count) ELF fixtures and CLI"
+    if ($BuildKitLayouts) { Write-Host 'PASS  BuildKit cold and warm images' }
     if ($Full) {
         Write-Host "PASS  $(@($passed -like 'TestApplications/busybox/*').Count) BusyBox and $(@($passed -like 'TestApplications/alpine/*').Count) Alpine comparisons"
         Write-Host 'PASS  Docker CLI 27.5.1 and Compose 2.40.1 discovery'
@@ -157,7 +160,7 @@ function Invoke-LxntTests {
 
 Push-Location $PSScriptRoot
 $saved = @{}
-foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS','LXNT_DOCKER','LXNT_COMPOSE') {
+foreach ($key in 'CGO_ENABLED','LXNT_CLI','LXNT_REFERENCE','LXNT_APPS','LXNT_GUESTS','LXNT_DOCKER','LXNT_COMPOSE','LXNT_BUILDKIT') {
     $saved[$key] = [Environment]::GetEnvironmentVariable($key)
     [Environment]::SetEnvironmentVariable($key, $null)
 }
@@ -187,6 +190,7 @@ try {
     }
     $env:LXNT_REFERENCE = "$references/elf"
     $env:LXNT_CLI = "$PSScriptRoot/.tmp/lxnt.exe"
+    if ($BuildKitLayouts) { $env:LXNT_BUILDKIT = (Resolve-Path -LiteralPath $BuildKitLayouts).Path }
     if ($Full) {
         $env:LXNT_GUESTS = "$PSScriptRoot/.tmp/guests"
         $env:LXNT_APPS = $references

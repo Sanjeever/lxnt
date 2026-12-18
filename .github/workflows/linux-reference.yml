@@ -64,8 +64,47 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  buildkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the pinned hello image twice with one Linux worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/context .tmp/layouts
+          unzip -p test/reference/elf.zip hello > .tmp/context/hello
+          echo 'b7a40c4b8e10694202b95e7c4b5cd1e3882b6f75f89586085c2e679f423fe1f4  .tmp/context/hello' | sha256sum -c -
+          cp test/buildkit/Dockerfile .tmp/context/
+          docker buildx version
+          # moby/buildkit v0.35.2
+          docker buildx create --name lxnt --driver docker-container \
+            --driver-opt image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          trap 'docker buildx rm lxnt' EXIT
+          for pass in cold warm; do
+            docker buildx build --builder lxnt --platform linux/amd64 --progress plain \
+              --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH=0 \
+              --output "type=oci,dest=.tmp/$pass.tar,rewrite-timestamp=true" .tmp/context 2>&1 | tee ".tmp/$pass.log"
+            mkdir ".tmp/layouts/$pass"
+            tar -xf ".tmp/$pass.tar" -C ".tmp/layouts/$pass"
+            jq -er 'select(.manifests | length == 1) | .manifests[0].digest' ".tmp/layouts/$pass/index.json" | tee ".tmp/$pass.pin"
+          done
+          step=$(awk '/] COPY / {print $1}' .tmp/warm.log)
+          test -n "$step"
+          grep -Fx "$step CACHED" .tmp/warm.log
+          cmp .tmp/cold.pin .tmp/warm.pin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: buildkit
+          path: .tmp/layouts/
+          if-no-files-found: error
+          retention-days: 14
+
   windows:
-    needs: reference
+    needs: [reference, buildkit]
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -85,4 +124,4 @@ jobs:
           [Environment]::OSVersion.VersionString
           go version
           $measure = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
-          ./verify.ps1 -Full -CompareReference .tmp/linux -Verbose -Benchmark:$measure
+          ./verify.ps1 -Full -CompareReference .tmp/linux -BuildKitLayouts .tmp/linux/buildkit -Verbose -Benchmark:$measure
