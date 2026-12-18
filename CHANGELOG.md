@@ -6,6 +6,8 @@
 
 ### Added
 
+- Inspect one verified local OCI image by pinned reference or config digest with `api --pipe --image <name>@sha256:<hash> <layout>`.
+
 - Use `lxnt api --pipe` for a Windows Docker context restricted to the current account. A session can create, inspect and remove one local network. Selecting a foreground service with `--state <dir>` keeps the endpoint read-only.
 
 - Query the local network list by name or label with Docker CLI. Foreground services have no shared networks.

@@ -12,9 +12,10 @@ import (
 )
 
 type apiOptions struct {
-	pipe  bool
-	port  uint16
-	state string
+	pipe          bool
+	port          uint16
+	state         string
+	image, layout string
 }
 
 func parseAPI(args []string) (apiOptions, bool) {
@@ -37,6 +38,10 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.state = args[1]
 		return opt, true
 	}
+	if opt.pipe && len(args) == 3 && args[0] == "--image" && args[1] != "" && args[2] != "" {
+		opt.image, opt.layout = args[1], args[2]
+		return opt, true
+	}
 	return opt, len(args) == 0
 }
 
@@ -44,12 +49,12 @@ func serveAPI(opt apiOptions, ready io.Writer) error {
 	var handler http.Handler
 	var err error
 	if opt.pipe && opt.state == "" {
-		handler = dockerapi.Session()
+		handler, err = dockerapi.Session(opt.image, opt.layout)
 	} else {
 		handler, err = dockerapi.Handler(opt.state)
-		if err != nil {
-			return err
-		}
+	}
+	if err != nil {
+		return err
 	}
 	var ln net.Listener
 	var endpoint string

@@ -60,7 +60,9 @@ func TestPipeAccess(t *testing.T) {
 
 func TestAPITransport(t *testing.T) {
 	for _, args := range [][]string{nil, {"--pipe", "--listen", "0"}, {"--listen", "0", "--pipe"},
-		{"--pipe", "--state", ""}, {"--listen", "65536"}, {"--pipe", "other"}} {
+		{"--pipe", "--state", ""}, {"--listen", "65536"}, {"--pipe", "other"},
+		{"--listen", "0", "--image", "name", "layout"}, {"--pipe", "--image", "name"},
+		{"--pipe", "--state", "dir", "--image", "name", "layout"}} {
 		if _, ok := parseAPI(args); ok {
 			t.Errorf("accepted %q", args)
 		}

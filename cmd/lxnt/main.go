@@ -31,9 +31,9 @@ func run(args []string) int {
 	usage, failure := "Usage: lxnt exec [--instructions count] [--listen port | --publish host_port:guest_port] [--interpreter path] [--file path]... [--executable path]... <elf> [args...]\n       lxnt run [--state dir [--log-limit bytes]] [--bind path] [--volume dir] [--instructions count] [--publish host_port:guest_port] --digest sha256:<hash> <layout>\n       lxnt inspect|logs|stop|rm <state-dir>", "execution failed"
 	if strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "zh") {
 		usage, failure = "用法 lxnt exec [--instructions 条数] [--listen 端口 | --publish 宿主端口:来宾端口] [--interpreter 路径] [--file 路径]... [--executable 路径]... <elf> [参数...]\n     lxnt run [--state 目录 [--log-limit 字节数]] [--bind 路径] [--volume 目录] [--instructions 条数] [--publish 宿主端口:来宾端口] --digest sha256:<摘要> <镜像目录>\n     lxnt inspect|logs|stop|rm <状态目录>", "执行失败"
-		usage += "\n     lxnt api (--listen 端口 | --pipe) [--state 目录]"
+		usage += "\n     lxnt api (--listen 端口 | --pipe) [--state 目录]\n     lxnt api --pipe --image 名称@sha256:<摘要> <镜像目录>"
 	} else {
-		usage += "\n       lxnt api (--listen port | --pipe) [--state dir]"
+		usage += "\n       lxnt api (--listen port | --pipe) [--state dir]\n       lxnt api --pipe --image name@sha256:<hash> <layout>"
 	}
 	if len(args) > 0 && args[0] == "api" {
 		options, ok := parseAPI(args[1:])

@@ -10,7 +10,10 @@ import (
 )
 
 func TestSessionNetwork(t *testing.T) {
-	session := Session()
+	session, err := Session("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	request := func(h http.Handler, method, path, body string, code int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -39,7 +42,11 @@ func TestSessionNetwork(t *testing.T) {
 	}
 	id := create()
 	request(session, "POST", "/create", spec, 409)
-	request(Session(), "GET", "/"+id, "", 404)
+	other, err := Session("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(other, "GET", "/"+id, "", 404)
 	request(session, "DELETE", "/unknown", "", 404)
 	for _, key := range []string{"demo_default", id} {
 		data := request(session, "GET", "/"+key, "", 200)

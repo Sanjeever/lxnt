@@ -15,11 +15,6 @@ import (
 
 const Version = "1.47"
 
-// Session 创建随命名管道进程退出而销毁的独立会话。
-func Session() http.Handler {
-	return routes(container{}, &networks{})
-}
-
 func Handler(dir string) (http.Handler, error) {
 	var selected container
 	if dir != "" {
@@ -36,14 +31,17 @@ func Handler(dir string) (http.Handler, error) {
 		}
 		selected = container{path, filepath.Base(path), s.ID}
 	}
-	return routes(selected, nil), nil
+	return routes(selected, nil, nil), nil
 }
 
-func routes(selected container, nets *networks) http.Handler {
+func routes(selected container, nets *networks, image *localImage) http.Handler {
 	mux := http.NewServeMux()
 	for _, prefix := range []string{"", "/v" + Version} {
 		mux.HandleFunc("GET "+prefix+"/_ping", ping)
 		mux.HandleFunc("GET "+prefix+"/version", version)
+		if image != nil {
+			mux.HandleFunc("GET "+prefix+"/images/{path...}", image.inspect)
+		}
 		mux.HandleFunc("GET "+prefix+"/networks", nets.list)
 		mux.HandleFunc("GET "+prefix+"/networks/{id}", nets.inspect)
 		if nets != nil {

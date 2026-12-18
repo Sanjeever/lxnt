@@ -82,6 +82,8 @@ $LASTEXITCODE
 
 在 Windows 上运行 `.\.tmp\lxnt.exe api --pipe`，创建限当前账户访问的随机命名管道。将输出的 `npipe:////./pipe/lxnt-...` 地址用作上下文的宿主地址。可加 `--state .tmp/redis` 选中服务。前台进程退出后移除该上下文。
 
+运行 `lxnt api --pipe --image <名称>@sha256:<摘要> <镜像目录>` 后，可用同一引用或配置摘要执行 `docker --context lxnt image inspect`。接口在输出地址前校验并加载本地镜像。名称是会话别名，加载过程无需访问镜像仓库。
+
 在前台运行 `.\.tmp\lxnt.exe api --listen 0`。另开终端，将输出的 `tcp://127.0.0.1:<端口>` 地址填入 `docker context create lxnt --docker host=<地址>`，再执行 `docker --context lxnt version`。在第一个终端按 Ctrl+C 关闭接口，执行 `docker context rm lxnt` 移除测试上下文。
 
 使用 `api --listen 0 --state .tmp/redis` 后，可通过 `docker --context lxnt ps -a` 查看列表，通过 `docker --context lxnt container inspect redis` 查询服务，通过 `docker --context lxnt logs redis` 读取日志。服务名称取状态目录名，复用目录后接口仍绑定原容器 ID。[已验证范围](docs/testing.zh-CN.md#docker-cli)包括 Docker CLI 27.5.1 的探测、版本查询、容器列表、标签筛选、部分 inspect 字段和日志快照。其他 API 请求会失败。回环接口没有身份验证，请在受控宿主上使用非敏感数据。

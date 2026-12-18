@@ -6,14 +6,15 @@ import (
 	"strings"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 type Process struct {
-	ImageID   string
-	Labels    map[string]string
-	Argv, Env []string
-	ELF       []byte
-	Files     []linux.File
+	v1.ImageConfig
+	ImageID string
+	Argv    []string
+	ELF     []byte
+	Files   []linux.File
 }
 
 func Load(dir, pin string) (*Process, error) {
@@ -55,7 +56,7 @@ func (img *image) process() (*Process, error) {
 			if !file.Executable {
 				return nil, fmt.Errorf("image command %q is not executable", argv[0])
 			}
-			return &Process{ImageID: img.configID, Labels: c.Labels, Argv: argv, Env: c.Env, ELF: file.Data, Files: files}, nil
+			return &Process{ImageID: img.configID, ImageConfig: c, Argv: argv, ELF: file.Data, Files: files}, nil
 		}
 	}
 	return nil, fmt.Errorf("image command %q not found", argv[0])

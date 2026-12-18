@@ -104,7 +104,24 @@ func checkDocker(t *testing.T, cli string) {
 	}
 	s := start()
 	t.Run("session", func(t *testing.T) {
-		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe")
+		root, digest := redisLayout(t, os.Getenv("LXNT_GUESTS"))
+		ref := "lxnt/redis@" + digest
+		stdout, stderr, code, diag := runCLI(t, cli, bytes.NewReader(nil), "api", "--pipe", "--image", ref, layout)
+		if code != 125 || len(stdout)+len(stderr) != 0 || !bytes.Contains(diag, []byte("not found in OCI index")) {
+			t.Fatalf("mismatched manifest: %d %q %q %s", code, stdout, stderr, diag)
+		}
+		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--image", ref, root)
+		const imageID = "sha256:37de567c7633eaedcaad09a72c566d3b33212cdadafa85441c41118b921f2e30"
+		for _, key := range []string{ref, imageID} {
+			format := "{{.Id}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} {{index .Config.Entrypoint 0}}"
+			out, err := command("image", "inspect", "--format", format, key).CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != imageID+" "+ref+" linux/amd64 ./ld-musl-x86_64.so.1" {
+				t.Fatalf("image inspect: %s %v", out, err)
+			}
+		}
+		if out, err := command("image", "inspect", "other@"+digest).CombinedOutput(); err == nil {
+			t.Fatalf("exposed image through another name: %s", out)
+		}
 		project := filepath.Join("..", "..", "test", "compose.yaml")
 		out, err := command("compose", "-f", project, "up", "--no-build", "--pull", "never", "--detach").CombinedOutput()
 		if err == nil || !bytes.Contains(out, []byte("POST /v1.47/containers/create")) {
