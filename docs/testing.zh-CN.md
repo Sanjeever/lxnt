@@ -92,7 +92,9 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 ## IDE 客户端库
 
-Windows 上使用[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0，通过 `DOCKER_HOST` 指定管道地址并运行 Docker CLI 27.5.1。严格解析器接受版本、引擎信息、容器列表和新建无挂载服务的详情。探测核对了容器和镜像 ID。该库将前台服务列表中的裸清单摘要解析成镜像标签。有挂载的服务和旧状态缺少 Docker 挂载详情。编辑器界面、附加和调试仍待验证。
+Windows 上的[微软共享容器客户端](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 能解析版本、引擎信息、容器列表和无挂载服务的详情。该库将前台服务列表中的裸清单摘要解析成镜像标签。
+
+在 VS Code 1.151.0 的独立配置中，[Container Tools](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers) 2.5.3 通过 Docker CLI 27.5.1 和临时上下文连接 `api --pipe --state`。运行双层示例时指定 `--state`，用 `--bind` 挂载参考文件 `sample.bin`，用 `--volume` 指定新卷。刷新容器列表，执行 Inspect 并选择已退出的服务。只读 JSON 中的容器 ID、镜像 ID、退出码 28、只读文件 `/sample.bin` 和位于 `/` 的可写卷均符合预期。每个绑定文件单独列出目标，隐藏宿主源路径。缺少完整挂载信息的旧记录省略 `Mounts`。镜像列表和事件请求返回不支持。附加和调试仍待验证。
 
 ## BuildKit
 

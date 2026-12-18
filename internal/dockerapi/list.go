@@ -79,12 +79,14 @@ func (c containerView) summary() (map[string]any, error) {
 			"IP": addr.Addr().String(), "PrivatePort": s.GuestPort, "PublicPort": addr.Port(), "Type": "tcp",
 		})
 	}
-	return map[string]any{
+	item := map[string]any{
 		"Id": s.ID, "Names": []string{"/" + c.name}, "Image": s.Digest, "ImageID": s.ImageID,
 		"Command": strings.Join(s.Command, " "), "Created": s.Created.Unix(), "Labels": s.Labels,
 		"State": status, "Status": description, "Ports": ports,
 		"NetworkSettings": map[string]any{"Networks": c.networks},
-	}, nil
+	}
+	addMounts(item, s)
+	return item, nil
 }
 
 func listOptions(query url.Values) (bool, map[string]bool, error) {

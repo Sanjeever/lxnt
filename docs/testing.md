@@ -92,7 +92,9 @@ The local Windows probe used Python 3.12 and Docker SDK for Python 7.1.0 against
 
 ## IDE client library
 
-On Windows, [Microsoft's shared container client](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 ran Docker CLI 27.5.1 with the pipe URL in `DOCKER_HOST`. Its strict parser accepted version, info, the container list and inspection of a newly created, mount-free service. The probe checked the container and image IDs. The library interpreted the bare manifest digest in the foreground list as an image tag. Mounted services and older records lack Docker mount details. The editor UI, attachment and debugging remain unverified.
+On Windows, [Microsoft's shared container client](https://github.com/microsoft/vscode-containers/tree/72b669ea2ae9e49afaae681098da183dc472dd5a/packages/vscode-container-client) 1.1.0 parsed version, info, the container list and a mount-free inspection. It interpreted the bare manifest digest in the foreground list as an image tag.
+
+In an isolated VS Code 1.151.0 profile, [Container Tools](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers) 2.5.3 used Docker CLI 27.5.1 and a temporary context targeting `api --pipe --state`. Run the two-layer example with `--state`, `--bind` pointing to the reference `sample.bin` and a new `--volume`. Refresh Containers, run Inspect and select the exited service. The read-only JSON matched the container ID, image ID, exit 28, read-only `/sample.bin` and writable volume at `/`. Each bound file has its own destination. Source paths are withheld. Old records without complete mount information omit `Mounts`. Image listing and events returned unsupported requests. Attachment and debugging remain unverified.
 
 ## BuildKit
 

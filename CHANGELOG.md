@@ -6,7 +6,7 @@
 
 ### Added
 
-- Query the guest platform and visible container and image counts with `docker info`. New service records include mount kinds. Container inspection returns an empty mount array for known mount-free services.
+- Query the guest platform and visible container and image counts with `docker info`. Container lists and inspection show read-only bind destinations and the writable root volume without disclosing host paths.
 
 - Read container lists and log snapshots using the default options in Docker SDK for Python 7.1.0.
 

@@ -128,12 +128,38 @@ func writeInspect(w http.ResponseWriter, r *http.Request, name string, s service
 		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels},
 		"NetworkSettings": map[string]any{"Ports": ports, "Networks": networks},
 	}
-	// 旧状态缺少挂载信息。已挂载的服务不经接口暴露宿主路径。
-	if s.MountKinds != nil && len(s.MountKinds) == 0 {
-		response["Mounts"] = []any{}
-	}
+	addMounts(response, s)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
+}
+
+type mount struct {
+	Type, Source, Destination, Mode string
+	RW                              bool
+}
+
+// 只报告来宾可见的目标。旧记录缺少目标时省略整个字段，避免误报部分挂载。
+func addMounts(response map[string]any, s service.State) {
+	if s.MountKinds == nil {
+		return
+	}
+	mounts := []mount{}
+	for _, kind := range s.MountKinds {
+		switch kind {
+		case "bind":
+			if len(s.BindTargets) == 0 {
+				return
+			}
+			for _, target := range s.BindTargets {
+				mounts = append(mounts, mount{Type: kind, Destination: target, Mode: "ro"})
+			}
+		case "volume":
+			mounts = append(mounts, mount{Type: kind, Destination: "/", Mode: "rw", RW: true})
+		default:
+			return
+		}
+	}
+	response["Mounts"] = mounts
 }
 
 func ping(w http.ResponseWriter, r *http.Request) {

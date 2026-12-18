@@ -226,6 +226,23 @@ func checkDocker(t *testing.T, cli string) {
 			ln.Close()
 		}
 	})
+	t.Run("mounted", func(t *testing.T) {
+		parent := t.TempDir()
+		state := filepath.Join(parent, "mounted")
+		out, errout, status, log := runCLI(t, cli, input("hello"), "run", "--state", state,
+			"--bind", filepath.Join(dir, "sample.bin"),
+			"--volume", filepath.Join(parent, "data"), "--digest", pin, layout)
+		checkOutput(t, dir, "hello", out, errout, status)
+		if len(log) != 0 {
+			t.Fatalf("guest diagnostics: %s", log)
+		}
+		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
+		format := "{{range .Mounts}}{{.Type}}:{{.Source}}:{{.Destination}}:{{.Mode}}:{{.RW}} {{end}}"
+		result, err := command("container", "inspect", "--format", format, "mounted").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(result)) != "bind::/sample.bin:ro:false volume::/:rw:true" {
+			t.Fatalf("mounted inspect: %s %v", result, err)
+		}
+	})
 	t.Run("pipe", func(t *testing.T) {
 		command := apiClient(t, cli, "npipe:////./pipe/lxnt-", "--pipe", "--state", state)
 		out, err := command("container", "inspect", "--format", "{{.Id}} {{json .Mounts}}", s.ID).CombinedOutput()

@@ -23,6 +23,7 @@ type State struct {
 	Command      []string          `json:"command"`
 	Labels       map[string]string `json:"labels,omitempty"`
 	MountKinds   []string          `json:"mount_kinds"`
+	BindTargets  []string          `json:"bind_targets,omitempty"`
 	ID           string            `json:"id"`
 	ImageID      string            `json:"image_id"`
 	Created      time.Time         `json:"created"`
@@ -84,9 +85,11 @@ func Run(dir, digest string, p *oci.Process, opts runner.Options, logLimit uint6
 	}
 	for _, file := range p.Files {
 		if file.Source != nil {
-			s.MountKinds = append(s.MountKinds, "bind")
-			break
+			s.BindTargets = append(s.BindTargets, "/"+file.Name)
 		}
+	}
+	if len(s.BindTargets) != 0 {
+		s.MountKinds = append(s.MountKinds, "bind")
 	}
 	if opts.Save != nil {
 		s.MountKinds = append(s.MountKinds, "volume")

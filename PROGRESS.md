@@ -8,6 +8,7 @@
 
 Windows 10.0.26100 x64, Go interpreter. [Main CI at dbfcaa5](https://github.com/Sanjeever/lxnt/actions/runs/50254931883) passed all six jobs, including 29 ELF fixtures, ten static BusyBox cases, thirteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
+- **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) opened the two-layer service's JSON over a private pipe. IDs, exit 28, read-only bind and writable volume matched locally.
 - **Portable CLI and SDK.** [Fresh Windows runner](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956) installed the portable ZIP without checkout, ran the two-layer project with an empty child PATH (exit 28) and removed the installation. The [Python SDK probe](docs/testing.md#python-client) passed locally with 7.1.0 over a private pipe.
 - **Phase 7.** [Main CI at 8042982](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) and local Windows verification ran both [scratch Dockerfile](test/buildkit/Dockerfile) exports. An [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same pinned manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). No native Windows image builder.
 - **Phase 6.** [Main CI at cce01ed](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) ran [Compose 2.40.1](test/compose.yaml) over a [private Windows pipe](cmd/lxnt/pipe_windows_test.go). Docker CLI 27.5.1 negotiated API 1.47. The [test](internal/runner/docker_test.go) discovered two Redis endpoints by service name with `compose port`, checked independent values, logs, stop and teardown, and rebound both ports. Starting directly with `up` also passed locally. Redis reduced maxclients to 992 under the 1024-descriptor limit. Discovery is host-side. Guest DNS and cross-container connections remain unsupported.
@@ -33,7 +34,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at dbfcaa5](https://github.com/
 
 ## Next actions
 
-1. The [IDE client library](docs/testing.md#ide-client-library) passed local version, info, list and mount-free inspect checks. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Check actual editor behavior, mounted-service metadata and clean consumer Windows installation before broader compatibility claims.
+1. Container Tools requested unsupported image lists and events. Check image discovery with the editor's `dangling=false` filter. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

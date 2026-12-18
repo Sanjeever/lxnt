@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,13 +15,29 @@ func TestInspectMounts(t *testing.T) {
 	for _, tc := range []struct {
 		kinds []string
 		want  string
-	}{{nil, ""}, {[]string{}, "[]"}, {[]string{"bind"}, ""}, {[]string{"volume"}, ""}} {
+	}{{nil, ""}, {[]string{}, "[]"}, {[]string{"bind"}, ""}, {[]string{"volume", "bind"}, ""}, {[]string{"unknown"}, ""}} {
 		w := httptest.NewRecorder()
 		writeInspect(w, httptest.NewRequest("GET", "/containers/demo/json", nil), "demo", service.State{MountKinds: tc.kinds}, nil)
 		var record struct{ Mounts json.RawMessage }
 		if err := json.Unmarshal(w.Body.Bytes(), &record); err != nil || string(record.Mounts) != tc.want {
 			t.Fatalf("mounts %#v: %s, %v", tc.kinds, w.Body, err)
 		}
+	}
+}
+
+func TestMountedContainer(t *testing.T) {
+	s := service.State{MountKinds: []string{"bind", "volume"}, BindTargets: []string{"/a", "/b"}}
+	item, err := (containerView{state: s}).summary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []mount{
+		{Type: "bind", Destination: "/a", Mode: "ro"},
+		{Type: "bind", Destination: "/b", Mode: "ro"},
+		{Type: "volume", Destination: "/", Mode: "rw", RW: true},
+	}
+	if got, ok := item["Mounts"].([]mount); !ok || !slices.Equal(got, want) {
+		t.Fatalf("mounts: %+v", item["Mounts"])
 	}
 }
 
