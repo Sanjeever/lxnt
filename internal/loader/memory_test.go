@@ -52,6 +52,28 @@ func TestMappings(t *testing.T) {
 	}
 }
 
+func TestWritableFilePageTail(t *testing.T) {
+	input := fixture(t, func(_ *elf.Header64, p []elf.Prog64) {
+		p[1].Filesz = p[1].Memsz
+	})
+	img, err := Read(bytes.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := img.Map("tail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page [pageSize]byte
+	if err := m.Read(0x402000, page[:]); err != nil || !bytes.Equal(page[:len(input)], input) ||
+		!bytes.Equal(page[len(input):], make([]byte, pageSize-len(input))) {
+		t.Fatalf("file page contents: %v", err)
+	}
+	if m.Write(0x402ff8, make([]byte, 8)) != nil || m.Write(0x403000, []byte{1}) == nil {
+		t.Fatal("wrong writable page boundary")
+	}
+}
+
 func TestForkMemory(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {

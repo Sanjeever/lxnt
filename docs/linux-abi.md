@@ -14,7 +14,7 @@ The first target is the Linux x86-64 LP64 syscall ABI. Keep this contract separa
 
 The 16-byte-aligned stack contains argc, argv, envp and an auxiliary vector with AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_ENTRY, AT_RANDOM and AT_NULL. The CLI starts with an empty guest environment. The program header table must fit in the file-backed portion of a readable PT_LOAD segment. AT_PHDR points to its mapped guest address. AT_RANDOM points to 16 fresh random bytes per execution.
 
-For a writable PT_LOAD with BSS, the loader zeroes memory from the end of the file data through the last 4 KiB page, following [Linux elf_load](https://codebrowser.dev/linux/linux/fs/binfmt_elf.c.html#414). The padding counts toward the 64 MiB image budget. Overlapping mappings are rejected.
+The loader maps writable PT_LOAD segments through the last 4 KiB page. With BSS it zeroes the tail after the segment's file data. Without BSS it preserves file bytes up to the page boundary or EOF, following [Linux elf_load](https://codebrowser.dev/linux/linux/fs/binfmt_elf.c.html#414). The padding counts toward the 64 MiB image budget. Overlapping mappings are rejected.
 
 ## Interpreter entry
 

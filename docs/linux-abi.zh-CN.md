@@ -14,7 +14,7 @@
 
 入口栈按 16 字节对齐，包含 argc、argv、envp 和辅助向量。CLI 启动时来宾环境为空。加载器提供 AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY、AT_RANDOM 和 AT_NULL。程序头表必须完整位于一个可读 PT_LOAD 段的文件数据中。AT_PHDR 使用映射后的来宾地址。AT_RANDOM 指向每次执行时新生成的 16 个随机字节。
 
-对带 BSS 的可写 PT_LOAD 段，加载器参照 [Linux elf_load](https://codebrowser.dev/linux/linux/fs/binfmt_elf.c.html#414)，从文件数据末尾清零至最后一个 4 KiB 页的末尾。补齐部分计入 64 MiB 映像上限。加载器拒绝重叠映射。
+加载器参照 [Linux elf_load](https://codebrowser.dev/linux/linux/fs/binfmt_elf.c.html#414)，将可写 PT_LOAD 映射至最后一个 4 KiB 页的末尾。有 BSS 时从段内文件数据末尾开始清零，无 BSS 时保留同页文件内容至页末或 EOF。补齐部分计入 64 MiB 映像上限。加载器拒绝重叠映射。
 
 ## 解释器入口
 

@@ -167,9 +167,13 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 		if p.Flags&elf.PF_X != 0 && p.Vaddr <= img.Entry && img.Entry < end {
 			executable = true
 		}
-		// 可写 BSS 清零至页末。填充区参与映射冲突和容量检查，不能作为入口。
-		if p.Flags&elf.PF_W != 0 && p.Memsz > p.Filesz {
+		// musl 会复用可写段的末页空隙。无 BSS 时保留同页文件内容至 EOF。
+		fileEnd := p.Off + p.Filesz
+		if p.Flags&elf.PF_W != 0 {
 			end = pageEnd(end)
+			if p.Memsz == p.Filesz {
+				fileEnd = min(pageEnd(fileEnd), size)
+			}
 		}
 		mapped := p.ProgHeader
 		mapped.Memsz = end - p.Vaddr
@@ -177,7 +181,7 @@ func readImage(r io.Reader, bias uint64) (*Image, error) {
 			return nil, fmt.Errorf("loadable segments exceed %d bytes", maxLoadSize)
 		}
 		img.loadSize += mapped.Memsz
-		img.segments = append(img.segments, segment{mapped, data[p.Off : p.Off+p.Filesz]})
+		img.segments = append(img.segments, segment{mapped, data[p.Off:fileEnd]})
 	}
 	if bias == programBase && !hasInterp {
 		return nil, fmt.Errorf("missing PT_INTERP")
