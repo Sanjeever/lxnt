@@ -78,6 +78,10 @@ The test checks live logs, rejects removal while running and requests host cance
 
 The volume case runs the Alpine pipeline in an OCI image, removes the service state, then overwrites `result.bin` and exhausts the instruction budget. A third run reads the saved bytes with BusyBox `cat` and compares them to the Linux pipeline result.
 
+### Interrupted Redis save
+
+A local Windows runner probe wrapped the real volume save callback and closed the stop channel after the third successful archive replacement. The first SAVE committed a temporary RDB and then its final name. The second SAVE stopped after file sync, before rename. The reopened volume contained a 106-byte `dump.rdb` and a 109-byte `temp-1.rdb`. Redis returned the earlier value `previous` on restart. A subsequent SAVE left one `dump.rdb`. This controlled interruption is outside routine verification. It does not test a power failure.
+
 ## Docker CLI
 
 Full verification downloads the [official Windows archive](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip) into `.tmp/docker-client`. The verifier checks SHA-256 for the archive and the extracted client. It runs Docker CLI 27.5.1 (9f9e405) with a temporary configuration. The [test](../internal/runner/docker_test.go) creates and selects a context, verifies `docker version` against the [API 1.47 schema](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) and rebinds the port after the API process exits. No Docker daemon or system installation is required.

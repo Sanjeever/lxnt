@@ -78,6 +78,10 @@ $root = '.tmp/guests/alpine'
 
 卷用例在 OCI 镜像中运行 Alpine 管道，移除服务状态，再次启动后覆盖 `result.bin` 并耗尽指令预算。第三次运行通过 BusyBox `cat` 读取已保存的数据，与 Linux 管道结果逐字节比对。
 
+### Redis 保存中断
+
+本机 Windows 探针在运行器调用真实卷保存函数、第三次成功替换归档后关闭停止通道。第一次 SAVE 先提交临时 RDB，再提交最终文件名。第二次 SAVE 在文件同步后、改名前中断。重新打开的卷包含 106 字节的 `dump.rdb` 和 109 字节的 `temp-1.rdb`。重启 Redis 读到先前保存的 `previous`，再次 SAVE 后卷中只剩一个 `dump.rdb`。此受控中断探针未纳入常规验证，未模拟断电。
+
 ## Docker CLI
 
 完整验证将[官方 Windows 压缩包](https://download.docker.com/win/static/stable/x86_64/docker-27.5.1.zip)下载到 `.tmp/docker-client`。验证器核对压缩包和解压出的客户端 SHA-256，使用临时配置运行 Docker CLI 27.5.1（9f9e405）。[测试](../internal/runner/docker_test.go)创建并选中上下文，按 [API 1.47 定义](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) 核对 `docker version`，再于 API 进程退出后重新绑定端口。无需安装 Docker 或运行 Docker 守护进程。

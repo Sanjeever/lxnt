@@ -6,10 +6,11 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Main CI at 9878ea4](https://github.com/Sanjeever/lxnt/actions/runs/50262468302) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
+Windows 10.0.26100 x64, Go interpreter. [Main CI at baf3e97](https://github.com/Sanjeever/lxnt/actions/runs/50263456118) passed all six jobs, including 30 ELF fixtures, ten static BusyBox cases, fourteen Alpine cases, Docker CLI, Compose, BuildKit and portable installation.
 
-- **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. The local lifecycle test also recovered `LXNT` after SAVE, an unsaved write, host cancellation (137) and service removal. The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
-- **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) opened the two-layer service's JSON over a private pipe. IDs, exit 28, read-only bind and writable volume matched locally.
+- **Redis snapshots.** The pinned [Windows CLI test](internal/runner/redis_test.go) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699). After two SAVE calls, an unsaved write and SHUTDOWN NOSAVE, a new process recovered `saved`. A blocked archive replacement returned `-ERR`. The previous snapshot survived host cancellation (137) and service removal. A [local interruption probe](docs/testing.md#interrupted-redis-save) also recovered the previous value after file sync but before rename.
+- **Vectored reads.** The [readv fixture](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415) matched Linux for short reads, EOF and errors (exit 36).
+- **Editor.** [VS Code 1.151.0 and Container Tools 2.5.3](docs/testing.md#ide-client-library) inspected the two-layer service and pinned Redis image over private pipes. IDs, exit 28, read-only bind and writable volume matched locally.
 - **Portable CLI and SDK.** [Fresh Windows runner](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956) installed the portable ZIP without checkout, ran the two-layer project with an empty child PATH (exit 28) and removed the installation. The [Python SDK probe](docs/testing.md#python-client) passed locally with 7.1.0 over a private pipe.
 - **Phase 7.** [Main CI at 8042982](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) and local Windows verification ran both [scratch Dockerfile](test/buildkit/Dockerfile) exports. An [external Linux worker](docs/architecture.md#external-image-builds) used Buildx 0.39.1 and BuildKit 0.35.2. Cold and cached COPY produced the same pinned manifest `6cca8f78…`. Both CLI runs matched hello (exit 42). No native Windows image builder.
 - **Phase 6.** [Main CI at cce01ed](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) ran [Compose 2.40.1](test/compose.yaml) over a [private Windows pipe](cmd/lxnt/pipe_windows_test.go). Docker CLI 27.5.1 negotiated API 1.47. The [test](internal/runner/docker_test.go) discovered two Redis endpoints by service name with `compose port`, checked independent values, logs, stop and teardown, and rebound both ports. Starting directly with `up` also passed locally. Redis reduced maxclients to 992 under the 1024-descriptor limit. Discovery is host-side. Guest DNS and cross-container connections remain unsupported.
@@ -35,8 +36,8 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 9878ea4](https://github.com/
 
 ## Next actions
 
-1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. [Windows volume contention](docs/testing.md#alpine-user-space) made SAVE return `-ERR` locally. The previous snapshot survived cancellation. Check recovery after interruption between file sync and directory sync. Automatic snapshots, AOF and power-loss recovery remain unverified.
+1. Evaluate Container Tools automatic refresh through `/events`. Check create, start, exit and removal in a Compose session, including disconnects and slow readers.
+2. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending. Redis automatic snapshots, AOF and power-loss recovery remain unverified.
 
 ## Limits
 

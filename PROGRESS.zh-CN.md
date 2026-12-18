@@ -6,10 +6,11 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 9878ea4 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50262468302) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[main 提交 baf3e97 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50263456118) 六个作业均通过，覆盖 30 个 ELF、10 个静态 BusyBox、14 个 Alpine 用例、Docker CLI、Compose、BuildKit 和便携安装。
 
-- **Redis 快照。** 固定镜像的 [Windows CLI 测试](internal/runner/redis_test.go)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) 一致。两次 SAVE 后再写入未保存的值并执行 SHUTDOWN NOSAVE，新进程读到 `saved`。本机生命周期用例在 SAVE 后写入未保存的值，由宿主取消执行（137）并移除服务，再次启动仍读到 `LXNT`。[readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果与 Linux 一致（退出码 36）。
-- **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道打开双层示例服务的 JSON。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
+- **Redis 快照。** 固定镜像的 [Windows CLI 测试](internal/runner/redis_test.go)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) 一致。两次 SAVE 后再写入未保存的值并执行 SHUTDOWN NOSAVE，新进程读到 `saved`。卷归档被占用时 SAVE 返回 `-ERR`，宿主取消执行（137）并移除服务后仍能恢复上次快照。[本机中断探针](docs/testing.zh-CN.md#redis-保存中断)在文件同步后、改名前停止执行，重启也读到先前保存的值。
+- **向量读取。** [readv 用例](https://github.com/Sanjeever/lxnt/actions/runs/50261277979/job/155020278415)的短读、EOF 和错误结果与 Linux 一致（退出码 36）。
+- **编辑器。** [VS Code 1.151.0 和 Container Tools 2.5.3](docs/testing.zh-CN.md#ide-客户端库)通过私有管道检查双层示例服务和固定 Redis 镜像。本机核对了容器和镜像 ID、退出码 28、只读绑定和可写卷。
 - **便携 CLI 和 SDK。** [独立 Windows 运行器](https://github.com/Sanjeever/lxnt/actions/runs/50253825316/job/154996139956)未检出代码，安装便携 ZIP，清空子进程 PATH 后运行双层镜像（退出码 28）并移除安装目录。本机 [Python SDK 探测](docs/testing.zh-CN.md#python-客户端)使用 7.1.0 经私有管道验证通过。
 - **Phase 7。** [main 提交 8042982 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50253103110) 和本机 Windows 验证均运行了两份 [scratch Dockerfile](test/buildkit/Dockerfile) 产物。[外部 Linux 工作节点](docs/architecture.zh-CN.md#外部镜像构建)使用 Buildx 0.39.1 和 BuildKit 0.35.2。首次构建和 COPY 命中缓存后均生成固定清单 `6cca8f78…`。两次 CLI 运行均与 hello 一致（退出码 42）。暂不支持 Windows 原生镜像构建。
 - **Phase 6。** [main 提交 cce01ed 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) 经 [Windows 私有管道](cmd/lxnt/pipe_windows_test.go)运行 [Compose 2.40.1](test/compose.yaml)。Docker CLI 27.5.1 协商 API 1.47。[测试](internal/runner/docker_test.go)通过 `compose port` 按服务名发现两个 Redis 地址，核对独立数据、日志、停止和清理，重新绑定两个端口。本机直接执行 `up` 也已通过。受 1024 个文件描述符上限约束，Redis 将 maxclients 降至 992。服务发现在宿主侧完成，暂不支持来宾 DNS 和跨容器连接。
@@ -35,8 +36,8 @@
 
 ## 下一步
 
-1. Container Tools 在本机列出并检查了固定 Redis 镜像。暂不支持通过 `/events` 自动刷新。[桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。
-2. 本机 [Windows 卷归档被占用](docs/testing.zh-CN.md#alpine-用户空间)时，SAVE 返回 `-ERR`，取消执行后仍能恢复上次快照。下一步验证文件同步完成、目录尚未同步时发生中断的恢复行为。自动快照、AOF 和断电恢复尚未验证。
+1. 评估 Container Tools 通过 `/events` 自动刷新。验证 Compose 会话中的创建、启动、退出和移除事件，覆盖客户端断开和读取缓慢的情形。
+2. [桌面集成](docs/architecture.zh-CN.md#桌面与-ide-集成)已做设计评估。全新消费版 Windows 安装仍待验证。Redis 自动快照、AOF 和断电恢复尚未验证。
 
 ## 限制
 
