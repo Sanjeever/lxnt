@@ -372,7 +372,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 			dst.write(value)
 		case x86asm.SETA, x86asm.SETAE, x86asm.SETB, x86asm.SETBE, x86asm.SETE, x86asm.SETNE,
-			x86asm.SETG, x86asm.SETGE, x86asm.SETL, x86asm.SETLE, x86asm.SETS, x86asm.SETNS, x86asm.SETO, x86asm.SETNP:
+			x86asm.SETG, x86asm.SETGE, x86asm.SETL, x86asm.SETLE, x86asm.SETS, x86asm.SETNS, x86asm.SETO, x86asm.SETP, x86asm.SETNP:
 			var value uint64
 			if c.condition(inst.Op) {
 				value = 1
@@ -548,7 +548,7 @@ func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
-	case x86asm.JP:
+	case x86asm.JP, x86asm.SETP:
 		return c.flags&4 != 0
 	case x86asm.JNP, x86asm.SETNP:
 		return c.flags&4 == 0

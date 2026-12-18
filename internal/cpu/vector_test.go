@@ -138,16 +138,17 @@ func TestDoubleLanes(t *testing.T) {
 	}
 }
 
-func TestSetNotParityAfterCompare(t *testing.T) {
+func TestSetParityAfterCompare(t *testing.T) {
 	for _, tc := range []struct {
 		input float64
 		want  uint64
 	}{{0, 1}, {-1, 1}, {math.NaN(), 0}} {
-		c := New(code{0x66, 0x0f, 0x2e, 0xc1, 0x0f, 0x9b, 0xc2, 0x0f, 5}, 0, 0, 3)
+		c := New(code{0x66, 0x0f, 0x2e, 0xc1, 0x0f, 0x9b, 0xc2, 0x0f, 0x9a, 0xc0, 0x0f, 5}, 0, 0, 4)
 		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.input))
-		c.Regs[RDX] = 0xabff
-		if err := c.Run(); err != nil || c.Regs[RDX] != 0xab00|tc.want || (c.flags&4 == 0) != (tc.want == 1) {
-			t.Errorf("setnp after comparing %v: rdx %x flags %x, %v", tc.input, c.Regs[RDX], c.flags, err)
+		c.Regs[RDX], c.Regs[RAX] = 0xabff, 0xcdff
+		if err := c.Run(); err != nil || c.Regs[RDX] != 0xab00|tc.want || c.Regs[RAX] != 0xcd00|(1-tc.want) ||
+			(c.flags&4 == 0) != (tc.want == 1) {
+			t.Errorf("setnp/setp after comparing %v: rdx %x rax %x flags %x, %v", tc.input, c.Regs[RDX], c.Regs[RAX], c.flags, err)
 		}
 	}
 }
