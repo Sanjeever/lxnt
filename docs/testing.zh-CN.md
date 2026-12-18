@@ -49,6 +49,12 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 本地复现时，用 `gh run download <id> -n official-alpine -D .tmp/official-alpine` 下载到新目录，再执行 `bash test/reference/official-alpine.sh lxnt`。每次运行在 `.tmp/lxnt-alpine/` 下新建结果目录。macOS 实测用于诊断。
 
+## 在 Windows 上验证官方 Redis
+
+执行 `gh workflow run official-redis.yml --ref main` 触发 [Redis 对照工作流](../.github/workflows/official-redis.yml)。[脚本](../test/reference/official-redis.sh)使用官方 Redis 7.2.11 Alpine 的 linux/amd64 清单、原始启动配置和独立卷。两端都需要回环端口 16379 空闲。[宿主客户端](../test/reference/redis-client.go)检查 SET、GET、SAVE 和 SHUTDOWN NOSAVE。写入未保存的新值后，在同一端口启动替代容器，必须读回已保存的值。每次运行都检查就绪、日志、退出码 0 和移除结果。
+
+用 `gh run download <id> -n official-redis -D .tmp/official-redis` 下载到新目录，再运行 `bash test/reference/official-redis.sh lxnt`，每个容器的预算为 1 亿条指令。在 `.tmp/lxnt-redis/` 下查看输出流、退出码和独立诊断。
+
 ## 本地 OCI 镜像
 
 [Linux 参考脚本](../test/reference/elf.sh)将 [oci.s](../test/fixtures/oci.s) 编译产物和旧文件 `state` 放入 gzip 层，再用 tar 层中的 whiteout 删除 `state`。Linux 在没有 `state` 的工作目录中用相同参数和环境直接运行 ELF。Windows 比对镜像内外的 ELF，复用同一份已加载镜像运行两次，再通过 CLI 运行两次。每次都应确认 `state` 不存在，创建文件并写入环境变量值，读回后输出 `OK`，退出 28。CI 递归比较镜像目录内的全部文件，包括固定摘要的清单。

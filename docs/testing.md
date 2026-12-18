@@ -49,6 +49,12 @@ The [script](../test/reference/official-alpine.sh) copies the pinned linux/amd64
 
 To reproduce locally with a fresh `.tmp/official-alpine`, run `gh run download <id> -n official-alpine -D .tmp/official-alpine` and `bash test/reference/official-alpine.sh lxnt`. Each attempt writes to a new directory under `.tmp/lxnt-alpine/`. On macOS this is diagnostic evidence.
 
+## Official Redis on Windows
+
+Dispatch the [Redis comparison](../.github/workflows/official-redis.yml) with `gh workflow run official-redis.yml --ref main`. The [script](../test/reference/official-redis.sh) uses the official Redis 7.2.11 Alpine linux/amd64 manifest, original startup and a private volume. Both hosts need free loopback port 16379. The [host client](../test/reference/redis-client.go) checks SET, GET, SAVE and SHUTDOWN NOSAVE. A replacement on the same port must return the saved value after an unsaved overwrite. Each run checks readiness, logs, exit 0 and removal.
+
+Download into a fresh directory with `gh run download <id> -n official-redis -D .tmp/official-redis`. Run `bash test/reference/official-redis.sh lxnt` to retry with 100 million instructions per container. Inspect streams, exit status and separate diagnostics under `.tmp/lxnt-redis/`.
+
 ## Local OCI image
 
 The [Linux reference](../test/reference/elf.sh) packages [oci.s](../test/fixtures/oci.s) and an old `state` file in a gzip layer. A tar layer removes `state` with a whiteout. Linux runs the ELF directly with the same argument and environment in a clean working directory. Windows checks the embedded ELF against that executable, runs twice with the same loaded image and twice via the CLI. Each invocation must find `state` missing, create it, write the environment value and read back `OK` on stdout with status 28. CI compares all nested layout files, including the pinned manifest.
