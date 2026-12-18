@@ -58,7 +58,7 @@ func TestLinuxFixtures(t *testing.T) {
 		}
 		for range 2 {
 			var out, errout bytes.Buffer
-			status, err := (Options{}).ExecRoot(p.ELF, p.Argv, p.Env, p.Files, input("oci"), &out, &errout)
+			status, err := (Options{}).ExecImage(p, input("oci"), &out, &errout)
 			if err != nil {
 				t.Fatal(err)
 			}

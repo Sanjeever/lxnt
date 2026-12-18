@@ -55,8 +55,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `wait4` | 61 | Reap one exited child by PID or -1, with optional WNOHANG and no resource usage buffer. |
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and status flags. F_SETFL changes O_NONBLOCK on shared pipe and socket descriptions. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | [`fsync`, `fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74, 75 | Synchronize the [whole volume](architecture.md#local-oci-images) through a guest-created file or root directory. Storage failures return EIO and leave edits pending. Imported files and roots without a volume return ENOSYS. |
-| `getcwd` | 79 | Return the guest working directory `/` and its terminating NUL. A short buffer returns ERANGE. |
-| `chdir` | 80 | The working directory is fixed at `/`. Other directories return ENOSYS and regular files return ENOTDIR. |
+| `getcwd` | 79 | Return the resolved guest working directory and its terminating NUL. A short buffer returns ERANGE. |
+| `chdir` | 80 | Enter a searchable guest directory. Children inherit the directory on fork and keep it across exec. |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID start at 1000. Real, effective and saved IDs match. |

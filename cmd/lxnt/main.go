@@ -212,7 +212,7 @@ options:
 		if state != "" {
 			status, err = service.Run(state, digest, p, program.Options, logLimit, os.Stdout, os.Stderr)
 		} else {
-			status, err = program.Options.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, os.Stdin, os.Stdout, os.Stderr)
+			status, err = program.Options.ExecImage(p, os.Stdin, os.Stdout, os.Stderr)
 		}
 		if err != nil {
 			fmt.Fprintf(diag, "lxnt: %s: %v\n", failure, err)

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Start OCI processes in an existing image working directory. Guest processes can change directories and resolve relative paths there.
+
 - Run dynamically linked PIE commands and their child programs using the ELF interpreter from the guest filesystem.
 
 - Resolve commands and file paths through directories and symbolic links in local OCI images. Each run has a private guest tree of up to 1024 entries.

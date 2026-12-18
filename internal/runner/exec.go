@@ -9,6 +9,7 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/loader"
+	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
 const instructionLimit = 1_000_000
@@ -42,28 +43,28 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	return program.start(img, argv, nil, files, stdin, stdout, stderr)
+	return program.start(img, argv, nil, files, linux.Directory{}, stdin, stdout, stderr)
 }
 
 func loadGuest(data []byte, files []linux.File) (*loader.Image, error) {
 	return loader.LoadGuest(bytes.NewReader(data), func(path string) ([]byte, error) {
-		return linux.Executable(files, path)
+		return linux.Directory{}.Executable(files, path)
 	})
 }
 
-// ExecRoot 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
-func (o Options) ExecRoot(elf []byte, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
-	img, err := loadGuest(elf, files)
+// ExecImage 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
+func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
+	img, err := loadGuest(p.ELF, p.Files)
 	if err != nil {
 		return 0, err
 	}
-	files = slices.Clone(files)
+	files := slices.Clone(p.Files)
 	for i, f := range files {
 		if f.Created {
 			files[i].Data = bytes.Clone(f.Data)
 		}
 	}
-	status, _, err := o.start(img, argv, env, files, stdin, stdout, stderr)
+	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, stdin, stdout, stderr)
 	return status, err
 }
 
@@ -74,7 +75,7 @@ func (o Options) Budget() uint64 {
 	return o.Instructions
 }
 
-func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	limit := o.Budget()
 	if limit > MaxInstructions {
 		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
@@ -91,6 +92,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		defer task.CloseDescriptors()
 	}
 	task.LoadFiles(files)
+	task.CWD = cwd
 	task.SyncVolume = o.Save
 	task.Stdin = stdin
 	task.RunChild = func(child *linux.Task) (uint8, error) {

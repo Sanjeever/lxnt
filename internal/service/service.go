@@ -163,7 +163,7 @@ func execute(dir string, owner *os.File, p *oci.Process, opts runner.Options, lo
 		}
 	}()
 	opts.Stop = stop
-	code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil),
+	code, err := opts.ExecImage(p, bytes.NewReader(nil),
 		logStream{io.MultiWriter(out, stdout), &logLimit}, logStream{io.MultiWriter(errout, stderr), &logLimit})
 	close(done)
 	if watchErr := <-watched; watchErr != nil {

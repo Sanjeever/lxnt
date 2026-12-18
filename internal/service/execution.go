@@ -67,7 +67,7 @@ func Start(s State, p *oci.Process) *Execution {
 		if s.GuestPort != 0 {
 			opts.Publish = &runner.PortMapping{Guest: s.GuestPort, Ready: liveAddress{e}}
 		}
-		code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil),
+		code, err := opts.ExecImage(p, bytes.NewReader(nil),
 			logStream{&e.stdout, &remaining}, logStream{&e.stderr, &remaining})
 		e.mu.Lock()
 		finish(&e.state, code, err)

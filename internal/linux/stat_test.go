@@ -56,6 +56,42 @@ func TestChdirRoot(t *testing.T) {
 	}
 }
 
+func TestWorkingDirectory(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "work", Directory: true, Owner: &Owner{}, Mode: 0777},
+		{Name: "link", Link: "/work"},
+		{Name: "closed", Directory: true, Owner: &Owner{}, Mode: 0700},
+	})
+	copy(mem, "/link\x00")
+	if task.chdir(0) != 0 || task.getcwd(64, 5) != erange || task.getcwd(64, 6) != 6 || string(mem[64:70]) != "/work\x00" {
+		t.Fatalf("chdir through link: %q", mem[64:70])
+	}
+	copy(mem, "../closed\x00")
+	if task.chdir(0) != eacces {
+		t.Fatal("entered non-searchable directory")
+	}
+	copy(mem, "item\x00")
+	if task.open(0, 0x241, 0666) != 3 || task.Files[3].Name != "work/item" {
+		t.Fatal("creation after failed chdir")
+	}
+	task.RunChild = func(child *Task) (uint8, error) {
+		child.Memory = mem
+		if node, _, errno := child.lookup(0); errno != 0 || node != 4 {
+			t.Fatal("child did not inherit cwd")
+		}
+		copy(mem, "/\x00")
+		if child.chdir(0) != 0 || child.getcwd(64, 2) != 2 {
+			t.Fatal("absolute chdir")
+		}
+		return 0, nil
+	}
+	if pid, err := task.fork(); err != nil || pid < 1 || task.getcwd(64, 6) != 6 {
+		t.Fatal("child changed parent cwd")
+	}
+}
+
 func TestGuestTree(t *testing.T) {
 	mem := make(data, 1024)
 	task := NewTask(mem, io.Discard, io.Discard)

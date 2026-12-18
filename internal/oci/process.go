@@ -18,6 +18,7 @@ type Process struct {
 	Argv       []string
 	ELF        []byte
 	Files      []linux.File
+	CWD        linux.Directory
 }
 
 func Load(dir, pin string) (*Process, error) {
@@ -30,9 +31,6 @@ func Load(dir, pin string) (*Process, error) {
 
 func (img *image) process() (*Process, error) {
 	c := img.config
-	if c.WorkingDir != "" && c.WorkingDir != "/" {
-		return nil, fmt.Errorf("unsupported working directory %q", c.WorkingDir)
-	}
 	if c.User != "" && c.User != "1000" && c.User != "1000:1000" {
 		return nil, fmt.Errorf("unsupported image user %q", c.User)
 	}
@@ -50,11 +48,15 @@ func (img *image) process() (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	elf, err := linux.Executable(files, argv[0])
+	cwd, err := linux.WorkingDirectory(files, c.WorkingDir)
 	if err != nil {
 		return nil, err
 	}
-	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files}
+	elf, err := cwd.Executable(files, argv[0])
+	if err != nil {
+		return nil, err
+	}
+	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd}
 	for _, layer := range img.layers {
 		p.LayerBytes += int64(len(layer))
 	}

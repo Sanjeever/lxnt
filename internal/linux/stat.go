@@ -33,11 +33,28 @@ func (t *Task) lookupPath(addr uint64, follow bool) (uint16, string, int64) {
 	if errno != 0 {
 		return 0, "", errno
 	}
-	return resolve(t.Files, string(path), follow)
+	return resolve(t.Files, t.CWD.node, string(path), follow)
 }
 
-func Executable(files []File, path string) ([]byte, error) {
-	node, _, errno := resolve(files, path, true)
+// Directory 引用当前文件表中的目录。零值为来宾根目录。
+type Directory struct{ node uint16 }
+
+func WorkingDirectory(files []File, path string) (Directory, error) {
+	if path == "" {
+		return Directory{}, nil
+	}
+	if !strings.HasPrefix(path, "/") {
+		return Directory{}, fmt.Errorf("expected absolute working directory, got %q", path)
+	}
+	dir, errno := directory(files, 0, path)
+	if errno != 0 {
+		return Directory{}, fmt.Errorf("resolve working directory %q: errno %d", path, -errno)
+	}
+	return dir, nil
+}
+
+func (d Directory) Executable(files []File, path string) ([]byte, error) {
+	node, _, errno := resolve(files, d.node, path, true)
 	if errno != 0 {
 		return nil, fmt.Errorf("resolve guest executable %q: errno %d", path, -errno)
 	}
@@ -66,7 +83,7 @@ func findNode(files []File, name string) uint16 {
 }
 
 // 节点 0 表示来宾根目录。逐段查找，先解析符号链接再处理后续的 ".."。
-func resolve(files []File, path string, follow bool) (uint16, string, int64) {
+func resolve(files []File, dir uint16, path string, follow bool) (uint16, string, int64) {
 	const eloop = -40
 	if path == "" {
 		return 0, "", enoent
@@ -74,7 +91,9 @@ func resolve(files []File, path string, follow bool) (uint16, string, int64) {
 	if len(path) >= 4096 {
 		return 0, "", enametoolong
 	}
-	var dir uint16
+	if path[0] == '/' {
+		dir = 0
+	}
 	links := 0
 	for len(path) > 0 {
 		base := ""
@@ -136,23 +155,39 @@ func resolve(files []File, path string, follow bool) (uint16, string, int64) {
 	return dir, "", 0
 }
 
-// 工作目录暂时固定为根目录。
+func directory(files []File, start uint16, path string) (Directory, int64) {
+	node, _, errno := resolve(files, start, path, true)
+	if errno != 0 {
+		return Directory{}, errno
+	}
+	if node != 0 {
+		if !files[node-1].Directory {
+			return Directory{}, enotdir
+		}
+		if files[node-1].Access()&1 == 0 {
+			return Directory{}, eacces
+		}
+	}
+	return Directory{node}, 0
+}
+
 func (t *Task) chdir(addr uint64) int64 {
-	node, _, errno := t.lookup(addr)
+	path, errno := t.pathname(addr)
 	if errno != 0 {
 		return errno
 	}
-	if node != 0 {
-		if t.Files[node-1].Directory {
-			return enosys
-		}
-		return enotdir
+	dir, errno := directory(t.Files, t.CWD.node, string(path))
+	if errno == 0 {
+		t.CWD = dir
 	}
-	return 0
+	return errno
 }
 
 func (t *Task) getcwd(addr, size uint64) int64 {
-	const cwd = "/\x00"
+	cwd := "/\x00"
+	if t.CWD.node != 0 {
+		cwd = "/" + t.Files[t.CWD.node-1].Name + "\x00"
+	}
 	if size < uint64(len(cwd)) {
 		return erange
 	}

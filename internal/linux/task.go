@@ -130,6 +130,7 @@ type Task struct {
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
+	CWD            Directory
 	fds            [maxFDs]fdEntry
 	nofile         fileLimits
 	Memory         Memory

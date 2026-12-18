@@ -54,6 +54,27 @@ func TestImageCommandLinks(t *testing.T) {
 	}
 }
 
+func TestImageWorkingDirectory(t *testing.T) {
+	img := image{layers: [][]byte{treeLayer(t,
+		tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "work/app", Mode: 0755, Size: 3},
+		tar.Header{Name: "alias", Typeflag: tar.TypeSymlink, Linkname: "work"},
+	)}}
+	img.config.Cmd = []string{"./app"}
+	img.config.WorkingDir = "/alias"
+	p, err := img.process()
+	if err != nil || string(p.ELF) != "elf" || p.Argv[0] != "./app" {
+		t.Fatalf("relative command in working directory: %+v %v", p, err)
+	}
+	img.config.Cmd = []string{"/work/app"}
+	for _, dir := range []string{"work", "/work/app", "/absent"} {
+		img.config.WorkingDir = dir
+		if _, err := img.process(); err == nil {
+			t.Errorf("accepted working directory %q", dir)
+		}
+	}
+}
+
 func TestImageCommand(t *testing.T) {
 	img := image{layers: [][]byte{layer(t, entry{"app", "elf", 0555}, entry{"data", "file", 0444})}}
 	for _, cfg := range []v1.ImageConfig{
