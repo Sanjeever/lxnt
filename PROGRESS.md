@@ -35,7 +35,7 @@ Windows 10.0.26100 x64, Go interpreter. [Main CI at 3e74a8c](https://github.com/
 ## Next actions
 
 1. Container Tools discovered and inspected the pinned Redis image locally. Automatic refresh through `/events` remains unsupported. [Desktop integration](docs/architecture.md#desktop-and-ide-integration) is a design assessment. Clean consumer Windows installation remains pending.
-2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
+2. The [Linux Redis trace](https://github.com/Sanjeever/lxnt/actions/runs/50259747539/job/155015171699) shows two successful SAVE calls, each using file `fsync`, `rename` and directory `fdatasync`. Restart recovered the second saved value. Windows still reports “Function not implemented” at `fsync`. Implement volume synchronization and file replacement, then repeat the restart check.
 
 ## Limits
 

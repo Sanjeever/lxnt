@@ -60,7 +60,9 @@ $root = '.tmp/guests/alpine'
 .\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
 ```
 
-On Linux the Alpine job also starts Redis on loopback, checks SET and GET, requests SHUTDOWN NOSAVE and confirms that the listening port is free. The [Windows CLI test](../internal/runner/redis_test.go) runs the same server through musl with `--publish 0:16379`, waits through idle polls and sends the commands over three separate host connections. It checks the raw replies, EOF, status 0 and successful rebinding. Persistence is disabled. To reproduce the server after full verification, use the same `$root` as above.
+The [Alpine job](../test/reference/alpine.sh) starts Redis on loopback, checks SET and GET, saves `LXNT`, replaces it with `saved` and saves again. It writes `unsaved` before SHUTDOWN NOSAVE. A fresh server must return `saved`, shut down and release the port. The trace records both RDB replacements.
+
+The [Windows CLI test](../internal/runner/redis_test.go) runs the same server through musl with `--publish 0:16379`, waits through idle polls and sends SET, GET and SHUTDOWN NOSAVE over three separate host connections. It checks the raw replies, EOF, status 0 and successful rebinding. Persistence is disabled in this case. To reproduce the server after full verification, use the same `$root` as above.
 
 ```powershell
 .\.tmp\lxnt.exe exec --instructions 20000000 --publish 0:16379 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no

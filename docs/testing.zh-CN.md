@@ -60,7 +60,9 @@ $root = '.tmp/guests/alpine'
 .\.tmp\lxnt.exe exec --instructions 20000000 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --version
 ```
 
-Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET，执行 SHUTDOWN NOSAVE 并确认监听端口释放。[Windows CLI 用例](../internal/runner/redis_test.go)通过 musl 运行同一服务端，使用 `--publish 0:16379`，待服务经历空闲轮询后用三个独立连接发送命令。检查原始响应、EOF、退出状态 0 和端口重新绑定。持久化已禁用。完整验证后可沿用上文的 `$root` 启动服务。
+[Alpine 作业](../test/reference/alpine.sh)启动 Redis 回环服务，检查 SET 和 GET，保存 `LXNT`，改写为 `saved` 后再次保存。随后写入 `unsaved` 并执行 SHUTDOWN NOSAVE。新服务必须读到 `saved`，关闭后释放端口。跟踪日志记录两次 RDB 替换过程。
+
+[Windows CLI 用例](../internal/runner/redis_test.go)通过 musl 运行同一服务端，使用 `--publish 0:16379`，待服务经历空闲轮询后用三个独立连接发送 SET、GET 和 SHUTDOWN NOSAVE。检查原始响应、EOF、退出状态 0 和端口重新绑定。此用例禁用持久化。完整验证后可沿用上文的 `$root` 启动服务。
 
 ```powershell
 .\.tmp\lxnt.exe exec --instructions 20000000 --publish 0:16379 --executable "$root/usr/lib/libcrypto.so.3" --executable "$root/usr/lib/libssl.so.3" --executable "$root/usr/bin/redis-server" "$root/lib/ld-musl-x86_64.so.1" --library-path . ./redis-server --bind 127.0.0.1 --port 16379 --save '' --appendonly no
