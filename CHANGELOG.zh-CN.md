@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 在管道会话中用 `docker kill --signal HUP <容器>` 或 `docker kill --signal QUIT <容器>` 向来宾 PID 1 发送信号。
+
 - 替换容器后，卷内文件保留来宾 UID 和 GID。缺少属主元数据的旧归档沿用原有加载行为。
 
 - 使用 `api --pipe --volume-root <目录> --allow-pull ...` 后，可用 Docker CLI 创建匿名磁盘卷，在同一会话内跨容器复用。拉取的镜像支持映射到固定的 IPv4 回环端口。

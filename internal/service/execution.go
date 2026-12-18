@@ -18,6 +18,7 @@ type Execution struct {
 	state          State
 	stdout, stderr capture
 	stop, done     chan struct{}
+	signals        chan int // 等待投递给来宾 PID 1 的信号
 	cancel         sync.Once
 }
 
@@ -69,11 +70,11 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 	s.Status = "running"
 	s.Instructions = 20_000_000
 	s.LogLimit = DefaultLogLimit
-	e := &Execution{state: s, stop: make(chan struct{}), done: make(chan struct{})}
+	e := &Execution{state: s, stop: make(chan struct{}), done: make(chan struct{}), signals: make(chan int, 2)}
 	go func() {
 		defer close(e.done)
 		remaining := s.LogLimit
-		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop}
+		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop, Signals: e.signals}
 		if s.GuestPort != 0 {
 			opts.Publish = &runner.PortMapping{Host: resources.HostPort, Guest: s.GuestPort, Ready: liveAddress{e}}
 		}
@@ -113,6 +114,20 @@ func (e *Execution) Inspect() State {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.state
+}
+
+func (e *Execution) Signal(sig int) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.state.Status != "running" || sig != 1 && sig != 3 {
+		return false
+	}
+	select {
+	case e.signals <- sig:
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *Execution) Stop() {

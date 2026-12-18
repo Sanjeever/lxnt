@@ -2,14 +2,16 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) has passed all three pulls and both Alpine runs. Redis via Docker CLI is next.**
+**Official Alpine, Redis and nginx passed on Windows x64 with the LXNT CLI. [Milestone 4 · Docker workflows](docs/roadmap.md#official-images) has passed all three pulls, Alpine and Redis. nginx via Docker CLI is next.**
 
 ## Resume here
 
-1. Run `gh workflow run docker-pull.yml --ref main` for the [Redis save and recovery comparison](test/reference/official-redis.sh) after the three pulls and Alpine shell checks.
-2. Follow the [roadmap](docs/roadmap.md#official-images) through nginx with `docker run`, Compose service discovery and cleanup. Keep the [local-layout comparisons](docs/testing.md#official-nginx-on-windows) in regression coverage.
+1. Run `gh workflow run docker-pull.yml --ref main` for the [nginx lifecycle and mounted page](test/reference/official-nginx.sh) after the three pulls, Alpine and Redis in the same session.
+2. Follow the [roadmap](docs/roadmap.md#official-images) through Compose service discovery and cleanup. Keep the [local-layout comparisons](docs/testing.md#official-nginx-on-windows) in regression coverage.
 
 ## Verified
+
+At `91ade77`, [Docker CLI 27.5.1 on Windows x64 and Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50359612302) matched on Redis 7.2.11 Alpine SET, GET, SAVE, an unsaved overwrite and SHUTDOWN NOSAVE. The replacement reused the volume and 127.0.0.1:16379, loaded one key and returned `LXNT`. Both runs checked logs, exit 0 and removal. Windows verified volume cleanup. The [failed recovery](https://github.com/Sanjeever/lxnt/actions/runs/50359141327) lost the guest owner of `dump.rdb`. The disk archive now preserves UID and GID.
 
 At `958fc36`, [Docker CLI 27.5.1 on Windows x64](https://github.com/Sanjeever/lxnt/actions/runs/50353459804) repeated the pulls and ran Alpine 3.22.8 twice with `docker run --rm -i` in the same pipe session. Both streams matched Linux, including OS information, the root listing and `LXNT`. The shell exited 37. The fresh container found no file and exited 0. The client listed no remaining containers. The [previous failure](https://github.com/Sanjeever/lxnt/actions/runs/50352092925) exited 125 before creation. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/50353459858) also passed.
 

@@ -12,6 +12,17 @@ import (
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
+func TestExecutionSignals(t *testing.T) {
+	e := &Execution{state: State{Status: "running"}, signals: make(chan int, 2)}
+	if e.Signal(9) || !e.Signal(1) || !e.Signal(3) || e.Signal(1) || <-e.signals != 1 || <-e.signals != 3 {
+		t.Fatal("expected bounded HUP and QUIT delivery in request order")
+	}
+	e.state.Status = "exited"
+	if e.Signal(1) {
+		t.Fatal("accepted a signal after exit")
+	}
+}
+
 func TestExecutionFailure(t *testing.T) {
 	e := Start(State{ID: "bad"}, &oci.Process{ELF: []byte("broken")}, Resources{})
 	select {

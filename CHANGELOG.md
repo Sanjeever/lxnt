@@ -6,6 +6,8 @@
 
 ### Added
 
+- Send HUP or QUIT to guest PID 1 through a pipe session with `docker kill --signal HUP <container>` or `docker kill --signal QUIT <container>`.
+
 - Persist each volume file's guest UID and GID across container replacement. Older archives without owner metadata retain their previous behavior.
 
 - Use `api --pipe --volume-root <dir> --allow-pull ...` to create an anonymous disk volume with Docker CLI and reuse it across containers in the session. Pulled images can publish a fixed IPv4 loopback port.

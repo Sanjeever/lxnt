@@ -249,6 +249,29 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *session) signalContainer(w http.ResponseWriter, r *http.Request) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	sig := map[string]int{"HUP": 1, "QUIT": 3}[q.Get("signal")]
+	if err != nil || len(q) != 1 || len(q["signal"]) != 1 || sig == 0 || r.ContentLength != 0 {
+		failure(w, http.StatusBadRequest, "expected signal=HUP or signal=QUIT")
+		return
+	}
+	s.mu.Lock()
+	c := s.find(r.PathValue("id"))
+	if c == nil {
+		s.mu.Unlock()
+		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
+		return
+	}
+	queued := c.run != nil && c.run.Signal(sig)
+	s.mu.Unlock()
+	if !queued {
+		failure(w, http.StatusConflict, "container is not running or signal queue is full")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *session) stopContainer(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" || r.ContentLength != 0 {
 		failure(w, http.StatusBadRequest, "unsupported container stop options")

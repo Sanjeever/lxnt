@@ -2,14 +2,16 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Alpine、Redis 和 nginx 官方镜像已在 Windows x64 使用 LXNT CLI 通过验收。[里程碑 4 · Docker 工作流](docs/roadmap.zh-CN.md#官方镜像) 已通过三个镜像的拉取和两次 Alpine 运行，接下来用 Docker CLI 验证 Redis。**
+**Alpine、Redis 和 nginx 官方镜像已在 Windows x64 使用 LXNT CLI 通过验收。[里程碑 4 · Docker 工作流](docs/roadmap.zh-CN.md#官方镜像) 已通过三个镜像的拉取、Alpine 和 Redis，接下来用 Docker CLI 验证 nginx。**
 
 ## 从这里接续
 
-1. 执行 `gh workflow run docker-pull.yml --ref main`，拉取三个镜像并完成 Alpine shell 检查后，对照 Linux [验证 Redis 保存与恢复](test/reference/official-redis.sh)。
-2. 按[路线图](docs/roadmap.zh-CN.md#官方镜像)继续验证 `docker run` 运行 nginx、Compose 服务发现和清理。保留[本地镜像布局对照](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)的回归覆盖。
+1. 执行 `gh workflow run docker-pull.yml --ref main`，在同一会话中拉取三个镜像并完成 Alpine 和 Redis 检查后，对照 Linux [验证 nginx 生命周期和挂载页面](test/reference/official-nginx.sh)。
+2. 按[路线图](docs/roadmap.zh-CN.md#官方镜像)继续验证 Compose 服务发现和清理。保留[本地镜像布局对照](docs/testing.zh-CN.md#在-windows-上验证官方-nginx)的回归覆盖。
 
 ## 已验证
+
+在 `91ade77` 上，[Windows x64 的 Docker CLI 27.5.1 和 Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50359612302) 对照运行 Redis 7.2.11 Alpine，SET、GET、SAVE、未保存覆盖写和 SHUTDOWN NOSAVE 结果一致。替换容器复用卷和 127.0.0.1:16379，加载一个键并返回 `LXNT`。两次运行都核对日志、退出码 0 和移除结果。Windows 还验证了卷清理。[此前恢复失败](https://github.com/Sanjeever/lxnt/actions/runs/50359141327)源于 `dump.rdb` 丢失来宾属主。磁盘归档现已保留 UID 和 GID。
 
 在 `958fc36` 上，[Windows x64 的 Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50353459804) 再次拉取三个镜像，并在同一管道会话执行两次 Alpine 3.22.8 `docker run --rm -i`。两路输出与 Linux 一致，包含系统信息、根目录列表和 `LXNT`。shell 退出 37，新容器确认文件不存在并退出 0。客户端列出的容器列表为空。[此前失败](https://github.com/Sanjeever/lxnt/actions/runs/50352092925)发生在创建容器前，退出 125。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50353459858) 也已通过。
 

@@ -72,6 +72,11 @@ func TestSessionContainers(t *testing.T) {
 	}
 	request("POST", create+"one", spec, 409)
 	request("POST", create+"two", spec, 201)
+	request("POST", "containers/one/kill?signal=HUP", "", 409)
+	request("POST", "containers/other/kill?signal=QUIT", "", 404)
+	for _, query := range []string{"", "?signal=KILL", "?signal=HUP&signal=QUIT", "?signal=QUIT&extra=1"} {
+		request("POST", "containers/one/kill"+query, "", 400)
+	}
 	request("POST", create+"three", spec, 409)
 	request("DELETE", "networks/demo", "", 409)
 	request("POST", "containers/one/stop", "", 304)
