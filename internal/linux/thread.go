@@ -10,18 +10,19 @@ import (
 
 // 每个线程单独保留信号掩码和等待状态。地址空间和描述符表属于整个进程。
 type thread struct {
-	tid           int32        // 来宾线程编号
-	clearChildTID uint64       // 线程退出时清零并唤醒等待者的来宾地址
-	blocked       uint64       // 当前生效的信号掩码
-	waiting       bool         // 正在等待 futex 唤醒
-	exited        bool         // 调度器可回收该线程的 CPU 上下文
-	waitAddr      uint64       // 等待的 futex 来宾地址
-	private       bool         // futex 等待使用进程私有键
-	pollWait      *eventWait   // 待完成的 epoll 调用
-	childWait     *childWait   // 待完成的 wait4 调用
-	frame         *signalFrame // 当前信号处理器的返回状态
-	suspended     bool         // 正在临时掩码下等待信号
-	savedMask     uint64       // 进入 rt_sigsuspend 前的掩码
+	tid           int32          // 来宾线程编号
+	clearChildTID uint64         // 线程退出时清零并唤醒等待者的来宾地址
+	blocked       uint64         // 当前生效的信号掩码
+	waiting       bool           // 正在等待 futex 唤醒
+	exited        bool           // 调度器可回收该线程的 CPU 上下文
+	waitAddr      uint64         // 等待的 futex 来宾地址
+	private       bool           // futex 等待使用进程私有键
+	pollWait      *eventWait     // 待完成的 epoll 调用
+	childWait     *childWait     // 待完成的 wait4 调用
+	frame         *signalFrame   // 当前信号处理器的返回状态
+	altStack      alternateStack // 线程专属的备用信号栈
+	suspended     bool           // 正在临时掩码下等待信号
+	savedMask     uint64         // 进入 rt_sigsuspend 前的掩码
 }
 
 const maxThreads = 16
@@ -41,7 +42,7 @@ func (t *Task) clone(args [6]uint64) int64 {
 		detached      = 0x400000
 	)
 	flags, stack, parent, child, tls := args[0], args[1], args[2], args[3], args[4]
-	if t.SpawnThread == nil || flags&^detached != shared|setTLS|parentSetTID|childClearTID {
+	if t.SpawnThread == nil || flags&^(detached|parentSetTID|childClearTID) != shared|setTLS {
 		return enosys
 	}
 	if stack == 0 || stack >= 1<<47 || tls >= 1<<47-4096 {
@@ -53,8 +54,11 @@ func (t *Task) clone(args [6]uint64) int64 {
 	id := t.lastID + 1
 	var b [4]byte
 	binary.LittleEndian.PutUint32(b[:], uint32(id))
-	if t.Memory.Write(parent, b[:]) != nil {
+	if flags&parentSetTID != 0 && t.Memory.Write(parent, b[:]) != nil {
 		return efault
+	}
+	if flags&childClearTID == 0 {
+		child = 0
 	}
 	t.lastID = id
 	if len(t.threads) == 0 {

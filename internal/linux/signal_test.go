@@ -17,6 +17,60 @@ func (m signalMemory) Fetch(addr uint64, b []byte) (int, error) {
 	return copy(b, m.data[addr:]), nil
 }
 
+func TestAlternateSignalStack(t *testing.T) {
+	mem := signalMemory{make(data, 16384)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	c := cpu.New(mem, 768, 16000, 4)
+	le := binary.LittleEndian
+	call := func(set, old uint64, want int64) {
+		t.Helper()
+		c.Regs[cpu.RAX], c.Regs[cpu.RDI], c.Regs[cpu.RSI] = 131, set, old
+		if _, _, err := task.Handle(&c.Regs); err != nil || int64(c.Regs[cpu.RAX]) != want {
+			t.Fatalf("sigaltstack: %d %v", int64(c.Regs[cpu.RAX]), err)
+		}
+	}
+	call(16380, 0, efault)
+	call(0, 16380, efault)
+	le.PutUint64(mem.data[32:], 4096)
+	le.PutUint64(mem.data[48:], 2047)
+	call(32, 0, enomem)
+	le.PutUint64(mem.data[48:], 4096)
+	le.PutUint32(mem.data[40:], 3)
+	call(32, 0, einval)
+	le.PutUint32(mem.data[40:], 0)
+	call(32, 64, 0)
+	if le.Uint32(mem.data[72:]) != 2 {
+		t.Fatal("alternate stack initially enabled")
+	}
+	task.actions[0] = signalAction{handler: 256, flags: 0x0c000004, restorer: 512}
+	task.QueueSignal(1)
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	sp := c.Regs[cpu.RSP]
+	if sp < 4096 || sp+440 > 8192 || sp%16 != 8 || le.Uint64(mem.data[sp+24:]) != 4096 || le.Uint64(mem.data[sp+40:]) != 4096 {
+		t.Fatalf("alternate signal frame at %#x", sp)
+	}
+	call(0, 64, 0)
+	if le.Uint32(mem.data[72:]) != 1 {
+		t.Fatal("missing SS_ONSTACK")
+	}
+	le.PutUint32(mem.data[40:], 2)
+	call(32, 0, eperm)
+	c.Regs[cpu.RSP] += 8
+	if err := task.sigreturn(&c.Regs); err != nil || c.Regs[cpu.RSP] != 16000 {
+		t.Fatalf("restore: %v", err)
+	}
+	call(32, 64, 0)
+	if le.Uint32(mem.data[72:]) != 0 {
+		t.Fatal("stack still active")
+	}
+	call(0, 64, 0)
+	if le.Uint32(mem.data[72:]) != 2 {
+		t.Fatal("stack still enabled")
+	}
+}
+
 func TestSuspendAndSignalReturn(t *testing.T) {
 	mem := signalMemory{make(data, 4096)}
 	task := NewTask(mem, io.Discard, io.Discard)

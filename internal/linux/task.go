@@ -75,6 +75,7 @@ const (
 	sysGetgroups     = 115
 	sysRtSigpending  = 127
 	sysRtSigsuspend  = 130
+	sysSigaltstack   = 131
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
@@ -300,6 +301,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.archPrctl(r, uint32(c.args[0]), c.args[1]))
 	case sysRtSigreturn:
 		return 0, false, t.sigreturn(r)
+	case sysSigaltstack:
+		complete(r, t.sigaltstack(c.args[0], c.args[1], r[cpu.RSP]))
 	case sysRtSigsuspend:
 		var mask [8]byte
 		if c.args[1] != 8 {

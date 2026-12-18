@@ -38,7 +38,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html), `munmap` | 9, 11 | Private and shared anonymous pages and immutable file snapshots. Private zero pages and full snapshot pages are copied on first write. Shared anonymous pages are allocated at map time and shared across fork with independent protections. PROT_EXEC requires an executable import. Whole pages past EOF fault on access. Fixed mappings can replace dynamic pages. Mappings share a 64 MiB budget with the heap. A non-fixed private anonymous PROT_NONE request reserves up to 1 GiB of address space at a cost of one page per disjoint range. Accessible pages always count individually. |
 | `mprotect` | 10 | Set read, write or no access on guest pages, including musl RELRO. Stop at a hole with ENOMEM. Requests for execute permission return ENOSYS. |
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. Dynamic pages are capped at 64 MiB. |
-| `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Delivery uses a guest restorer and the regular stack. |
+| `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Delivery uses a guest restorer and honors SA_ONSTACK. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. |
 | `rt_sigreturn` | 15 | Restore the saved CPU state and mask. Nested delivery and edits to the saved context are unsupported. |
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
@@ -58,7 +58,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |
 | [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | Create two connected AF_UNIX stream endpoints using bounded guest queues. Support SOCK_NONBLOCK and SOCK_CLOEXEC. |
 | `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN, SO_PROTOCOL and SO_ACCEPTCONN. |
-| `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state, SETTLS, PARENT_SETTID and CHILD_CLEARTID. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |
+| `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state and SETTLS. PARENT_SETTID and CHILD_CLEARTID are optional. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |
 | `fork` | 57 | All processes share a limit of 16 forks per execution, including nested forks. The parent can resume when a child blocks in epoll or wait4. Private memory is copied. Open files and the instruction budget are shared. Each parent waits for its direct children. |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
@@ -79,6 +79,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | Guests have no supplementary groups. Return 0 without touching the list, or EINVAL for a negative size. |
 | `rt_sigpending` | 127 | Report blocked pending signals. FIOASYNC and F_SETOWN enable SIGIO input and peer-close notifications on AF_UNIX stream pairs. F_GETOWN reads the guest owner. |
 | `rt_sigsuspend` | 130 | Wait under a temporary signal mask. A caught signal resumes the interrupted call with EINTR after the handler returns. |
+| `sigaltstack` | 131 | Query, register or disable a thread's alternate signal stack. Fork copies it. New threads and exec start with it disabled. SS_AUTODISARM and nested signal frames are unsupported. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
 | `gettid` | 186 | Return the current guest thread ID. The leader's TID equals its PID. |
 | `futex` | 202 | Untimed WAIT and WAKE within a process, including the private flag. A value mismatch returns EAGAIN. If no thread can run, report a diagnostic. |

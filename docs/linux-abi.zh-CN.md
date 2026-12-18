@@ -38,7 +38,7 @@
 | [`mmap`](https://man7.org/linux/man-pages/man2/mmap.2.html)、`munmap` | 9、11 | 支持私有和共享匿名页以及不可变文件快照。私有零页和快照整页在首次写入时复制。共享匿名页在映射时分配，fork 后共享数据，权限独立。PROT_EXEC 要求导入时指定可执行权限。访问完全超出文件末尾的页会触发故障。固定地址映射可替换动态页。映射与堆共享 64 MiB 配额。非固定地址的私有匿名 PROT_NONE 映射每次可预留至多 1 GiB 地址空间，每个独立区间计一页。可访问页始终逐页计费。 |
 | `mprotect` | 10 | 设置来宾页的读写权限或禁止访问，覆盖 musl RELRO。遇到未映射页时返回 ENOMEM。请求执行权限时返回 ENOSYS。 |
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。动态页上限为 64 MiB。 |
-| `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。投递时使用来宾恢复入口和普通栈。 |
+| `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。投递时使用来宾恢复入口，按 SA_ONSTACK 选择备用栈。 |
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
 | `rt_sigreturn` | 15 | 恢复保存的 CPU 状态和信号掩码。暂不支持嵌套投递或修改保存的上下文。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
@@ -58,7 +58,7 @@
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
 | [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | 用有容量限制的来宾队列创建互连的 AF_UNIX 流端点。支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。 |
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
-| `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态，设置 SETTLS、PARENT_SETTID 和 CHILD_CLEARTID。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |
+| `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程共享 16 次 fork 配额，包含嵌套调用。子进程独享内存，共享打开的文件和指令预算。子进程在 epoll 或 wait4 阻塞时父进程可恢复。各父进程独立回收直接子进程。 |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
@@ -79,6 +79,7 @@
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
+| `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。尚不支持 SS_AUTODISARM 和嵌套信号帧。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
 | `futex` | 202 | 支持同一进程内无超时的 WAIT 和 WAKE，包括私有标志。值不匹配时返回 EAGAIN。无可运行线程时报告诊断。 |

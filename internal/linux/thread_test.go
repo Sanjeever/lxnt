@@ -41,6 +41,26 @@ func TestThreadScheduling(t *testing.T) {
 	}
 }
 
+func TestCloneWithoutTIDPointers(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.altStack = alternateStack{base: 4096, size: 8192}
+	task.SpawnThread = func(id int32, stack, tls uint64) {
+		if id != 2 || stack != 120 || tls != 48 {
+			t.Fatalf("clone %d %d %d", id, stack, tls)
+		}
+	}
+	if task.clone([6]uint64{0xd0f00, 120, 129, 129, 48}) != 2 {
+		t.Fatal("clone required unused TID pointers")
+	}
+	if next, err := task.NextThread(); err != nil || next != 2 || task.altStack.size != 0 || task.exitThread() != nil {
+		t.Fatal("child inherited alternate stack or accessed unused clear_child_tid")
+	}
+	if next, err := task.NextThread(); err != nil || next != 1 || task.altStack.size != 8192 {
+		t.Fatal("lost parent stack")
+	}
+}
+
 func TestThreadFailures(t *testing.T) {
 	task := NewTask(make(data, 32), io.Discard, io.Discard)
 	task.SpawnThread = func(int32, uint64, uint64) { t.Fatal("unexpected worker") }

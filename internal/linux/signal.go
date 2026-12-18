@@ -100,12 +100,68 @@ func (t *Task) checkSignals() error {
 	return nil
 }
 
+type alternateStack struct {
+	base uint64 // 备用信号栈的来宾起始地址
+	size uint64 // 栈区域字节数，零表示禁用
+}
+
+func (s alternateStack) active(sp uint64) bool {
+	return sp > s.base && sp-s.base <= s.size
+}
+
+func (s alternateStack) encode(b []byte, sp uint64) {
+	le := binary.LittleEndian
+	le.PutUint64(b, s.base)
+	le.PutUint64(b[16:], s.size)
+	switch {
+	case s.size == 0:
+		le.PutUint32(b[8:], 2) // SS_DISABLE
+	case s.active(sp):
+		le.PutUint32(b[8:], 1) // SS_ONSTACK
+	}
+}
+
+func (t *Task) sigaltstack(set, old, sp uint64) int64 {
+	prev := t.altStack
+	var buf [24]byte
+	if set != 0 {
+		if t.Memory.Read(set, buf[:]) != nil {
+			return efault
+		}
+		if prev.active(sp) {
+			return eperm
+		}
+		le := binary.LittleEndian
+		switch le.Uint32(buf[8:]) {
+		case 0, 1:
+			next := alternateStack{le.Uint64(buf[:]), le.Uint64(buf[16:])}
+			if next.size < 2048 {
+				return enomem
+			}
+			t.altStack = next
+		case 2:
+			t.altStack = alternateStack{}
+		default:
+			return einval
+		}
+	}
+	if old != 0 {
+		clear(buf[:])
+		prev.encode(buf[:], sp)
+		if t.Memory.Write(old, buf[:]) != nil {
+			return efault
+		}
+	}
+	return 0
+}
+
 type signalFrame struct {
-	active  *cpu.CPU  // 执行处理器的线程上下文
-	saved   cpu.CPU   // 被中断的 CPU 状态，沿用共享指令预算
-	mask    uint64    // 处理器返回后恢复的信号掩码
-	addr    uint64    // 栈帧内 ucontext 的来宾地址
-	context [304]byte // 用于识别尚不支持的来宾上下文改写
+	stack   alternateStack // 进入处理器前的备用栈配置
+	active  *cpu.CPU       // 执行处理器的线程上下文
+	saved   cpu.CPU        // 被中断的 CPU 状态，沿用共享指令预算
+	mask    uint64         // 处理器返回后恢复的信号掩码
+	addr    uint64         // 栈帧内 ucontext 的来宾地址
+	context [304]byte      // 用于识别尚不支持的来宾上下文改写
 }
 
 // x86-64 rt_sigframe 依次包含返回地址、ucontext 和 siginfo。保留栈顶的 128 字节红区。
@@ -124,14 +180,30 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		complete(&c.Regs, -4) // EINTR
 	}
 	var raw [8 + 304 + 128]byte
-	if c.Regs[cpu.RSP] < uint64(len(raw))+144 {
+	top := c.Regs[cpu.RSP]
+	onStack := t.altStack.active(top)
+	if a.flags&0x08000000 != 0 && !onStack && t.altStack.size != 0 {
+		top = t.altStack.base + t.altStack.size
+		if top < t.altStack.base {
+			return errors.New("guest alternate signal stack overflow")
+		}
+		onStack = true
+	} else if top >= 128 {
+		top -= 128
+	} else {
 		return errors.New("guest signal stack underflow")
 	}
-	sp := (c.Regs[cpu.RSP]-128-uint64(len(raw)))&^15 - 8
+	if top < uint64(len(raw))+16 {
+		return errors.New("guest signal stack underflow")
+	}
+	sp := (top-uint64(len(raw)))&^15 - 8
+	if onStack && !t.altStack.active(sp) {
+		return errors.New("guest alternate signal stack underflow")
+	}
 	le := binary.LittleEndian
 	le.PutUint64(raw[:], a.restorer)
 	uc, info := raw[8:312], raw[312:]
-	le.PutUint32(uc[24:], 2) // SS_DISABLE
+	t.altStack.encode(uc[16:], c.Regs[cpu.RSP])
 	sc := uc[40:]
 	for i, r := range [...]int{cpu.R8, cpu.R9, cpu.R10, cpu.R11, cpu.R12, cpu.R13, cpu.R14, cpu.R15,
 		cpu.RDI, cpu.RSI, cpu.RBP, cpu.RBX, cpu.RDX, cpu.RAX, cpu.RCX, cpu.RSP} {
@@ -152,7 +224,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	if err := t.Memory.Write(sp, raw[:]); err != nil {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}
-	t.frame = &signalFrame{active: c, saved: *c, mask: mask, addr: sp + 8, context: [304]byte(uc)}
+	t.frame = &signalFrame{stack: t.altStack, active: c, saved: *c, mask: mask, addr: sp + 8, context: [304]byte(uc)}
 	t.inbox.pending &^= 1 << (sig - 1)
 	t.suspended = false
 	t.blocked |= a.mask
@@ -178,6 +250,7 @@ func (t *Task) sigreturn(r *cpu.Registers) error {
 		return errors.New("modified guest signal context is unsupported")
 	}
 	*f.active = f.saved
+	t.altStack = f.stack
 	t.blocked, t.frame = f.mask, nil
 	return nil
 }
