@@ -76,7 +76,7 @@ Linux 上的 Alpine 作业还会启动 Redis 回环服务，检查 SET 和 GET�
 
 验证器每次核对 [Compose 2.40.1 Windows 插件](https://github.com/docker/compose/releases/tag/v2.40.1)的 SHA-256。临时 Docker 配置指定此插件。Compose 解析[两个服务](../test/compose.yaml)，两者均固定到本地组装的 Redis 清单摘要。选中无关服务时，`ps --all --quiet` 应为空。只读接口应允许 `up --no-build --pull never --detach` 查询网络，在创建网络时拒绝请求。
 
-使用 `api --pipe --image` 时，Compose 创建默认网络和两个容器。Docker 查询两个容器的 created 状态，按项目标签筛选网络。后台启动后，测试分别检查两份 Redis 就绪日志、拒绝移除运行中的服务，停止 `cache` 并核对退出码 137、保留的日志和仍在运行的 `queue`。执行 `compose down` 后，容器和网络列表都应为空。通信和名称解析仍待验证。
+使用 `api --pipe --image` 时，Compose 创建默认网络和两个容器。Docker 查询两个容器的 created 状态，按项目标签筛选网络。后台启动后，测试分别检查两份 Redis 就绪日志，通过 `compose port` 按服务名查询地址，在同名键下写入不同值。测试拒绝移除运行中的服务，停止 `cache` 并核对退出码 137、保留的日志和 `queue` 的 GET 结果。执行 `compose down` 后，容器和网络列表都应为空，两个端口均可复用。这项测试验证宿主侧服务发现。来宾 DNS 和跨容器连接仍待验证。
 
 `docker ps` 应列出运行中的 Redis 和分配的宿主端口，停止后不再显示。添加 `-a` 后应显示已退出的 `hello` 服务，按不匹配的项目标签筛选后应为空。未支持的筛选条件明确返回错误。
 

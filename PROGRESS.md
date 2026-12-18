@@ -32,7 +32,7 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. Check service discovery and traffic. Resolve the two published endpoints by Compose service name, verify independent Redis data and port reuse. Guest name resolution is still pending.
+1. [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251815974) verified concurrent startup, logs and teardown. Local [Compose checks](internal/runner/docker_test.go) discovered two loopback addresses by service name, verified independent Redis data and rebound both ports. Confirm CI for this change. Guest name resolution and cross-container traffic remain pending.
 2. Redis persistence is blocked at `fsync`. On Windows the pinned server with `--volume` accepted SET, returned `-ERR` for SAVE and logged “Function not implemented”. After SHUTDOWN NOSAVE and restart, GET returned a null bulk reply. Obtain Linux sync and rename evidence before implementing durable saves.
 
 ## Limits

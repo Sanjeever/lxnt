@@ -92,7 +92,8 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "invalid container request: "+err.Error())
 		return
 	}
-	if dec.Decode(new(any)) != io.EOF || !req.supported() {
+	port, ok := req.publishedPort()
+	if dec.Decode(new(any)) != io.EOF || !req.supported() || !ok {
 		failure(w, http.StatusBadRequest, "unsupported container options")
 		return
 	}
@@ -111,7 +112,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	maps.Copy(labels, req.Labels)
 	c := &managed{name: name, state: service.State{
 		ID: hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
-		Command: p.Argv, Labels: labels, Status: "created",
+		Command: p.Argv, Labels: labels, Status: "created", GuestPort: port,
 	}, aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases}
 	s.mu.Lock()
 	if s.current == nil || req.HostConfig.NetworkMode != s.current.Name {

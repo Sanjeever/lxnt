@@ -2,12 +2,38 @@ package dockerapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
+
+func TestSessionPort(t *testing.T) {
+	for _, tc := range []struct {
+		key, ip, host string
+		ok            bool
+	}{
+		{"16379/tcp", "127.0.0.1", "", true},
+		{"16379/tcp", "127.0.0.1", "0", true},
+		{"16379/tcp", "127.0.0.1", "6379", false},
+		{"16379/tcp", "0.0.0.0", "", false},
+		{"16379/tcp", "", "", false},
+		{"16379/udp", "127.0.0.1", "", false},
+		{"65536/tcp", "127.0.0.1", "", false},
+		{"0/tcp", "127.0.0.1", "", false},
+	} {
+		data := fmt.Sprintf(`{"ExposedPorts":{%q:{}},"HostConfig":{"PortBindings":{%q:[{"HostIp":%q,"HostPort":%q}]}}}`, tc.key, tc.key, tc.ip, tc.host)
+		var req createRequest
+		if err := json.Unmarshal([]byte(data), &req); err != nil {
+			t.Fatal(err)
+		}
+		if port, ok := req.publishedPort(); ok != tc.ok || ok && port != 16379 {
+			t.Fatalf("port request %s: %d %v", data, port, ok)
+		}
+	}
+}
 
 func TestSessionContainers(t *testing.T) {
 	s := &session{image: &localImage{"local", &oci.Process{ImageID: "config"}}}

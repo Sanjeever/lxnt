@@ -17,6 +17,31 @@ import (
 var redisCommand = []string{"--library-path", ".", "./redis-server",
 	"--bind", "127.0.0.1", "--port", "16379", "--save", "", "--appendonly", "no"}
 
+func redisExchange(t *testing.T, addr, command, expected string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp4", addr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(8 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, command+"\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if expected == "" {
+		if b, err := io.ReadAll(io.LimitReader(conn, 4096)); err != nil || len(b) != 0 {
+			t.Fatalf("%s: expected EOF, got %q %v", command, b, err)
+		}
+		return
+	}
+	reply := make([]byte, len(expected))
+	if _, err := io.ReadFull(conn, reply); err != nil || string(reply) != expected {
+		t.Fatalf("%s: %q, %v", command, reply, err)
+	}
+}
+
 func checkRedis(t *testing.T, cli string, args []string) {
 	checkRedisRun(t, cli, args, "", "")
 }
@@ -54,36 +79,12 @@ func checkRedisRun(t *testing.T, cli string, args []string, state, pin string) {
 	if err != nil || !strings.HasPrefix(addr, "127.0.0.1:") {
 		t.Fatalf("publish: %q %v", line, err)
 	}
-	exchange := func(command, expected string) {
-		t.Helper()
-		conn, err := net.DialTimeout("tcp4", addr, 3*time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer conn.Close()
-		if err := conn.SetDeadline(time.Now().Add(8 * time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.WriteString(conn, command+"\r\n"); err != nil {
-			t.Fatal(err)
-		}
-		if expected == "" {
-			if b, err := io.ReadAll(io.LimitReader(conn, 4096)); err != nil || len(b) != 0 {
-				t.Fatalf("%s: expected EOF, got %q %v", command, b, err)
-			}
-			return
-		}
-		reply := make([]byte, len(expected))
-		if _, err := io.ReadFull(conn, reply); err != nil || string(reply) != expected {
-			t.Fatalf("%s: %q, %v", command, reply, err)
-		}
-	}
 	// 让 Redis 完成初始化并经历空闲事件轮询，再建立三个独立连接。
 	time.Sleep(600 * time.Millisecond)
-	exchange("SET lxnt-key LXNT", "+OK\r\n")
-	exchange("GET lxnt-key", "$4\r\nLXNT\r\n")
+	redisExchange(t, addr, "SET lxnt-key LXNT", "+OK\r\n")
+	redisExchange(t, addr, "GET lxnt-key", "$4\r\nLXNT\r\n")
 	if state == "" {
-		exchange("SHUTDOWN NOSAVE", "")
+		redisExchange(t, addr, "SHUTDOWN NOSAVE", "")
 	} else {
 		s := inspectCLI(t, cli, state)
 		if s.Status != "running" || s.Digest != pin || s.GuestPort != 16379 || s.Address != addr || s.ExitCode != nil || s.Instructions != 20000000 || s.LogLimit != 16<<20 {

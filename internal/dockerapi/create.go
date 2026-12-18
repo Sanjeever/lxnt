@@ -1,15 +1,21 @@
 package dockerapi
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Docker 客户端会发送大量默认字段。只接受镜像原始命令和空的宿主配置。
 type createRequest struct {
 	Image                      string
 	Labels                     map[string]string
 	AttachStdout, AttachStderr bool
+	ExposedPorts               map[string]struct{}
 	containerDefaults
 	HostConfig struct {
 		NetworkMode  string
 		ExtraHosts   []string
-		PortBindings map[string]any
+		PortBindings map[string][]struct{ HostIP, HostPort string }
 		hostDefaults
 	}
 	NetworkingConfig struct {
@@ -57,7 +63,7 @@ func (r *createRequest) supported() bool {
 	endpoints := r.NetworkingConfig.EndpointsConfig
 	ep, ok := endpoints[h.NetworkMode]
 	if !ok || len(endpoints) != 1 || r.containerDefaults != (containerDefaults{}) ||
-		h.hostDefaults != (hostDefaults{}) || len(h.ExtraHosts) != 0 || len(h.PortBindings) != 0 ||
+		h.hostDefaults != (hostDefaults{}) || len(h.ExtraHosts) != 0 ||
 		ep.endpointDefaults != (endpointDefaults{}) {
 		return false
 	}
@@ -67,4 +73,25 @@ func (r *createRequest) supported() bool {
 		}
 	}
 	return true
+}
+
+// 允许一个显式的 IPv4 回环映射，宿主端口由系统分配。
+func (r *createRequest) publishedPort() (uint16, bool) {
+	bindings := r.HostConfig.PortBindings
+	if len(r.ExposedPorts) == 0 && len(bindings) == 0 {
+		return 0, true
+	}
+	if len(r.ExposedPorts) != 1 || len(bindings) != 1 {
+		return 0, false
+	}
+	for key := range r.ExposedPorts {
+		entries := bindings[key]
+		if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" || entries[0].HostPort != "" && entries[0].HostPort != "0" {
+			return 0, false
+		}
+		port, tcp := strings.CutSuffix(key, "/tcp")
+		n, err := strconv.ParseUint(port, 10, 16)
+		return uint16(n), tcp && err == nil && n > 0
+	}
+	return 0, false
 }

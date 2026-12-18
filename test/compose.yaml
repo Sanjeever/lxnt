@@ -2,5 +2,9 @@ name: lxnt-demo
 services:
   cache:
     image: lxnt/redis@sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89
+    ports:
+      - "127.0.0.1::16379"
   queue:
     image: lxnt/redis@sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89
+    ports:
+      - "127.0.0.1::16379"

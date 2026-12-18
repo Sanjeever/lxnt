@@ -88,6 +88,29 @@ $LASTEXITCODE
 
 使用 `api --listen 0 --state .tmp/redis` 后，可通过 `docker --context lxnt ps -a` 查看列表，通过 `docker --context lxnt container inspect redis` 查询服务，通过 `docker --context lxnt logs redis` 读取日志。服务名称取状态目录名，复用目录后接口仍绑定原容器 ID。[已验证范围](docs/testing.zh-CN.md#docker-cli)包括 Docker CLI 27.5.1 的探测、版本查询、容器列表、标签筛选、部分 inspect 字段和日志快照。其他 API 请求会失败。回环接口没有身份验证，请在受控宿主上使用非敏感数据。
 
+## 运行双服务 Compose 示例
+
+执行 `.\verify.ps1 -Full` 后，在仓库根目录启动会话。
+
+```powershell
+$ref = 'lxnt/redis@sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89'
+.\.tmp\lxnt.exe api --pipe --image $ref .tmp/guests/redis-oci
+```
+
+在另一个提供 Docker CLI 27.5.1 和 Compose 2.40.1 的终端执行以下命令，将 `<endpoint>` 替换为输出的管道地址。
+
+```powershell
+docker context create lxnt --docker 'host=<endpoint>'
+docker --context lxnt compose -f test/compose.yaml up --no-build --pull never --detach
+docker --context lxnt compose -f test/compose.yaml logs
+docker --context lxnt compose -f test/compose.yaml port cache 16379
+docker --context lxnt compose -f test/compose.yaml port queue 16379
+docker --context lxnt compose -f test/compose.yaml down
+docker context rm lxnt
+```
+
+看到两个服务的就绪日志后再查询端口。每个服务分配独立的回环端口。其他本机进程可访问这两个没有身份验证的 Redis 实例。暂不支持来宾 DNS 和跨容器通信。按 Ctrl+C 停止 API。详见[会话限制](docs/security.zh-CN.md#本地-docker-api)。
+
 ## Coding Agent 任务提示词
 
 用 Coding Agent 打开仓库根目录，按需复制下面的提示词。新会话如何接手见[开发流程](docs/development.zh-CN.md)。

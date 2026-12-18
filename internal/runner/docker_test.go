@@ -150,6 +150,7 @@ func checkDocker(t *testing.T, cli string) {
 			t.Fatalf("Compose up: %s %v", out, err)
 		}
 		deadline := time.Now().Add(15 * time.Second)
+		address := make(map[string]string)
 		for _, name := range []string{"cache", "queue"} {
 			for {
 				out, err = command("compose", "-f", project, "logs", "--no-color", name).CombinedOutput()
@@ -161,6 +162,19 @@ func checkDocker(t *testing.T, cli string) {
 				}
 				time.Sleep(250 * time.Millisecond)
 			}
+			out, err = command("compose", "-f", project, "port", name, "16379").CombinedOutput()
+			addr := strings.TrimSpace(string(out))
+			if err != nil || !strings.HasPrefix(addr, "127.0.0.1:") {
+				t.Fatalf("Compose port %s: %s %v", name, out, err)
+			}
+			address[name] = addr
+			redisExchange(t, addr, "SET lxnt-key "+name, "+OK\r\n")
+		}
+		if address["cache"] == address["queue"] {
+			t.Fatalf("shared Redis endpoint: %v", address)
+		}
+		for name, addr := range address {
+			redisExchange(t, addr, "GET lxnt-key", "$5\r\n"+name+"\r\n")
 		}
 		out, err = command("compose", "-f", project, "ps", "--services").CombinedOutput()
 		names = strings.Fields(string(out))
@@ -187,6 +201,7 @@ func checkDocker(t *testing.T, cli string) {
 		if err != nil || strings.TrimSpace(string(out)) != "lxnt-demo-queue-1" {
 			t.Fatalf("remaining service: %s %v", out, err)
 		}
+		redisExchange(t, address["queue"], "GET lxnt-key", "$5\r\nqueue\r\n")
 		out, err = command("compose", "-f", project, "down").CombinedOutput()
 		if err != nil {
 			t.Fatalf("Compose down: %s %v", out, err)
@@ -198,6 +213,13 @@ func checkDocker(t *testing.T, cli string) {
 		out, err = command("ps", "-aq").CombinedOutput()
 		if err != nil || len(out) != 0 {
 			t.Fatalf("remaining containers: %s %v", out, err)
+		}
+		for _, addr := range address {
+			ln, err := net.Listen("tcp4", addr)
+			if err != nil {
+				t.Fatalf("rebind %s: %v", addr, err)
+			}
+			ln.Close()
 		}
 	})
 	t.Run("pipe", func(t *testing.T) {

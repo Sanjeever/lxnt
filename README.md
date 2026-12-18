@@ -88,6 +88,29 @@ Start `.\.tmp\lxnt.exe api --listen 0` in the foreground. Pass the printed `tcp:
 
 Use `api --listen 0 --state .tmp/redis` to expose one service to `docker --context lxnt ps -a`, `docker --context lxnt container inspect redis` and `docker --context lxnt logs redis`. The name is the state directory's basename. The endpoint stays bound to the selected container ID even if the directory is reused. The [verified subset](docs/testing.md#docker-cli) covers ping, version, listing, label filters, selected inspect fields and snapshot logs with Docker CLI 27.5.1. Other API requests fail. The loopback endpoint has no authentication. Use a controlled host and non-sensitive data.
 
+## Run the two-service Compose example
+
+After `.\verify.ps1 -Full`, start a session from the repository root.
+
+```powershell
+$ref = 'lxnt/redis@sha256:3803408132f8826fc04620c149ce6c42fb228f6a35f50d4c203278adba84ce89'
+.\.tmp\lxnt.exe api --pipe --image $ref .tmp/guests/redis-oci
+```
+
+In another terminal with Docker CLI 27.5.1 and Compose 2.40.1, replace `<endpoint>` with the printed pipe address.
+
+```powershell
+docker context create lxnt --docker 'host=<endpoint>'
+docker --context lxnt compose -f test/compose.yaml up --no-build --pull never --detach
+docker --context lxnt compose -f test/compose.yaml logs
+docker --context lxnt compose -f test/compose.yaml port cache 16379
+docker --context lxnt compose -f test/compose.yaml port queue 16379
+docker --context lxnt compose -f test/compose.yaml down
+docker context rm lxnt
+```
+
+Wait for both ready messages before querying ports. Each service gets a separate loopback port. Other local processes can access these unauthenticated Redis instances. Guest DNS and cross-container traffic are unsupported. Stop the API with Ctrl+C. See [session limits](docs/security.md#local-docker-api).
+
 ## Coding agent prompts
 
 Open the repository root in your coding agent and copy a prompt below. The [development guide](docs/development.md) explains how to resume from a fresh session.

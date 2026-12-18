@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/Sanjeever/lxnt/internal/oci"
@@ -51,6 +52,9 @@ func Start(s State, p *oci.Process) *Execution {
 		defer close(e.done)
 		remaining := s.LogLimit
 		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop}
+		if s.GuestPort != 0 {
+			opts.Publish = &runner.PortMapping{Guest: s.GuestPort, Ready: liveAddress{e}}
+		}
 		code, err := opts.ExecRoot(p.ELF, p.Argv, p.Env, p.Files, bytes.NewReader(nil),
 			logStream{&e.stdout, &remaining}, logStream{&e.stderr, &remaining})
 		e.mu.Lock()
@@ -58,6 +62,15 @@ func Start(s State, p *oci.Process) *Execution {
 		e.mu.Unlock()
 	}()
 	return e
+}
+
+type liveAddress struct{ run *Execution }
+
+func (a liveAddress) Write(p []byte) (int, error) {
+	a.run.mu.Lock()
+	a.run.state.Address = strings.TrimSpace(string(p))
+	a.run.mu.Unlock()
+	return len(p), nil
 }
 
 func (e *Execution) Inspect() State {

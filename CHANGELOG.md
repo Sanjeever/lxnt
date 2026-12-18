@@ -6,6 +6,8 @@
 
 ### Added
 
+- Discover a service's assigned loopback endpoint with `docker compose port`. Each container supports one TCP mapping with an ephemeral host port on 127.0.0.1.
+
 - Create, start, list, inspect, stop and remove up to two containers on one session network with Compose. Each uses the selected image's original command and has separate log snapshots.
 
 - Inspect one verified local OCI image by pinned reference or config digest with `api --pipe --image <name>@sha256:<hash> <layout>`.

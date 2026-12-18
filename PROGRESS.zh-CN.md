@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. 验证服务发现和通信。通过 Compose 服务名获取两个映射地址，检查 Redis 数据相互独立和端口复用。来宾内名称解析仍待验证。
+1. [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251815974) 已验证并发启动、日志和清理。本机 [Compose 测试](internal/runner/docker_test.go)按服务名查询两个回环地址，验证 Redis 数据相互独立和端口复用。待确认本次 CI。来宾内名称解析和跨容器通信仍待验证。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制
