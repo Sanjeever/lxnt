@@ -16,7 +16,7 @@
 ## 下一步
 
 1. 单独验证 musl 的 RELRO 内存保护请求。运行器当前对 mprotect 返回 ENOSYS。
-2. 实现 PSHUFD 后，本机 Alpine `sh -c 'exit 37'` 退出 37，待与 Linux 对比。排查 `printf` 无输出并退出 1，以及管道报错 `sh: can't create pipe: Bad file descriptor`。
+2. 对比 Alpine `sh -c 'printf "LXNT\n" && exit 37'` 与 Linux。实现 PSHUFD 和 F_GETFL 后，本机输出 `LXNT\n` 并退出 37。管道执行到 `pipe` 返回 ENOSYS，随后 `close(-1)` 返回 EBADF。
 
 ## 待验证
 

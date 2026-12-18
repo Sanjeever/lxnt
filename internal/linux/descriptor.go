@@ -14,6 +14,7 @@ type fdEntry struct {
 	cloexec bool
 	node    uint16
 	cursor  uint32
+	flags   uint32
 }
 
 const (
@@ -68,7 +69,7 @@ func (t *Task) open(addr uint64, flags uint32) int64 {
 	}
 	for fd := range t.fds {
 		if t.fds[fd].kind == closedFD {
-			t.fds[fd] = fdEntry{kind: kind, node: node, cloexec: flags&cloexec != 0}
+			t.fds[fd] = fdEntry{kind: kind, node: node, cloexec: flags&cloexec != 0, flags: flags&^cloexec | largefile}
 			return int64(fd)
 		}
 	}
@@ -94,6 +95,8 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		}
 	case 2: // F_SETFD
 		t.fds[fd].cloexec = arg&1 != 0
+	case 3: // F_GETFL
+		return int64(t.fds[fd].flags)
 	default:
 		return einval
 	}

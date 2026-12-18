@@ -16,7 +16,7 @@
 ## Next actions
 
 1. Verify musl's RELRO requests separately. The runtime currently returns ENOSYS for mprotect.
-2. With PSHUFD, Alpine `sh -c 'exit 37'` exits 37 locally. Obtain a Linux comparison. Investigate `printf` exiting 1 without output and the pipeline reporting `sh: can't create pipe: Bad file descriptor`.
+2. Compare Alpine `sh -c 'printf "LXNT\n" && exit 37'` with Linux. Local stdout is `LXNT\n` and status is 37 after PSHUFD and F_GETFL. The pipeline stops at `pipe` (ENOSYS), followed by `close(-1)` (EBADF).
 
 ## Pending verification
 

@@ -79,7 +79,7 @@ type Task struct {
 // 每次执行都有独立的来宾进程编号空间。首个任务也是唯一的线程组组长。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 	return &Task{tid: 1, uid: 1000, gid: 1000, rootCreated: time.Now(), Memory: mem,
-		fds: [1024]fdEntry{{kind: stdinFD}, {kind: stdoutFD}, {kind: stderrFD}}, Stdout: stdout, Stderr: stderr}
+		fds: [1024]fdEntry{{kind: stdinFD}, {kind: stdoutFD, flags: 1}, {kind: stderrFD, flags: 1}}, Stdout: stdout, Stderr: stderr}
 }
 
 func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
