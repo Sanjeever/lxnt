@@ -23,8 +23,9 @@ type File struct {
 }
 
 type Owner struct {
-	UID uint32 // 来宾用户编号
-	GID uint32 // 来宾组编号
+	UID    uint32    // 来宾用户编号
+	GID    uint32    // 来宾组编号
+	groups *[]uint32 // 进行来宾权限检查时的附加组，文件属主不携带
 }
 
 // 只读镜像的多个目录项共享同一个来宾 inode。
@@ -165,7 +166,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if int(node) > len(t.Files) {
 			t.Files = append(t.Files, File{})
 		}
-		owner := t.Identity()
+		owner := Owner{UID: t.uid, GID: t.gid}
 		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: &owner}
 		if dir := findNode(t.Files, parent(missing)); dir != 0 {
 			d := t.Files[dir-1]

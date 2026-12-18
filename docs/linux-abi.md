@@ -74,9 +74,9 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of temporary guest directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |
-| `setuid`, `setgid` | 105, 106 | A single-threaded guest with UID 0 can change its IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
+| `setuid`, `setgid` | 105, 106 | A guest thread with UID 0 can change its own IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
-| [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | Guests have no supplementary groups. Return 0 without touching the list, or EINVAL for a negative size. |
+| [`getgroups`, `setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115, 116 | Threads inherit supplementary groups for permission checks. Guest UID 0 may replace the calling thread's list of up to 65,536 group IDs. |
 | `rt_sigpending` | 127 | Report blocked pending signals. FIOASYNC and F_SETOWN enable SIGIO input and peer-close notifications on AF_UNIX stream pairs. F_GETOWN reads the guest owner. |
 | `rt_sigsuspend` | 130 | Wait under a temporary signal mask. A caught signal resumes the interrupted call with EINTR after the handler returns. |
 | `sigaltstack` | 131 | Query, register or disable a thread's alternate signal stack. Fork copies it. New threads and exec start with it disabled. SS_AUTODISARM and nested signal frames are unsupported. |
@@ -88,6 +88,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
+| `tgkill` | 234 | Signal a thread in the same guest process. A second pending real-time signal of the same number returns EAGAIN. A caught signal can interrupt a futex wait with EINTR. |
 | `openat`, `newfstatat` | 257, 262 | AT_FDCWD uses guest path resolution. The stat flags must be zero. After a guest execve, stat on `/proc/self/exe` reports the current guest executable's metadata, including setuid and setgid bits. |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | Fill up to 32 KiB of writable guest memory from Go's `crypto/rand` per call. Accept flags 0 or GRND_NONBLOCK. GRND_RANDOM and GRND_INSECURE remain unsupported. |
 

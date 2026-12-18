@@ -6,14 +6,21 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 // 每个线程单独保留信号掩码和等待状态。地址空间和描述符表属于整个进程。
 type thread struct {
+	uid           uint32         // 线程的来宾用户编号
+	gid           uint32         // 线程的来宾主组编号
+	groups        *[]uint32      // 升序且不可变的来宾附加组，更新时替换
 	tid           int32          // 来宾线程编号
 	clearChildTID uint64         // 线程退出时清零并唤醒等待者的来宾地址
 	blocked       uint64         // 当前生效的信号掩码
 	waiting       bool           // 正在等待 futex 唤醒
+	waitRegs      *cpu.Registers // 等待期间信号中断时写回 EINTR
+	directed      *signalQueue   // 指定此线程的待处理信号
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
 	waitAddr      uint64         // 等待的 futex 来宾地址
 	private       bool           // futex 等待使用进程私有键
@@ -64,7 +71,7 @@ func (t *Task) clone(args [6]uint64) int64 {
 	if len(t.threads) == 0 {
 		t.threads = append(t.threads, t.thread)
 	}
-	t.threads = append(t.threads, &thread{tid: id, clearChildTID: child, blocked: t.blocked})
+	t.threads = append(t.threads, &thread{tid: id, clearChildTID: child, blocked: t.blocked, uid: t.uid, gid: t.gid, groups: t.groups})
 	t.SpawnThread(id, stack, tls)
 	return int64(id)
 }
@@ -98,10 +105,14 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 	blocked := false
 	for i := range t.threads {
 		next := t.threads[(start+i)%len(t.threads)]
-		if next.waiting {
-			continue
-		}
 		if t.nextSignal(next) != 0 {
+			if next.waiting {
+				next.waiting = false
+				if next.waitRegs != nil {
+					complete(next.waitRegs, -4)
+					next.waitRegs = nil
+				}
+			}
 			if p := next.pollWait; p != nil {
 				complete(p.regs, -4)
 				next.pollWait = nil
@@ -110,6 +121,8 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				complete(p.regs, -4)
 				next.childWait = nil
 			}
+		} else if next.waiting {
+			continue
 		} else if next.suspended {
 			blocked = true
 			continue
@@ -215,6 +228,7 @@ func (t *Task) wake(addr uint64, private bool, limit uint32) int64 {
 		}
 		if th.waiting && th.waitAddr == addr && th.private == private {
 			th.waiting = false
+			th.waitRegs = nil
 			n++
 		}
 	}

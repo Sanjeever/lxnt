@@ -73,6 +73,7 @@ const (
 	sysGetegid       = 108
 	sysGetppid       = 110
 	sysGetgroups     = 115
+	sysSetgroups     = 116
 	sysRtSigpending  = 127
 	sysRtSigsuspend  = 130
 	sysSigaltstack   = 131
@@ -87,6 +88,7 @@ const (
 	sysExitGroup     = 231
 	sysEpollWait     = 232
 	sysEpollCtl      = 233
+	sysTgkill        = 234
 	sysOpenat        = 257
 	sysNewfstatat    = 262
 	sysEpollPwait    = 281
@@ -155,8 +157,6 @@ type Task struct {
 	Signals      <-chan int                             // 服务控制端向来宾 PID 1 提交的信号
 	RunChild     func(*Task) (uint8, error)             // 将子进程交给运行器
 	ReplaceImage func([]byte, []string, []string) error // 加载 execve 的新程序、参数和环境
-	uid          uint32                                 // 当前来宾用户编号
-	gid          uint32                                 // 当前来宾主组编号
 	CWD          Directory                              // 来宾工作目录
 	fds          [maxFDs]fdEntry                        // 本进程的文件描述符表
 	nofile       fileLimits                             // 文件描述符软硬上限
@@ -174,10 +174,10 @@ func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
 
 func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 
-func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid} }
+func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1}, uid: user.UID, gid: user.GID, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -248,6 +248,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.clone(c.args))
 	case sysFutex:
 		complete(r, t.futex(c.args))
+		if t.waiting {
+			t.waitRegs = r
+		}
 	case sysFork:
 		pid, err := t.fork()
 		if err != nil {
@@ -270,6 +273,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.pid))
 	case sysKill:
 		complete(r, t.kill(int32(c.args[0]), int32(c.args[1])))
+	case sysTgkill:
+		complete(r, t.tgkill(int32(c.args[0]), int32(c.args[1]), int32(c.args[2])))
 	case sysGettid:
 		complete(r, int64(t.tid))
 	case sysGetppid:
@@ -287,12 +292,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysGetgid, sysGetegid:
 		complete(r, int64(t.gid))
 	case sysGetgroups:
-		// 来宾仅有主组，无附加组时无需访问列表指针。
-		if int32(c.args[0]) < 0 {
-			complete(r, einval)
-		} else {
-			complete(r, 0)
-		}
+		complete(r, t.getgroups(int32(c.args[0]), c.args[1]))
+	case sysSetgroups:
+		complete(r, t.setgroups(int32(c.args[0]), c.args[1]))
 	case sysSetuid:
 		complete(r, t.setID(&t.uid, uint32(c.args[0])))
 	case sysSetgid:
@@ -456,9 +458,6 @@ func (t *Task) setID(current *uint32, requested uint32) int64 {
 	}
 	if t.uid != 0 {
 		return eperm
-	}
-	if t.Threaded() {
-		return enosys
 	}
 	*current = requested
 	return 0

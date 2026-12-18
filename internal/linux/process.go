@@ -53,7 +53,8 @@ func (t *Task) fork() (int64, error) {
 	child := &Task{
 		actions:    t.actions,
 		executable: t.executable,
-		pid:        t.lastID, thread: &thread{tid: t.lastID, blocked: t.blocked, altStack: t.altStack}, parent: t.pid, uid: t.uid, gid: t.gid, nofile: t.nofile,
+		pid:        t.lastID, parent: t.pid, nofile: t.nofile,
+		thread:    &thread{tid: t.lastID, blocked: t.blocked, altStack: t.altStack, uid: t.uid, gid: t.gid, groups: t.groups},
 		guestRoot: t.guestRoot, CWD: t.CWD, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	}
 	for fd, entry := range t.fds {

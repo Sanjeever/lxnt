@@ -74,9 +74,9 @@
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾临时目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
-| `setuid`、`setgid` | 105、106 | UID 0 的单线程来宾可修改自身身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
+| `setuid`、`setgid` | 105、106 | UID 0 的来宾线程可修改自己的身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
-| [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |
+| [`getgroups`、`setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115、116 | 线程继承用于权限检查的附加组。来宾 UID 0 可替换调用线程的附加组列表，上限为 65,536 个组编号。 |
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
 | `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。尚不支持 SS_AUTODISARM 和嵌套信号帧。 |
@@ -88,6 +88,7 @@
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
+| `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |
 | `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析，stat 标志必须为零。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 

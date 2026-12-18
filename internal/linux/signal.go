@@ -22,7 +22,7 @@ const (
 type signalQueue struct {
 	pid     int32          // 接收异步通知的来宾进程
 	pending uint64         // 尚未投递的信号位图
-	info    [32]signalInfo // 按信号编号减一保存首次排队的标准信号来源
+	info    [64]signalInfo // 按信号编号减一保存首次排队的信号来源
 }
 
 type signalInfo struct {
@@ -77,19 +77,68 @@ func (t *Task) kill(pid, sig int32) int64 {
 	return 0
 }
 
+func (t *Task) tgkill(pid, tid, sig int32) int64 {
+	if pid <= 0 || tid <= 0 || sig < 0 || sig > 64 {
+		return einval
+	}
+	if pid != t.pid {
+		return enosys
+	}
+	target := t.thread
+	if tid != target.tid {
+		target = nil
+		for _, th := range t.threads {
+			if th.tid == tid {
+				target = th
+				break
+			}
+		}
+	}
+	if target == nil {
+		return -3
+	}
+	if sig == 0 || t.actions[sig-1].handler == 1 {
+		return 0
+	}
+	if t.actions[sig-1].handler == 0 {
+		return enosys
+	}
+	if target.directed == nil {
+		target.directed = &signalQueue{pid: pid}
+	}
+	q := target.directed
+	bit := uint64(1) << (sig - 1)
+	if q.pending&bit != 0 {
+		if sig >= 32 {
+			return eagain
+		}
+		return 0
+	}
+	q.pending |= bit
+	q.info[sig-1] = signalInfo{code: -6, pid: t.pid, uid: t.uid} // SI_TKILL
+	return 0
+}
+
 func (t *Task) nextSignal(th *thread) int {
-	if t.inbox == nil || t.inbox.pending == 0 {
+	if sig := t.pendingSignal(th.directed, th.blocked); sig != 0 {
+		return sig
+	}
+	return t.pendingSignal(t.inbox, th.blocked)
+}
+
+func (t *Task) pendingSignal(q *signalQueue, blocked uint64) int {
+	if q == nil || q.pending == 0 {
 		return 0
 	}
 	for {
-		i := bits.TrailingZeros64(t.inbox.pending &^ th.blocked)
+		i := bits.TrailingZeros64(q.pending &^ blocked)
 		if i == 64 {
 			return 0
 		}
 		if t.actions[i].handler != 1 {
 			return i + 1
 		}
-		t.inbox.pending &^= 1 << i
+		q.pending &^= 1 << i
 	}
 }
 
@@ -216,7 +265,11 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	le.PutUint64(sc[168:], mask)
 	le.PutUint64(uc[296:], mask)
 	le.PutUint32(info, uint32(sig))
-	source := t.inbox.info[sig-1]
+	q := t.inbox
+	if t.directed != nil && t.directed.pending&(1<<(sig-1)) != 0 {
+		q = t.directed
+	}
+	source := q.info[sig-1]
 	le.PutUint32(info[8:], uint32(source.code))
 	le.PutUint32(info[16:], uint32(source.pid))
 	le.PutUint32(info[20:], source.uid)
@@ -225,7 +278,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}
 	t.frame = &signalFrame{stack: t.altStack, active: c, saved: *c, mask: mask, addr: sp + 8, context: [304]byte(uc)}
-	t.inbox.pending &^= 1 << (sig - 1)
+	q.pending &^= 1 << (sig - 1)
 	t.suspended = false
 	t.blocked |= a.mask
 	if a.flags&0x40000000 == 0 { // SA_NODEFER
@@ -260,9 +313,14 @@ func (t *Task) sigpending(addr, size uint64) int64 {
 	if size > uint64(len(b)) {
 		return einval
 	}
+	var pending uint64
 	if t.inbox != nil {
-		binary.LittleEndian.PutUint64(b[:], t.inbox.pending&t.blocked)
+		pending = t.inbox.pending
 	}
+	if t.directed != nil {
+		pending |= t.directed.pending
+	}
+	binary.LittleEndian.PutUint64(b[:], pending&t.blocked)
 	if t.Memory.Write(addr, b[:size]) != nil {
 		return efault
 	}

@@ -112,7 +112,7 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 	if gid != ^uint32(0) {
 		owner.GID = gid
 	}
-	if t.uid != 0 && (f.Owner.UID != t.uid || owner.UID != t.uid || owner.GID != f.Owner.GID && owner.GID != t.gid) {
+	if t.uid != 0 && (f.Owner.UID != t.uid || owner.UID != t.uid || owner.GID != f.Owner.GID && !t.Identity().inGroup(owner.GID)) {
 		return eperm
 	}
 	f.Owner = &owner
@@ -126,7 +126,7 @@ func (t *Task) LoadFiles(files []File) {
 	for i, f := range files {
 		if f.Created {
 			if f.Owner == nil {
-				owner := t.Identity()
+				owner := Owner{UID: t.uid, GID: t.gid}
 				files[i].Owner = &owner
 			}
 			t.written += len(f.Data)
@@ -248,7 +248,7 @@ func (f *File) access(user Owner) uint32 {
 	if f.Owner == nil || f.Owner.UID == user.UID {
 		return mode >> 6 & 7
 	}
-	if f.Owner.GID == user.GID {
+	if user.inGroup(f.Owner.GID) {
 		return mode >> 3 & 7
 	}
 	return mode & 7
