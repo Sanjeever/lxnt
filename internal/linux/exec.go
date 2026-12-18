@@ -9,7 +9,7 @@ const (
 )
 
 func (t *Task) execve(path, args, env uint64) int64 {
-	if t.ReplaceImage == nil {
+	if t.ReplaceImage == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys
 	}
 	node, _, errno := t.lookup(path)

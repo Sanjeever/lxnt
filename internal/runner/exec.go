@@ -76,6 +76,15 @@ func start(img *loader.Image, argv, env []string, files []linux.File, limit uint
 }
 
 func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
+	var contexts map[int32]*cpu.CPU
+	task.SpawnThread = func(tid int32, stack, tls uint64) {
+		if contexts == nil {
+			contexts = map[int32]*cpu.CPU{task.TID(): c}
+		}
+		child := c.Fork(task.Memory.(*loader.Memory))
+		child.Regs[cpu.RAX], child.Regs[cpu.RSP], child.Regs[cpu.FSBase] = 0, stack, tls
+		contexts[tid] = child
+	}
 	task.ReplaceImage = func(data []byte, argv, envp []string) error {
 		img, err := loader.Read(bytes.NewReader(data))
 		if err != nil {
@@ -90,12 +99,29 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 		return nil
 	}
 	for {
-		if err := c.Run(); err != nil {
+		var err error
+		if task.Threaded() {
+			err = c.RunSlice()
+		} else {
+			err = c.Run()
+		}
+		if err == nil {
+			status, exit, err := task.Handle(&c.Regs)
+			if err != nil || exit {
+				return status, err
+			}
+		} else if err != cpu.ErrYield {
 			return 0, err
 		}
-		status, exit, err := task.Handle(&c.Regs)
-		if err != nil || exit {
-			return status, err
+		if task.ThreadExited() {
+			delete(contexts, task.TID())
+		}
+		id, err := task.NextThread()
+		if err != nil {
+			return 0, err
+		}
+		if contexts != nil {
+			c = contexts[id]
 		}
 	}
 }

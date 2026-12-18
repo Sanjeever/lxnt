@@ -15,15 +15,16 @@ type childExit struct {
 
 // 单层 fork。子进程先运行至退出，父进程只保留未回收的退出状态。
 func (t *Task) fork() (int64, error) {
-	if t.RunChild == nil {
+	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
 	}
 	if t.forks >= maxForks {
 		return eagain, nil
 	}
 	t.forks++
+	t.lastID++
 	child := &Task{
-		tid: 1 + t.forks, parent: t.tid, uid: t.uid, gid: t.gid, blocked: t.blocked, nofile: t.nofile,
+		pid: t.lastID, thread: &thread{tid: t.lastID, blocked: t.blocked}, parent: t.pid, uid: t.uid, gid: t.gid, nofile: t.nofile,
 		guestRoot: t.guestRoot, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	}
 	for fd, entry := range t.fds {
@@ -38,10 +39,10 @@ func (t *Task) fork() (int64, error) {
 		}
 	}
 	if err != nil {
-		return 0, fmt.Errorf("guest child %d: %w", child.tid, err)
+		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}
-	t.children = append(t.children, childExit{child.tid, status})
-	return int64(child.tid), nil
+	t.children = append(t.children, childExit{child.pid, status})
+	return int64(child.pid), nil
 }
 
 func (t *Task) wait4(pid int32, addr uint64, options uint32, usage uint64) int64 {

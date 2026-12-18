@@ -47,6 +47,7 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `bind` | 49 | Reserve a guest-local port on 127.0.0.1. Port 0 selects a free port from 32768–60999. Fork and dup share the binding until the last close. The host port remains untouched. |
 | `getsockname`, `getpeername` | 51, 52 | Return the bound address or 0.0.0.0:0 before bind. Unconnected streams have no peer (ENOTCONN). |
 | `setsockopt`, `getsockopt` | 54, 55 | Read and write SO_REUSEADDR on the shared open file. Query SO_TYPE, SO_DOMAIN, SO_PROTOCOL and SO_ACCEPTCONN. |
+| `clone` | 56 | Up to 16 threads per process with shared VM, FS, files, signal handlers and SysV semaphore state, SETTLS, PARENT_SETTID and CHILD_CLEARTID. Accept the obsolete DETACHED flag. Concurrent fork or execve returns ENOSYS. |
 | `fork` | 57 | PID 1 can start up to 16 children per execution. Each runs to exit before its parent resumes, with private memory, shared open files and a shared instruction budget. Nested fork returns ENOSYS. |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | Replace the calling image with a static ET_EXEC or standalone ET_DYN imported via `--executable` (0555). Copy argv and envp within a combined 128 KiB limit. Preserve PID, signal mask and instruction budget. Close FD_CLOEXEC entries on success. |
 | `exit` | 60 | End the calling task. Expose the low eight bits of the exit status to the parent. |
@@ -59,10 +60,11 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 | `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | `arch_prctl` | 158 | Support ARCH_SET_FS and ARCH_GET_FS. The base lives in the guest register file. FS-relative accesses use the same checked guest mappings. |
-| `gettid` | 186 | Each process’s single thread has the same ID as its process. |
+| `gettid` | 186 | Return the current guest thread ID. The leader's TID equals its PID. |
+| `futex` | 202 | Untimed WAIT and WAKE within a process, including the private flag. A value mismatch returns EAGAIN. If no thread can run, report a diagnostic. |
 | [`epoll_create`, `epoll_create1`, `epoll_ctl`, `epoll_wait`, `epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213, 291, 233, 232, 281 | Level-triggered pipe and stream events with 12-byte records and up to 1024 registrations per set. Duplicates share the event set. Waits that would block, non-null signal masks and edge triggering return ENOSYS. |
 | `getdents64` | 217 | Each open root directory enumerates `.` and `..` with an independent cursor before EOF. |
-| `set_tid_address` | 218 | Record the guest clear_child_tid address without accessing it and return the TID. No other tasks share this address space or wait on a futex yet. |
+| `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 

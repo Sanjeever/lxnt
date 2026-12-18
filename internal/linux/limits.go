@@ -13,7 +13,7 @@ func (t *Task) prlimit(pid int32, resource uint32, set, get uint64) int64 {
 	if resource >= 16 {
 		return einval
 	}
-	if resource != rlimitNofile || pid != 0 && pid != t.tid {
+	if resource != rlimitNofile || pid != 0 && pid != t.tid && pid != t.pid {
 		return enosys
 	}
 	old := t.nofile

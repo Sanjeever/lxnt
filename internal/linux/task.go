@@ -40,6 +40,7 @@ const (
 	sysGetpeername   = 52
 	sysSetsockopt    = 54
 	sysGetsockopt    = 55
+	sysClone         = 56
 	sysFork          = 57
 	sysExecve        = 59
 	sysExit          = 60
@@ -58,6 +59,7 @@ const (
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
+	sysFutex         = 202
 	sysEpollCreate   = 213
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
@@ -98,6 +100,7 @@ type Memory interface {
 }
 
 type guestRoot struct {
+	lastID      int32
 	Files       []File
 	ports       map[uint16][]*tcpStream
 	pending     int
@@ -107,15 +110,16 @@ type guestRoot struct {
 
 type Task struct {
 	*guestRoot
-	tid            int32
+	*thread
+	pid            int32
+	threads        []*thread
+	SpawnThread    func(tid int32, stack, tls uint64)
 	parent         int32
 	forks          int32
 	children       []childExit
 	RunChild       func(*Task) (uint8, error)
 	ReplaceImage   func([]byte, []string, []string) error
 	uid, gid       uint32
-	clearChildTID  uint64
-	blocked        uint64
 	fds            [maxFDs]fdEntry
 	nofile         fileLimits
 	Memory         Memory
@@ -126,7 +130,7 @@ type Task struct {
 
 // 每次执行都有独立的来宾进程编号空间。
 func NewTask(mem Memory, stdout, stderr io.Writer) *Task {
-	return &Task{tid: 1, uid: 1000, gid: 1000, guestRoot: &guestRoot{rootCreated: time.Now()}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1}, uid: 1000, gid: 1000, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now()}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -154,7 +158,14 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysBind, sysListen, sysConnect, sysAccept, sysAccept4, sysShutdown, sysGetsockname, sysGetpeername, sysSetsockopt, sysGetsockopt:
 		complete(r, t.socketCall(c))
 	case sysExit, sysExitGroup:
+		if c.number == sysExit && len(t.threads) > 1 {
+			return 0, false, t.exitThread()
+		}
 		return uint8(c.args[0]), true, nil
+	case sysClone:
+		complete(r, t.clone(c.args))
+	case sysFutex:
+		complete(r, t.futex(c.args))
 	case sysFork:
 		pid, err := t.fork()
 		if err != nil {
@@ -167,7 +178,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if errno := t.execve(c.args[0], c.args[1], c.args[2]); errno != 0 {
 			complete(r, errno)
 		}
-	case sysGetpid, sysGettid:
+	case sysGetpid:
+		complete(r, int64(t.pid))
+	case sysGettid:
 		complete(r, int64(t.tid))
 	case sysGetppid:
 		complete(r, int64(t.parent))

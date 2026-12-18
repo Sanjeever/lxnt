@@ -6,7 +6,9 @@
 
 ## 已验证
 
-宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 28 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
+宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox 和 9 个 Alpine 用例。
+
+- **线程。** [线程用例](test/fixtures/thread.s)与 [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50218545459) 一致，覆盖共享描述符和内存、独立 TLS 和线程号、futex 唤醒以及通过 clear_child_tid 等待线程退出，退出 35。
 
 - **来宾 TCP 流套接字。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50216776798) 验证了绑定、描述符副本生命周期和端口复用。[回环用例](test/fixtures/connect.s)与 [Linux ELF 作业](https://github.com/Sanjeever/lxnt/actions/runs/50216930116)一致，覆盖 listen、connect、poll、accept4、EAGAIN、双向传输和 SHUT_WR 后的 EOF，退出 34。来宾连接归本次执行所有。
 
@@ -19,8 +21,8 @@
 
 ## 下一步
 
-1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Windows 跟踪显示 pipe2、listen 和 F_SETFL 均成功。创建首个后台线程时，musl 调用 clone（56），标志为 `0x7d0f00`，返回 ENOSYS，Redis 退出 1。来宾日志显示“No such file or directory”。先验证共享内存、TLS、TID 写回和 futex 等待，再复测 Redis。
-2. 在 Windows 上验证线程创建和显式的宿主端口映射，再检查 SET、GET、关闭和端口释放。单独检查持久化。
+1. 将[版本查询命令](docs/testing.zh-CN.md#alpine-用户空间)中的 `--version` 换为 `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`。Redis 报告就绪，首次阻塞等待 epoll 事件时收到 ENOSYS。
+2. 在 Windows 上验证有超时的等待和显式回环端口映射，再检查 SET、GET、关闭和端口释放。单独检查持久化。
 
 ## 限制
 

@@ -6,7 +6,9 @@
 
 ## Verified
 
-Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 28 ELF, ten static BusyBox and nine Alpine cases.
+Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) covers 29 ELF, ten static BusyBox and nine Alpine cases.
+
+- **Threads.** The [thread fixture](test/fixtures/thread.s) matched [Linux](https://github.com/Sanjeever/lxnt/actions/runs/50218545459) for shared descriptors and memory, TLS, distinct TIDs, futex wake and joining on clear_child_tid (exit 35).
 
 - **Guest TCP streams.** [Main CI](https://github.com/Sanjeever/lxnt/actions/runs/50216776798) verified guest binding, duplicate lifetime and port reuse. The [loopback fixture](test/fixtures/connect.s) matched the [Linux ELF job](https://github.com/Sanjeever/lxnt/actions/runs/50216930116) for listen, connect, poll, accept4, EAGAIN, bidirectional transfers and EOF after SHUT_WR (exit 34). Guest connections stay private to the invocation.
 
@@ -19,8 +21,8 @@ Windows 10.0.26100 x64, Go interpreter. [Full verification](docs/testing.md) cov
 
 ## Next actions
 
-1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. The Windows trace shows pipe2, listen and F_SETFL succeeding. At the first background thread, musl calls clone (56) with flags `0x7d0f00`. It returns ENOSYS and Redis exits 1. The guest log says “No such file or directory”. Verify shared memory, TLS, TID writes and futex waits before retrying Redis.
-2. Verify thread creation and explicitly mapped host ingress, then SET, GET, shutdown and port cleanup on Windows. Test persistence separately.
+1. In the [version command](docs/testing.md#alpine-user-space), replace `--version` with `--bind 127.0.0.1 --port 16379 --save '' --appendonly no`. Redis reports readiness but its first blocking epoll wait returns ENOSYS.
+2. Verify timed waits and explicit loopback ingress, then SET, GET, shutdown and port cleanup on Windows. Test persistence separately.
 
 ## Limits
 

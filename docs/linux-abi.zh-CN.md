@@ -47,6 +47,7 @@
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。fork 和 dup 共享绑定，最后一次关闭时释放。此操作不占用宿主端口。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址，未绑定时为 0.0.0.0:0。未连接时查询对端返回 ENOTCONN。 |
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
+| `clone` | 56 | 每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态，设置 SETTLS、PARENT_SETTID 和 CHILD_CLEARTID。接受已废弃的 DETACHED 标志。多线程期间 fork 或 execve 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行允许 PID 1 创建至多 16 个子进程。子进程独享内存，共享打开的文件和指令预算。子进程退出后父进程恢复。嵌套 fork 返回 ENOSYS。 |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 使用 `--executable` 导入的静态 ET_EXEC 或独立 ET_DYN（0555）替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
@@ -59,10 +60,11 @@
 | `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
-| `gettid` | 186 | 单线程任务的线程号与进程号相同。 |
+| `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
+| `futex` | 202 | 支持同一进程内无超时的 WAIT 和 WAKE，包括私有标志。值不匹配时返回 EAGAIN。无可运行线程时报告诊断。 |
 | [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 支持水平触发的管道和流套接字事件，每条记录 12 字节，每个事件集最多注册 1024 项。复制的描述符共享事件集。需要阻塞的等待、非空信号掩码和边沿触发返回 ENOSYS。 |
 | `getdents64` | 217 | 每次打开根目录时创建独立游标，依次返回 `.`、`..` 和目录结束。 |
-| `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。注册时不访问该地址。当前没有共享地址空间的其他任务或 futex 等待者。 |
+| `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 

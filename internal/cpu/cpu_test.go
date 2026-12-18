@@ -84,6 +84,21 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+func TestThreadQuantum(t *testing.T) {
+	b := code{0xeb, 0xfe}
+	c := New(b, 0, 0, 4097)
+	child := c.Fork(code{0x0f, 5})
+	if err := c.RunSlice(); err != ErrYield || c.IP != 0 {
+		t.Fatalf("loop yield: %v", err)
+	}
+	if err := child.RunSlice(); err != nil || child.IP != 2 {
+		t.Fatalf("worker syscall: %v", err)
+	}
+	if err := c.RunSlice(); !errors.Is(err, ErrLimit) {
+		t.Fatalf("shared budget: %v", err)
+	}
+}
+
 func TestForkBudget(t *testing.T) {
 	parent := New(code{0x0f, 5, 0x0f, 5}, 0, 64, 3)
 	parent.Regs[FSBase], parent.xmm[3][5] = 1234, 42

@@ -51,6 +51,7 @@ type CPU struct {
 }
 
 var ErrLimit = errors.New("instruction limit reached")
+var ErrYield = errors.New("guest thread quantum expired")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
@@ -73,8 +74,18 @@ func (c *CPU) Fork(mem Memory) *CPU {
 
 // Run 在 syscall 后暂停。调用方写入结果后再次调用，沿用剩余指令预算。
 func (c *CPU) Run() error {
+	return c.runUntil(0)
+}
+
+// RunSlice 在线程共享预算内设置调度点，不在单条指令中途切换。
+func (c *CPU) RunSlice() error {
+	const quantum = 4096
+	return c.runUntil(*c.left - min(*c.left, quantum))
+}
+
+func (c *CPU) runUntil(stop uint64) error {
 	var buf [15]byte
-	for *c.left > 0 {
+	for *c.left > stop {
 		*c.left--
 		n, fault := c.mem.Fetch(c.IP, buf[:])
 		inst, err := x86asm.Decode(buf[:n], 64)
@@ -379,6 +390,9 @@ func (c *CPU) Run() error {
 			return unsupported(c.IP, inst)
 		}
 		c.IP = next
+	}
+	if *c.left != 0 {
+		return ErrYield
 	}
 	return fmt.Errorf("%w at %#x", ErrLimit, c.IP)
 }
