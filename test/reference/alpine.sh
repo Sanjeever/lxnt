@@ -39,6 +39,9 @@ observe shell 37 sh -c 'printf "LXNT\n" && exit 37'
 printf 'LXNT\n' | cmp - ../results/shell.out
 observe builtins 37 sh -c 'printf "LXNT\n" | { read line && echo "$line" >&2 && echo done && exit 37; }'
 printf 'done\n' | cmp - ../results/builtins.out
+observe redirect 37 sh -c 'echo OLD-DATA >output.bin && printf "LXNT\n" | { read line && printf "%s" "$line" >output.bin; } && echo "!" >>output.bin && read value <output.bin && echo "$value" && exit 37'
+printf 'LXNT!\n' | cmp - output.bin
+cmp output.bin ../results/redirect.out
 observe pipeline 37 sh -c 'printf "LXNT\n" | ./lib/ld-musl-x86_64.so.1 ./bin/busybox cat >result.bin && exit 37'
 test ! -s ../results/pipeline.out
 printf 'LXNT\n' | cmp - result.bin
