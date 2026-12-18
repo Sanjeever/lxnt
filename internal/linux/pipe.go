@@ -1,0 +1,93 @@
+package linux
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+)
+
+const pipeCapacity = 64 << 10
+
+type pipe struct {
+	data             bytes.Buffer
+	readers, writers int
+}
+
+func (p *pipe) ref(kind descriptor, delta int) {
+	if kind == pipeReadFD {
+		p.readers += delta
+	} else {
+		p.writers += delta
+	}
+}
+
+func (t *Task) pipe(addr uint64) int64 {
+	p := new(pipe)
+	r := t.install(0, &openFile{kind: pipeReadFD, pipe: p}, false)
+	if r < 0 {
+		return r
+	}
+	w := t.install(uint32(r)+1, &openFile{kind: pipeWriteFD, flags: 1, pipe: p}, false)
+	if w < 0 {
+		t.close(uint32(r))
+		return w
+	}
+	var pair [8]byte
+	binary.LittleEndian.PutUint32(pair[:], uint32(r))
+	binary.LittleEndian.PutUint32(pair[4:], uint32(w))
+	if err := t.Memory.Write(addr, pair[:]); err != nil {
+		t.close(uint32(r))
+		t.close(uint32(w))
+		return efault
+	}
+	return 0
+}
+
+func (t *Task) readPipe(p *pipe, addr, count uint64) (int64, error) {
+	if count == 0 {
+		return 0, nil
+	}
+	if p.data.Len() == 0 {
+		if p.writers != 0 {
+			return 0, errors.New("guest pipe read would block")
+		}
+		return 0, nil
+	}
+	n := t.Memory.WritablePrefix(addr, int(min(count, uint64(p.data.Len()))))
+	if n == 0 {
+		return efault, nil
+	}
+	if err := t.Memory.Write(addr, p.data.Bytes()[:n]); err != nil {
+		return 0, err
+	}
+	p.data.Next(n)
+	return int64(n), nil
+}
+
+func (t *Task) writePipe(p *pipe, vectors []buffer) (int64, error) {
+	var size uint64
+	for _, v := range vectors {
+		size += v.size
+	}
+	if size == 0 {
+		return 0, nil
+	}
+	if p.readers == 0 {
+		return 0, errors.New("guest pipe write requires SIGPIPE delivery")
+	}
+	if size > uint64(pipeCapacity-p.data.Len()) {
+		return 0, errors.New("guest pipe write would block")
+	}
+	// 提交前读取全部向量，错误时保留原有队列。
+	p.data.Grow(int(size))
+	dst := p.data.AvailableBuffer()[:size]
+	offset := uint64(0)
+	for _, v := range vectors {
+		if err := t.Memory.Read(v.addr, dst[offset:offset+v.size]); err != nil {
+			return efault, nil
+		}
+		offset += v.size
+	}
+	p.data.Write(dst)
+	return int64(size), nil
+}

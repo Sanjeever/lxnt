@@ -16,7 +16,7 @@
 
 ## Next actions
 
-1. Verify `echo LXNT >&2; echo done` against Linux and implement `pipe`. The pipeline returns ENOSYS from `pipe`, then `close(-1)` masks it with EBADF.
+1. Compare descriptor redirection and pipe I/O with Linux. The Alpine pipeline creates a pipe locally and now stops at `fork` (ENOSYS, shell status 2).
 2. Follow the Linux trace through fork, dup2, wait4, redirection and execve. Check output bytes and child status separately.
 
 ## Pending verification

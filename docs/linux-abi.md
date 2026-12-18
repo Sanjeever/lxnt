@@ -34,6 +34,7 @@ Experimental ET_DYN loading uses fixed biases of `0x555500000000` for the progra
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. Signal delivery is pending. |
 | `ioctl` | 16 | Standard streams and directories return ENOTTY for terminal queries. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
+| `pipe` | 22 | Allocate a 64 KiB guest FIFO. Reads drain buffered data before EOF after the last writer closes. Blocking operations and writes requiring SIGPIPE stop execution with a diagnostic. |
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
 | `sendfile` | 40 | Copy from the current regular file position to an output stream with a null offset pointer. Stdin returns EINVAL. |

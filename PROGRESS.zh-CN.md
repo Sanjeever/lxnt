@@ -16,7 +16,7 @@
 
 ## 下一步
 
-1. 对照 Linux 验证 `echo LXNT >&2; echo done`，实现 `pipe`。管道执行到 `pipe` 返回 ENOSYS，随后 `close(-1)` 的 EBADF 掩盖了原始错误。
+1. 对照 Linux 验证描述符重定向和管道读写。本机 Alpine 已创建管道，执行到 `fork` 返回 ENOSYS，shell 退出 2。
 2. 根据 Linux 跟踪结果推进 fork、dup2、wait4、重定向和 execve。分别核对输出字节与子进程状态。
 
 ## 待验证

@@ -20,6 +20,7 @@ type openFile struct {
 	node   uint16
 	cursor uint32
 	flags  uint32
+	pipe   *pipe
 }
 
 const (
@@ -29,6 +30,8 @@ const (
 	stderrFD
 	rootFD
 	fileFD
+	pipeReadFD
+	pipeWriteFD
 )
 
 const (
@@ -79,11 +82,21 @@ func (t *Task) open(addr uint64, flags uint32) int64 {
 func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
 	for fd := minFD; fd < uint32(len(t.fds)); fd++ {
 		if t.fds[fd].openFile == nil {
-			t.fds[fd] = fdEntry{file, cloexec}
+			t.setFD(fd, fdEntry{file, cloexec})
 			return int64(fd)
 		}
 	}
 	return emfile
+}
+
+func (t *Task) setFD(fd uint32, entry fdEntry) {
+	if old := t.fds[fd].openFile; old != nil && old.pipe != nil {
+		old.pipe.ref(old.kind, -1)
+	}
+	t.fds[fd] = entry
+	if entry.openFile != nil && entry.pipe != nil {
+		entry.pipe.ref(entry.kind, 1)
+	}
 }
 
 func (t *Task) dup2(old, newFD uint32) int64 {
@@ -91,7 +104,7 @@ func (t *Task) dup2(old, newFD uint32) int64 {
 		return ebadf
 	}
 	if old != newFD {
-		t.fds[newFD] = fdEntry{openFile: t.fds[old].openFile}
+		t.setFD(newFD, fdEntry{openFile: t.fds[old].openFile})
 	}
 	return int64(newFD)
 }
@@ -100,7 +113,7 @@ func (t *Task) close(fd uint32) int64 {
 	if t.descriptor(fd) == closedFD {
 		return ebadf
 	}
-	t.fds[fd] = fdEntry{}
+	t.setFD(fd, fdEntry{})
 	return 0
 }
 

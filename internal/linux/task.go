@@ -24,6 +24,7 @@ const (
 	sysRtSigprocmask = 14
 	sysIoctl         = 16
 	sysWritev        = 20
+	sysPipe          = 22
 	sysDup           = 32
 	sysDup2          = 33
 	sysGetpid        = 39
@@ -148,6 +149,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.getdents64(uint32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysGetcwd:
 		complete(r, t.getcwd(c.args[0], c.args[1]))
+	case sysPipe:
+		complete(r, t.pipe(c.args[0]))
 	case sysDup:
 		complete(r, t.fcntl(uint32(c.args[0]), 0, 0))
 	case sysDup2:
@@ -304,6 +307,9 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
+	if kind == pipeReadFD {
+		return t.readPipe(t.fds[fd].pipe, addr, count)
+	}
 	if kind == fileFD {
 		entry := &t.fds[fd]
 		data := t.Files[entry.node-1].Data[entry.cursor:]
@@ -355,7 +361,7 @@ func (t *Task) write(fd uint32, addr, count uint64) (int64, error) {
 type buffer struct{ addr, size uint64 }
 
 func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
-	if kind := t.descriptor(fd); kind != stdoutFD && kind != stderrFD {
+	if kind := t.descriptor(fd); kind != stdoutFD && kind != stderrFD && kind != pipeWriteFD {
 		return ebadf, nil
 	}
 	if count > 1024 {
@@ -385,6 +391,8 @@ func (t *Task) writev(fd uint32, addr, count uint64) (int64, error) {
 func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
+	case pipeWriteFD:
+		return t.writePipe(t.fds[fd].pipe, vectors)
 	case stdoutFD:
 		dst = t.Stdout
 	case stderrFD:
