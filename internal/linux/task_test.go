@@ -288,6 +288,7 @@ func TestUnprivilegedCredentials(t *testing.T) {
 		{102, 0, 1000}, {104, 0, 1234}, {105, 1000, 0}, {106, 1234, 0},
 		{105, 1234, -1}, {106, 1000, -1}, {105, 0, -1}, {106, 0, -1},
 		{105, ^uint64(0), -22}, {106, ^uint64(0), -22}, {107, 0, 1000}, {108, 0, 1234},
+		{115, 0, 0}, {115, 8, 0}, {115, 0x80000000, -22}, {115, 1 << 32, 0},
 	} {
 		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.arg}
 		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {

@@ -61,6 +61,7 @@ const (
 	sysGeteuid       = 107
 	sysGetegid       = 108
 	sysGetppid       = 110
+	sysGetgroups     = 115
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
@@ -210,6 +211,13 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.uid))
 	case sysGetgid, sysGetegid:
 		complete(r, int64(t.gid))
+	case sysGetgroups:
+		// 来宾仅有主组，无附加组时无需访问列表指针。
+		if int32(c.args[0]) < 0 {
+			complete(r, einval)
+		} else {
+			complete(r, 0)
+		}
 	case sysSetuid:
 		complete(r, checkID(t.uid, uint32(c.args[0])))
 	case sysSetgid:
