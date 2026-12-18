@@ -51,6 +51,10 @@ check:
     jne failed
     cmpq $0, 8(%rsp)
     jne failed
+    pushq (%rsp)
+    pop %rax
+    cmp (%rsp), %rax
+    jne failed
     add $16, %rsp
     test %r13, %r13
     je failed

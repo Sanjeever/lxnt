@@ -2,7 +2,7 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 2 · Alpine user space.** Verify interpreter startup before adding shell processes.
+**Phase 2 · Alpine user space.** Compare dynamic BusyBox with Linux and bring up the shell.
 
 ## Verified
 
@@ -14,9 +14,10 @@
 
 ## Next actions
 
-1. [Run 50195441678](https://github.com/Sanjeever/lxnt/actions/runs/50195441678) passed the PIE memory exchange. Check 32-bit XMM transfers and interleaving in [interpreter.s](test/fixtures/interpreter.s).
-2. On Windows 10.0.26100 amd64 the pinned [Alpine files](.github/workflows/alpine.yml) now pass MOVD and PUNPCKLDQ. `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` stops at `0x400000065c8e: PUSH [RSP+0x20]`.
+1. [Run 50195887856](https://github.com/Sanjeever/lxnt/actions/runs/50195887856) passed the XMM packing checks. Compare the new memory PUSH in [interpreter.s](test/fixtures/interpreter.s).
+2. On Windows 10.0.26100 amd64, `lxnt exec --interpreter .tmp/alpine/lib/ld-musl-x86_64.so.1 .tmp/alpine/bin/busybox echo LXNT` printed LXNT and exited 0. Add a Windows comparison to the [Alpine workflow](.github/workflows/alpine.yml).
+3. Verify musl's RELRO protection requests. With the same interpreter and program, `sh -c 'exit 37'` stops at `0x55550004c8dd: PSHUFD X0, X0, 0x0`.
 
 ## Pending verification
 
-Windows dynamic linking, processes, redirection, signal delivery, peak working set, DBT performance and isolation remain unverified.
+Loading additional shared objects, processes, redirection, signal delivery, peak working set, DBT performance and isolation remain unverified.

@@ -88,6 +88,26 @@ func TestStackFaults(t *testing.T) {
 	}
 }
 
+func TestPushMemory(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{0xff, 0x74, 0x24, 0x20}) // push [rsp+32]
+	binary.LittleEndian.PutUint64(b[56:], 0xfedcba9876543210)
+	c := New(b, 0, 24, 1)
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RSP] != 16 || !bytes.Equal(b[16:24], b[56:]) || c.IP != 4 {
+		t.Fatalf("push: sp=%x data=%x, %v", c.Regs[RSP], b[16:24], err)
+	}
+	for _, tc := range []struct {
+		mem Memory
+		err error
+	}{{b[:63], io.EOF}, {readOnly{b}, io.ErrClosedPipe}} {
+		c = New(tc.mem, 0, 24, 1)
+		before := c.Regs
+		if err := c.Run(); !errors.Is(err, tc.err) || c.Regs != before || c.IP != 0 {
+			t.Errorf("push fault: sp=%x ip=%x, %v", c.Regs[RSP], c.IP, err)
+		}
+	}
+}
+
 func TestPushImmediate(t *testing.T) {
 	b := make(code, 32)
 	copy(b, code{0x6a, 0xff, 0x68, 0, 0, 0, 0x80, 0x5a, 0x58, 0x0f, 5})

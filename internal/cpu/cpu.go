@@ -234,29 +234,25 @@ func (c *CPU) Run() error {
 			if err != nil {
 				return err
 			}
-		case x86asm.PUSH, x86asm.POP:
-			if imm, ok := inst.Args[0].(x86asm.Imm); ok && inst.Op == x86asm.PUSH {
-				if err := c.push(uint64(imm)); err != nil {
-					return err
-				}
-				break
+		case x86asm.PUSH:
+			// 源操作数可能使用压栈前的 RSP。
+			value, err := c.readOperand(inst, 0, next)
+			if err != nil {
+				return err
 			}
+			if err := c.push(value); err != nil {
+				return err
+			}
+		case x86asm.POP:
 			reg, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
 				return unsupported(c.IP, inst)
 			}
-			index := reg - x86asm.RAX
-			if inst.Op == x86asm.PUSH {
-				if err := c.push(c.Regs[index]); err != nil {
-					return err
-				}
-			} else {
-				value, err := c.pop()
-				if err != nil {
-					return err
-				}
-				c.Regs[index] = value
+			value, err := c.pop()
+			if err != nil {
+				return err
 			}
+			c.Regs[reg-x86asm.RAX] = value
 		case x86asm.JE, x86asm.JNE, x86asm.JA, x86asm.JBE, x86asm.JB, x86asm.JAE, x86asm.JS, x86asm.JNS,
 			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE, x86asm.JO, x86asm.JNO:
 			rel, ok := inst.Args[0].(x86asm.Rel)
