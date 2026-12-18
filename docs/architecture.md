@@ -46,7 +46,7 @@ Before accepting third-party workloads, evaluate a restricted worker process wit
 
 ## Local OCI images
 
-`lxnt run --digest sha256:<hash> <layout>` selects a direct manifest descriptor in a trusted [OCI layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md). It verifies SHA-256 and size before using each blob, then checks each uncompressed layer against the config DiffID. Each JSON file is limited to 1 MiB. Up to 32 tar or gzip layers may total 32 MiB stored and 32 MiB expanded.
+`lxnt run --digest sha256:<hash> <layout>` selects a direct manifest descriptor in a trusted [OCI layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md). It verifies SHA-256 and size before using each blob, then checks each uncompressed layer against the config DiffID. Each JSON file is limited to 1 MiB. Up to 32 tar or gzip layers may total 32 MiB stored and 48 MiB expanded.
 
 The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts) to lower layers before adding the current files. Each run gets a fresh in-memory tree of up to 1024 regular files, directories and symbolic links with 16 MiB of file data. Parent directories must exist in the merged tree. Imported data stays read-only. Guest lookup follows up to 40 links within the tree and checks permissions as 1000:1000. Bind and volume imports retain their 256-entry limit. Volumes store guest-created files at the root only.
 

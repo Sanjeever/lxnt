@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	maxJSON       = 1 << 20
-	maxLayers     = 32
-	maxLayerBytes = 32 << 20
+	maxJSON          = 1 << 20
+	maxLayers        = 32
+	maxLayerBytes    = 32 << 20
+	maxExpandedBytes = 48 << 20
 )
 
 type image struct {
@@ -94,7 +95,7 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 	if config.Created != nil {
 		img.created = *config.Created
 	}
-	stored, expanded := int64(maxLayerBytes), int64(maxLayerBytes)
+	stored, expanded := int64(maxLayerBytes), int64(maxExpandedBytes)
 	for i, layer := range manifest.Layers {
 		if layer.MediaType != v1.MediaTypeImageLayer && layer.MediaType != v1.MediaTypeImageLayerGzip {
 			return nil, fmt.Errorf("unsupported layer %d type %q", i, layer.MediaType)
@@ -117,7 +118,7 @@ func readManifest(dir string, desc v1.Descriptor) (*image, error) {
 		}
 		expanded -= int64(len(data))
 		if expanded < 0 {
-			return nil, fmt.Errorf("expanded layers exceed %d bytes", maxLayerBytes)
+			return nil, fmt.Errorf("expanded layers exceed %d bytes", maxExpandedBytes)
 		}
 		if digest.FromBytes(data) != config.RootFS.DiffIDs[i] {
 			return nil, fmt.Errorf("layer %d DiffID mismatch", i)

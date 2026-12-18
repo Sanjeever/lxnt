@@ -70,6 +70,8 @@
 
 ### Changed
 
+- Raise the combined expanded OCI layer limit from 32 to 48 MiB. The stored layers remain limited to 32 MiB.
+
 - Raise the default shared instruction budget for `lxnt run` from one million to two million. Use `--instructions 1000000` for the previous limit. The `exec` default remains one million.
 
 - Reduce memory use for idle containers by sharing zero pages and full pages from immutable file snapshots until the first private write. Guest memory limits still apply at mapping time.

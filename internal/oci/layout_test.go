@@ -95,6 +95,40 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestExpandedLayerBudget(t *testing.T) {
+	// 重复引用同一小型压缩块，每次都要计入解压总量。
+	data := make([]byte, 2<<20)
+	var compressed bytes.Buffer
+	z := gzip.NewWriter(&compressed)
+	if _, err := z.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	desc := v1.Descriptor{
+		MediaType: v1.MediaTypeImageLayerGzip, Digest: digest.FromBytes(compressed.Bytes()), Size: int64(compressed.Len()),
+	}
+	for _, count := range []int{24, 25} {
+		dir, pin := layout(t, func(c *v1.Image, m *v1.Manifest) {
+			m.Layers, c.RootFS.DiffIDs = nil, nil
+			id := digest.FromBytes(data)
+			for range count {
+				m.Layers = append(m.Layers, desc)
+				c.RootFS.DiffIDs = append(c.RootFS.DiffIDs, id)
+			}
+		})
+		putBlob(t, dir, v1.MediaTypeImageLayerGzip, compressed.Bytes())
+		_, err := resolve(dir, pin)
+		if count == 24 && err != nil {
+			t.Fatal(err)
+		}
+		if count == 25 && (err == nil || !strings.Contains(err.Error(), "expanded layers exceed")) {
+			t.Fatalf("expected expansion limit, got %v", err)
+		}
+	}
+}
+
 func TestRejectInvalidImage(t *testing.T) {
 	for _, tc := range []struct {
 		want   string

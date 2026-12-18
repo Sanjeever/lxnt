@@ -46,7 +46,7 @@
 
 ## 本地 OCI 镜像
 
-`lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量和解压总量各限 32 MiB。
+`lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量限 32 MiB，解压总量限 48 MiB。
 
 前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。每次运行创建独立内存目录树，普通文件、目录和符号链接合计最多 1024 项，文件数据总量限 16 MiB。合并后的目录树须包含父目录。导入数据保持只读。来宾在树内查找路径，最多跟随 40 个链接，按 1000:1000 身份检查权限。绑定挂载和卷导入保留 256 项限制。卷仅保存来宾在根目录创建的文件。
 
