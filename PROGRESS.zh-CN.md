@@ -2,14 +2,14 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 6 Docker 客户端进行中。**
+**Phase 7 镜像构建进行中。**
 
 ## 已验证
 
 宿主为 Windows 10.0.26100 x64，使用 Go 解释器。[完整验证](docs/testing.zh-CN.md)覆盖 29 个 ELF、10 个静态 BusyBox、13 个 Alpine 用例和原版 Docker 客户端。
 
 - **Docker 客户端。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50246855830) 使用 Docker CLI 27.5.1 在独立配置中选中 LXNT 上下文，协商 API 1.47，按名称和 ID 查询服务并分别读回两路日志。[客户端测试](internal/runner/docker_test.go)覆盖列表、标签筛选和[运行中的 Redis 端口](internal/runner/redis_test.go)。
-- **私有会话。** [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251267224) 验证 [Windows 管道 ACL](cmd/lxnt/pipe_windows_test.go)、本地 OCI 镜像查询和容器创建与移除。本机 [Compose 2.40.1](test/compose.yaml) 启动两个 Redis 实例，分别读取就绪日志，停止 cache（137）后 queue 仍在运行，最后清空容器和网络。TCP 接口保持只读。
+- **Phase 6。** [main 提交 cce01ed 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50252207673) 经 [Windows 私有管道](cmd/lxnt/pipe_windows_test.go)运行 [Compose 2.40.1](test/compose.yaml)。Docker CLI 27.5.1 协商 API 1.47。[测试](internal/runner/docker_test.go)通过 `compose port` 按服务名发现两个 Redis 地址，核对独立数据、日志、停止和清理，重新绑定两个端口。服务发现在宿主侧完成，暂不支持来宾 DNS 和跨容器连接。
 
 - **Phase 5。** [main 提交 a34986f 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50244618307/attempts/2) 验证了前台服务工作流、只读挂载、持久卷、日志和指令限制以及清理。[CLI 用例](internal/runner/exec_test.go)验证两路日志共享预算，7 字节失败、8 字节通过。`connect` 来宾耗尽 40 条指令后，端口可重新绑定。
 - **持久卷。** [main 提交 3864f80 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50243945384) 验证移除服务、再次运行耗尽指令预算后，仍能读回与 Linux 管道一致的数据。[卷测试](internal/service/volume_test.go)覆盖独占访问、名称冲突和损坏的输入。
@@ -32,7 +32,7 @@
 
 ## 下一步
 
-1. [main CI](https://github.com/Sanjeever/lxnt/actions/runs/50251815974) 已验证并发启动、日志和清理。本机 [Compose 测试](internal/runner/docker_test.go)按服务名查询两个回环地址，验证 Redis 数据相互独立和端口复用。待确认本次 CI。来宾内名称解析和跨容器通信仍待验证。
+1. 用基于 scratch 的 Dockerfile 和固定的 Linux hello ELF 评估 BuildKit。在 Windows CLI 上核对冷、热两次 OCI 构建产物，记录工作节点要求。
 2. Redis 持久化受阻于 `fsync`。Windows 上固定版本的服务使用 `--volume` 后接受 SET，SAVE 返回 `-ERR`，日志报告 “Function not implemented”。执行 SHUTDOWN NOSAVE 并重启后，GET 返回空值。实现持久保存前需取得 Linux 同步与重命名的观测结果。
 
 ## 限制
