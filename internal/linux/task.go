@@ -101,14 +101,15 @@ type Memory interface {
 }
 
 type guestRoot struct {
-	Ingress     *Ingress
-	Stop        <-chan struct{}
-	lastID      int32
-	Files       []File
-	ports       map[uint16][]*tcpStream
-	pending     int
-	rootCreated time.Time
-	written     int
+	Ingress      *Ingress
+	Stop         <-chan struct{}
+	lastID       int32
+	Files        []File
+	FilesChanged bool
+	ports        map[uint16][]*tcpStream
+	pending      int
+	rootCreated  time.Time
+	written      int
 }
 
 type Task struct {

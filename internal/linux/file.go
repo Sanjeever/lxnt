@@ -12,6 +12,7 @@ const MaxWritten = 16 << 20
 
 func (t *Task) LoadFiles(files []File) {
 	t.Files = files
+	t.FilesChanged = false
 	t.written = 0
 	for _, f := range files {
 		if f.Created {
@@ -74,6 +75,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 				t.written += growth
 			}
 			copy(f.Data[at:], t.buf[:n])
+			t.FilesChanged = true
 			at += n
 			entry.cursor = uint32(at)
 			done += int64(n)

@@ -36,4 +36,8 @@
 - Run a two-child Alpine shell pipeline with builtins, descriptor redirection and exit status collection. Children run sequentially and share a one-million-instruction budget with the parent.
 - Create, truncate and append guest files in memory. Child processes share these files within one run. Imported files remain read-only.
 
+### Fixed
+
+- Read-only volume runs leave the archive in place, avoiding a Windows sharing error when another reader has it open.
+
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

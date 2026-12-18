@@ -57,10 +57,7 @@ func (o Options) ExecRoot(elf []byte, argv, env []string, files []linux.File, st
 			files[i].Data = bytes.Clone(f.Data)
 		}
 	}
-	status, files, err := o.start(img, argv, env, files, stdin, stdout, stderr)
-	if err == nil && o.Save != nil {
-		err = o.Save(files)
-	}
+	status, _, err := o.start(img, argv, env, files, stdin, stdout, stderr)
 	return status, err
 }
 
@@ -97,6 +94,9 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 		return run(childCPU, child)
 	}
 	status, err := run(c, task)
+	if err == nil && task.FilesChanged && o.Save != nil {
+		err = o.Save(task.Files)
+	}
 	return status, task.Files, err
 }
 

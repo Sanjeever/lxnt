@@ -147,8 +147,22 @@ func checkVolume(t *testing.T, cli, guests, reference string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows 上打开的读句柄会阻止替换。只读运行必须复用原归档。
+	archive := filepath.Join(volume, "files.zip")
+	held, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	before, err := held.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if out, status, log := run([]string{"cat", "result.bin"}, false); status != 0 || !bytes.Equal(out, want) || len(log) != 0 {
 		t.Fatalf("volume read: %d %q %s, Linux %q", status, out, log, want)
+	}
+	if after, err := os.Stat(archive); err != nil || !os.SameFile(before, after) {
+		t.Fatalf("read-only run replaced volume: %v", err)
 	}
 }
 

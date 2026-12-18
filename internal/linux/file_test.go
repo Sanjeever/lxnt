@@ -99,7 +99,25 @@ func TestGuestFileLimit(t *testing.T) {
 func TestRestoredQuota(t *testing.T) {
 	task := NewTask(data("saved\x00"), io.Discard, io.Discard)
 	task.LoadFiles([]File{{Name: "app", Data: []byte("image")}, {Name: "saved", Data: []byte("old"), Created: true, Mode: 0600}})
-	if task.written != 3 || task.open(0, 0x201, 0) != 3 || task.written != 0 {
+	if task.FilesChanged || task.written != 3 || task.open(0, 0x201, 0) != 3 || task.written != 0 || !task.FilesChanged {
 		t.Fatalf("incorrect charge after truncate: %d", task.written)
+	}
+}
+
+func TestVolumeChanges(t *testing.T) {
+	task := NewTask(data("file\x00"), io.Discard, io.Discard)
+	if task.open(0, 0x41, 0600) != 3 || !task.FilesChanged {
+		t.Fatal("empty file creation not recorded")
+	}
+	task = NewTask(data("file\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "file", Data: []byte("old"), Created: true, Mode: 0600}})
+	if task.open(0, 1, 0) != 3 || task.FilesChanged {
+		t.Fatal("opening for write changed the file")
+	}
+	if n, err := task.write(3, 0, 0); n != 0 || err != nil || task.FilesChanged {
+		t.Fatalf("empty write: %d %v", n, err)
+	}
+	if n, err := task.write(3, 0, 1); n != 1 || err != nil || !task.FilesChanged {
+		t.Fatalf("in-place overwrite: %d %v", n, err)
 	}
 }

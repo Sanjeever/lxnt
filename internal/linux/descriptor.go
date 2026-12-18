@@ -105,8 +105,10 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	}
 	if missing != "" {
 		t.Files = append(t.Files, File{Name: missing, Created: true, Mode: mode & 0o755})
+		t.FilesChanged = true
 	} else if flags&truncate != 0 {
 		f := &t.Files[node-1]
+		t.FilesChanged = t.FilesChanged || len(f.Data) != 0
 		t.written -= len(f.Data)
 		f.Data = nil
 	}
