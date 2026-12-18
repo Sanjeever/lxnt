@@ -67,7 +67,14 @@ unset pid
 echo "$status" >"$out/status"
 echo "nginx exit $status"
 cat "$out/stdout"
-cat "$out/stderr" >&2
+# 重复的事件循环错误可达数万行。保留完整产物，控制 CI 日志长度。
+if [[ $(wc -l <"$out/stderr") -gt 100 ]]; then
+  head -n 80 "$out/stderr" >&2
+  echo "Full stderr in artifact ($out/stderr)" >&2
+  tail -n 20 "$out/stderr" >&2
+else
+  cat "$out/stderr" >&2
+fi
 if [[ $1 == lxnt ]]; then cat "$out/diag" >&2; fi
 test "$ready" = 1
 for n in 1 2; do

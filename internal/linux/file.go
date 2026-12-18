@@ -36,6 +36,8 @@ func (t *Task) canCreate(name string) int64 {
 		if t.Files[findNode(t.Files, dir)-1].access(t.Identity())&2 == 0 {
 			return eacces
 		}
+	} else if t.uid != t.rootOwner.UID {
+		return eacces
 	}
 	return 0
 }
@@ -121,8 +123,12 @@ func (t *Task) LoadFiles(files []File) {
 	t.Files = files
 	t.FilesChanged = false
 	t.written = 0
-	for _, f := range files {
+	for i, f := range files {
 		if f.Created {
+			if f.Owner == nil {
+				owner := t.Identity()
+				files[i].Owner = &owner
+			}
 			t.written += len(f.Data)
 		}
 	}

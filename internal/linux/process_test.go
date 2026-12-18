@@ -5,7 +5,36 @@ import (
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func TestChildDropsGuestIdentity(t *testing.T) {
+	mem := data("private\x00new\x00")
+	root := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	if root.open(0, 0x42, 0600) != 3 {
+		t.Fatal("create private file")
+	}
+	root.RunChild = func(child *Task) (uint8, error) {
+		child.Memory = mem
+		for _, tc := range []struct {
+			call, id uint64
+			want     int64
+		}{{106, 101, 0}, {105, 101, 0}, {102, 0, 101}, {108, 0, 101}, {105, 0, eperm}, {106, 0, eperm}} {
+			r := cpu.Registers{cpu.RAX: tc.call, cpu.RDI: tc.id}
+			if _, exit, err := child.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != tc.want {
+				t.Fatalf("%+v: %d %v", tc, int64(r[cpu.RAX]), err)
+			}
+		}
+		if child.open(0, 0, 0) != eacces || child.open(8, 0x41, 0600) != eacces {
+			t.Fatal("child retained root access")
+		}
+		return 0, nil
+	}
+	if _, err := root.fork(); err != nil || root.Identity() != (Owner{}) || root.open(0, 0, 0) != 4 {
+		t.Fatalf("parent credentials changed: %v", err)
+	}
+}
 
 func TestForkAndWait(t *testing.T) {
 	mem := make(data, 32)

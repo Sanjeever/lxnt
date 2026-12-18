@@ -164,11 +164,12 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if int(node) > len(t.Files) {
 			t.Files = append(t.Files, File{})
 		}
-		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755}
+		owner := t.Identity()
+		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: &owner}
 		if dir := findNode(t.Files, parent(missing)); dir != 0 {
 			d := t.Files[dir-1]
 			if d.Mode&0o2000 != 0 && d.Owner != nil {
-				t.Files[node-1].Owner = &Owner{UID: t.uid, GID: d.Owner.GID}
+				owner.GID = d.Owner.GID
 			}
 		}
 		t.FilesChanged = true

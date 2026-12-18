@@ -71,7 +71,7 @@
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾临时目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
-| `setuid`、`setgid` | 105、106 | 可设置为当前身份。切换身份返回 EPERM，无效编号返回 EINVAL。 |
+| `setuid`、`setgid` | 105、106 | UID 0 的单线程来宾可修改自身身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | 来宾没有附加组。返回 0，无需访问列表。长度为负时返回 EINVAL。 |
 | `rt_sigpending` | 127 | 查询 AF_UNIX 流套接字对产生的被屏蔽 SIGIO。FIOASYNC 和 F_SETOWN 启用面向调用进程的输入和对端关闭通知。F_GETOWN 查询来宾所有者。未屏蔽且未忽略的 SIGIO 会停止执行并报告诊断。 |

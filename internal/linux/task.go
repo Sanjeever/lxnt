@@ -117,6 +117,7 @@ type Memory interface {
 }
 
 type guestRoot struct {
+	rootOwner    Owner
 	Ingress      *Ingress
 	Stop         <-chan struct{}
 	lastID       int32
@@ -164,7 +165,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1}, uid: user.UID, gid: user.GID, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now()}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1}, uid: user.UID, gid: user.GID, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -258,9 +259,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			complete(r, 0)
 		}
 	case sysSetuid:
-		complete(r, checkID(t.uid, uint32(c.args[0])))
+		complete(r, t.setID(&t.uid, uint32(c.args[0])))
 	case sysSetgid:
-		complete(r, checkID(t.gid, uint32(c.args[0])))
+		complete(r, t.setID(&t.gid, uint32(c.args[0])))
 	case sysSetTidAddress:
 		t.clearChildTID = c.args[0]
 		complete(r, int64(t.tid))
@@ -383,14 +384,21 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	return 0, false, nil
 }
 
-// 单任务来宾没有提权能力，真实、有效和保存的身份相同。
-func checkID(current, requested uint32) int64 {
+// 真实、有效和保存的身份相同。来宾放弃 UID 0 后无法恢复。
+func (t *Task) setID(current *uint32, requested uint32) int64 {
 	if requested == ^uint32(0) {
 		return einval
 	}
-	if requested != current {
+	if requested == *current {
+		return 0
+	}
+	if t.uid != 0 {
 		return eperm
 	}
+	if t.Threaded() {
+		return enosys
+	}
+	*current = requested
 	return 0
 }
 

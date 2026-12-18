@@ -225,7 +225,7 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 	le := binary.LittleEndian
 	le.PutUint64(buf[0:], 1)
 	le.PutUint64(buf[8:], uint64(node)+1)
-	uid, gid := t.uid, t.gid
+	uid, gid := t.rootOwner.UID, t.rootOwner.GID
 	if node == 0 {
 		le.PutUint64(buf[16:], 2)
 		le.PutUint32(buf[24:], 0o040755)

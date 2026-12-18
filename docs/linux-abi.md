@@ -71,7 +71,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of temporary guest directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |
-| `setuid`, `setgid` | 105, 106 | Accept the current ID. Reject a change with EPERM and an invalid ID with EINVAL. |
+| `setuid`, `setgid` | 105, 106 | A single-threaded guest with UID 0 can change its IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
 | [`getgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115 | Guests have no supplementary groups. Return 0 without touching the list, or EINVAL for a negative size. |
 | `rt_sigpending` | 127 | Report blocked SIGIO from AF_UNIX stream pairs. FIOASYNC and F_SETOWN enable input and peer-close notifications to the calling process. F_GETOWN reads the guest owner. Unblocked SIGIO stops execution with a diagnostic unless ignored. |
