@@ -2,7 +2,9 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -43,5 +45,72 @@ func TestSessionLogBudget(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := e.Logs(&stdout, &stderr); err != nil || stdout.String() != "abc" || stderr.String() != "de" {
 		t.Fatalf("snapshot: %q %q %v", stdout.Bytes(), stderr.Bytes(), err)
+	}
+}
+
+func TestFollowLogs(t *testing.T) {
+	e := &Execution{done: make(chan struct{})}
+	e.stdout.Write([]byte("saved"))
+	e.stderr.Write([]byte("warning"))
+	r, w := io.Pipe()
+	defer r.Close()
+	var stderr bytes.Buffer
+	go func() {
+		w.CloseWithError(e.FollowLogs(context.Background(), w, &stderr))
+	}()
+	// 读走首字节后，读者仍阻塞在历史日志的写入中。
+	first := make([]byte, 1)
+	if _, err := io.ReadFull(r, first); err != nil || string(first) != "s" {
+		t.Fatalf("first byte %q: %v", first, err)
+	}
+	if !e.stdout.mu.TryLock() {
+		t.Fatal("blocked reader holds the guest output lock")
+	}
+	e.stdout.mu.Unlock()
+	e.stdout.Write([]byte("-live"))
+	e.stderr.Write([]byte("!"))
+	var other bytes.Buffer
+	close(e.done)
+	if err := e.FollowLogs(context.Background(), &other, nil); err != nil || other.String() != "saved-live" {
+		t.Fatalf("late reader: %q %v", other.Bytes(), err)
+	}
+	rest, err := io.ReadAll(r)
+	if err != nil || string(rest) != "aved-live" || stderr.String() != "warning!" {
+		t.Fatalf("remaining logs: %q %q %v", rest, stderr.Bytes(), err)
+	}
+}
+
+func TestFollowLogsDisconnect(t *testing.T) {
+	e := &Execution{done: make(chan struct{})}
+	e.stderr.Write([]byte("one"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() { done <- e.FollowLogs(ctx, nil, w) }()
+	read := func(want string) {
+		t.Helper()
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(r, got); err != nil || string(got) != want {
+			t.Fatalf("stderr %q: %v", got, err)
+		}
+	}
+	read("one")
+	e.stderr.Write([]byte("two"))
+	read("two")
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("disconnect: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("reader remained subscribed")
+	}
+	r.Close()
+	if err := e.FollowLogs(context.Background(), nil, w); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("closed pipe: %v", err)
 	}
 }

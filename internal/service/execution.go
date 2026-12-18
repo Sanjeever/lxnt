@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 	"sync"
@@ -20,27 +21,38 @@ type Execution struct {
 }
 
 type capture struct {
-	mu   sync.Mutex
-	data []byte
+	mu      sync.Mutex
+	data    []byte
+	changed chan struct{}
 }
 
 func (c *capture) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.data = append(c.data, p...)
+	if c.changed != nil {
+		close(c.changed)
+		c.changed = nil
+	}
 	return len(p), nil
 }
 
-func (c *capture) send(w io.Writer) error {
+func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, error) {
 	if w == nil {
-		return nil
+		return nil, nil
 	}
-	// 日志只追加。发送已写入部分时无需阻塞来宾。
+	// 锁内同时取出未读内容和下一次写入通知，避免两者之间漏掉追加。
 	c.mu.Lock()
-	data := c.data
+	data := c.data[*pos:]
+	if follow && c.changed == nil {
+		c.changed = make(chan struct{})
+	}
+	changed := c.changed
 	c.mu.Unlock()
-	_, err := io.Copy(w, bytes.NewReader(data))
-	return err
+	// 已写入的字节不会修改，慢读者无需持锁。
+	_, err := bytes.NewReader(data).WriteTo(w)
+	*pos += len(data)
+	return changed, err
 }
 
 func Start(s State, p *oci.Process) *Execution {
@@ -89,8 +101,35 @@ func (e *Execution) Wait() {
 }
 
 func (e *Execution) Logs(stdout, stderr io.Writer) error {
-	if err := e.stdout.send(stdout); err != nil {
-		return err
+	return e.sendLogs(context.Background(), stdout, stderr, false)
+}
+
+func (e *Execution) FollowLogs(ctx context.Context, stdout, stderr io.Writer) error {
+	return e.sendLogs(ctx, stdout, stderr, true)
+}
+
+func (e *Execution) sendLogs(ctx context.Context, stdout, stderr io.Writer, follow bool) error {
+	var outPos, errPos int
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		out, err := e.stdout.send(stdout, &outPos, follow)
+		if err != nil {
+			return err
+		}
+		errout, err := e.stderr.send(stderr, &errPos, follow)
+		if err != nil || !follow {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-e.done:
+			// 退出和追加可能同时就绪，最后再读取一次两个流。
+			follow = false
+		case <-out:
+		case <-errout:
+		}
 	}
-	return e.stderr.send(stderr)
 }
