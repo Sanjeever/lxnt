@@ -2,11 +2,11 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Phase 3 · OCI images.** Run a digest-pinned local Linux amd64 image.
+**Phase 4 · Network services.** Serve a local HTTP request using a trusted guest.
 
 ## Verified
 
-- **Local OCI check.** Windows 10.0.26100 x64 matched the [native ELF](https://github.com/Sanjeever/lxnt/actions/runs/50207413574) with the Go interpreter. The [two-layer example](README.md#run-the-local-oci-example) printed `OK` and exited 28 twice from one image and twice via the CLI. Standard verification now checks 22 ELF fixtures.
+- **Phase 3.** [CI at 540e5fa](https://github.com/Sanjeever/lxnt/actions/runs/50208078622) confirmed the pinned layout and whiteout behavior. Windows 10.0.26100 x64 matched the native ELF with the Go interpreter. The [two-layer example](README.md#run-the-local-oci-example) printed `OK` and exited 28 twice from one image and twice via the CLI. Standard verification checks 22 ELF fixtures.
 
 - **Phase 2.** The Go interpreter on Windows 10.0.26100 x64 matched [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50206743696) at `13f9b0c`. Alpine 3.22.8 musl loaded BusyBox `cat` in a shell child. The pipeline wrote `LXNT\n` to `result.bin` and exited 37. A separate PIE called `./libadd.so` and exited 27. Both had empty streams and diagnostics. [Full verification](docs/testing.md) covers 21 ELF, nine static BusyBox and eight Alpine cases including RELRO, redirection and image replacement.
 - **Phase 1.** [Static BusyBox 1.35.0](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) matched Linux for echo, cat and ls, including binary input, missing files and a nonempty directory.
@@ -15,8 +15,8 @@
 
 ## Next actions
 
-1. Confirm the pinned layout and independent writable state on main CI.
-2. Start Phase 4 with a bounded loopback HTTP workload and a Linux reference.
+1. Compare BusyBox `httpd -i -h .` with Linux, including HTTP headers and response body. Exercise it over loopback and verify port cleanup.
+2. Trace a pinned Redis workload and identify the first unsupported behavior.
 
 ## Pending verification
 

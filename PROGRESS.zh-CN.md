@@ -2,11 +2,11 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Phase 3 · OCI 镜像。** 运行按摘要固定的本地 Linux amd64 镜像。
+**Phase 4 · 网络服务。** 使用可信来宾处理本地 HTTP 请求。
 
 ## 已验证
 
-- **本地 OCI 验证。** Windows 10.0.26100 x64 上的 Go 解释器与 [Linux 原生 ELF](https://github.com/Sanjeever/lxnt/actions/runs/50207413574) 结果一致。[双层镜像示例](README.zh-CN.md#运行本地-oci-示例)复用同一份镜像运行两次，通过 CLI 运行两次，均输出 `OK`、退出 28。标准验证现覆盖 22 个 ELF 用例。
+- **Phase 3。** [提交 540e5fa 的 CI](https://github.com/Sanjeever/lxnt/actions/runs/50208078622) 确认了固定摘要的镜像布局和 whiteout 行为。Windows 10.0.26100 x64 上的 Go 解释器与 Linux 原生 ELF 结果一致。[双层镜像示例](README.zh-CN.md#运行本地-oci-示例)复用同一份镜像运行两次，通过 CLI 运行两次，均输出 `OK`、退出 28。标准验证覆盖 22 个 ELF 用例。
 
 - **Phase 2。** Windows 10.0.26100 x64 上的 Go 解释器与 `13f9b0c` 的 [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50206743696) 一致。Alpine 3.22.8 musl 在 shell 子进程中加载 BusyBox `cat`，管道将 `LXNT\n` 写入 `result.bin`，退出 37。独立 PIE 调用 `./libadd.so`，退出 27。两者的输出流和诊断均为空。[完整验证](docs/testing.zh-CN.md)覆盖 21 个 ELF、9 个静态 BusyBox 和 8 个 Alpine 用例，包括 RELRO、重定向和映像替换。
 - **Phase 1。** [静态 BusyBox 1.35.0](https://github.com/Sanjeever/lxnt/actions/runs/50087312491) 的 echo、cat 和 ls 与 Linux 一致，覆盖二进制输入、缺失文件和非空目录。
@@ -15,8 +15,8 @@
 
 ## 下一步
 
-1. 通过 main CI 确认固定摘要镜像和独立可写状态。
-2. 从受限的回环 HTTP 服务及 Linux 参考用例开始 Phase 4。
+1. 对照 Linux 检查 BusyBox `httpd -i -h .` 的响应头和正文。通过回环连接发送请求，验证端口释放。
+2. 跟踪固定版本 Redis 的运行过程，定位首个未支持的行为。
 
 ## 待验证
 
