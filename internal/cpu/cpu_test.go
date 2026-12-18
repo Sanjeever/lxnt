@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 type code []byte
@@ -360,6 +361,23 @@ func TestComplementAndPadding(t *testing.T) {
 	}
 }
 
+func TestTimestampCounter(t *testing.T) {
+	mem := code{0x0f, 0xae, 0xe8, 0x0f, 0x31, 0x0f, 5}
+	c := New(mem, 0, 0, 3)
+	c.started = time.Now().Add(-5 * time.Second)
+	child := c.Fork(mem)
+	child.Replace(mem, 0, 0)
+	child.flags = 0x247
+	child.Regs[RAX], child.Regs[RDX] = ^uint64(0), ^uint64(0)
+	before := uint64(time.Since(c.started))
+	err := child.Run()
+	after := uint64(time.Since(c.started))
+	lo, hi := child.Regs[RAX], child.Regs[RDX]
+	if err != nil || hi>>32 != 0 || lo>>32 != 0 || hi<<32|lo < before || hi<<32|lo > after || child.flags != 0x247 {
+		t.Fatalf("rdtsc: %x:%x %v", hi, lo, err)
+	}
+}
+
 func TestMemoryFence(t *testing.T) {
 	mem := make(code, 16)
 	copy(mem, code{0x89, 0x07, 0x0f, 0xae, 0xf0, 0x8b, 0x17}) // mov [rdi],eax; mfence; mov edx,[rdi]
@@ -692,6 +710,22 @@ func TestSignedDivision(t *testing.T) {
 		c.Regs = r
 		if err := c.Run(); !errors.Is(err, ErrDivide) || c.IP != 0 || c.Regs != r {
 			t.Fatalf("fault %+v: %+v, %v", r, c, err)
+		}
+	}
+}
+
+func TestUnsignedDivision16(t *testing.T) {
+	for _, divisor := range []uint64{0, 1, 3} {
+		c := New(code{0x66, 0x41, 0xf7, 0xf3, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.Regs[RDX], c.Regs[R11] = 0xaaaa0001, 0xbbbb0001, divisor
+		before := c.Regs
+		err := c.Run()
+		if divisor <= 1 {
+			if !errors.Is(err, ErrDivide) || c.IP != 0 || c.Regs != before {
+				t.Fatalf("division fault: %x %v", c.Regs, err)
+			}
+		} else if err != nil || c.Regs[RAX] != 0xaaaa5555 || c.Regs[RDX] != 0xbbbb0002 {
+			t.Fatalf("div r11w: %x %v", c.Regs, err)
 		}
 	}
 }

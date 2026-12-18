@@ -56,6 +56,18 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	}
 	switch dst := inst.Args[0].(type) {
 	case x86asm.Reg:
+		if inst.Op == x86asm.PMOVMSKB {
+			reg, ok := c.register(dst)
+			if !ok {
+				return unsupported(c.IP, inst)
+			}
+			var mask uint64
+			for i, b := range value {
+				mask |= uint64(b>>7) << i
+			}
+			reg.write(mask)
+			return nil
+		}
 		if reg, ok := c.register(dst); ok && width <= 8 {
 			if inst.Op == x86asm.CVTTSD2SI {
 				v := math.Trunc(math.Float64frombits(binary.LittleEndian.Uint64(value[:])))
@@ -177,6 +189,14 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					product >>= 16
 				}
 				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
+			}
+		case x86asm.PCMPEQB:
+			for i, b := range value {
+				if reg[i] == b {
+					reg[i] = 0xff
+				} else {
+					reg[i] = 0
+				}
 			}
 		case x86asm.PCMPEQD, x86asm.PCMPGTD:
 			for i := 0; i < 16; i += 4 {

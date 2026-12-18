@@ -10,6 +10,22 @@ import (
 	"testing"
 )
 
+func TestPackedByteMask(t *testing.T) {
+	c := New(code{0x66, 0x0f, 0x74, 0xc8, 0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 3)
+	copy(c.xmm[0][:], "abcdefghijklmnop")
+	copy(c.xmm[1][:], "aBCDEFGHiJKLMNOp")
+	c.flags, c.Regs[RDX] = 0x247, ^uint64(0)
+	want := [16]byte{0: 255, 8: 255, 15: 255}
+	if err := c.Run(); err != nil || c.xmm[1] != want || c.Regs[RDX] != 0x8101 || c.flags != 0x247 {
+		t.Fatalf("byte mask: %x %#x %v", c.xmm[1], c.Regs[RDX], err)
+	}
+	c = New(code{0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 2)
+	c.xmm[1] = [16]byte{1, 127, 128, 129}
+	if err := c.Run(); err != nil || c.Regs[RDX] != 12 {
+		t.Fatalf("sign bits: %#x %v", c.Regs[RDX], err)
+	}
+}
+
 func TestPackedUnpack(t *testing.T) {
 	for op, want := range map[byte]string{
 		0x60: "0a1b2c3d4e5f6g7h", 0x68: "8i9jAkBlCmDnEoFp",

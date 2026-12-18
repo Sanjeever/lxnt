@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"time"
 
 	"golang.org/x/arch/x86/x86asm"
 )
@@ -47,6 +48,7 @@ type CPU struct {
 	flags    uint64
 	backward bool
 	left     *uint64
+	started  time.Time // 进程树共享的虚拟时间戳计数器起点
 	mem      Memory
 }
 
@@ -55,14 +57,14 @@ var ErrYield = errors.New("guest thread quantum expired")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
-	c := &CPU{left: &limit}
+	c := &CPU{left: &limit, started: time.Now()}
 	c.Replace(mem, entry, stack)
 	return c
 }
 
 // Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
 func (c *CPU) Replace(mem Memory, entry, stack uint64) {
-	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left}
+	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
@@ -158,7 +160,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
-				x86asm.PMULHUW, x86asm.PMULLW,
+				x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PMOVMSKB,
 				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 				prefix++
 			}
@@ -181,7 +183,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			switch inst.Op {
 			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
-				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR:
+				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV:
 				prefix++
 			}
 		}
@@ -200,8 +202,11 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
-		case x86asm.MFENCE:
+		case x86asm.MFENCE, x86asm.LFENCE:
 			// 来宾线程串行执行，每次访存都在下一条指令前完成，已满足屏障顺序。
+		case x86asm.RDTSC:
+			ticks := uint64(time.Since(c.started))
+			c.Regs[RAX], c.Regs[RDX] = uint64(uint32(ticks)), ticks>>32
 		case x86asm.CLD, x86asm.STD:
 			c.backward = inst.Op == x86asm.STD
 		case x86asm.CPUID:
@@ -227,7 +232,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PSHUFD, x86asm.SHUFPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 			x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
-			x86asm.PMULHUW, x86asm.PMULLW,
+			x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PMOVMSKB,
 			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 			if err := c.vector(inst, next); err != nil {
 				return err
@@ -263,7 +268,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
 		case x86asm.DIV:
-			if inst.DataSize != 64 && inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
+			if inst.DataSize != 64 && inst.DataSize != 32 && inst.DataSize != 16 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
 			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
@@ -277,13 +282,15 @@ func (c *CPU) runUntil(stop uint64) error {
 				return fmt.Errorf("%w at %#x: zero divisor", ErrDivide, c.IP)
 			}
 			hi, lo := c.Regs[RDX], c.Regs[RAX]
-			if inst.DataSize == 32 {
-				hi = uint64(uint32(hi))
-			}
-			if hi >= divisor {
+			mask := ^uint64(0) >> (64 - inst.DataSize)
+			if hi&mask >= divisor {
 				return fmt.Errorf("%w at %#x: quotient overflow", ErrDivide, c.IP)
 			}
-			if inst.DataSize == 32 {
+			if inst.DataSize == 16 {
+				dividend := (hi&mask)<<16 | lo&mask
+				c.Regs[RAX] = lo&^mask | dividend/divisor
+				c.Regs[RDX] = hi&^mask | dividend%divisor
+			} else if inst.DataSize == 32 {
 				q, r := bits.Div32(uint32(hi), uint32(lo), uint32(divisor))
 				c.Regs[RAX], c.Regs[RDX] = uint64(q), uint64(r)
 			} else {
