@@ -140,12 +140,16 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
-	case x86asm.BSF:
+	case x86asm.BSF, x86asm.BSR:
 		if value == 0 {
 			c.flags |= zeroFlag
 		} else {
 			c.flags &^= zeroFlag
-			dst.write(uint64(bits.TrailingZeros64(value)))
+			if inst.Op == x86asm.BSR {
+				dst.write(uint64(bits.Len64(value) - 1))
+			} else {
+				dst.write(uint64(bits.TrailingZeros64(value)))
+			}
 		}
 	case x86asm.MOVSXD:
 		dst.write(uint64(int64(int32(value))))
@@ -156,6 +160,8 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		} else {
 			dst.write(uint64(int64(int8(value))))
 		}
+	case x86asm.ROL, x86asm.ROR:
+		c.rotate(dst, value, inst.Op == x86asm.ROL)
 	case x86asm.SAR, x86asm.SHR, x86asm.SHL:
 		c.shift(dst, value, inst.Op)
 	case x86asm.CMP, x86asm.SUB, x86asm.ADD, x86asm.SBB, x86asm.ADC:
@@ -187,6 +193,34 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+func (c *CPU) rotate(dst register, count uint64, left bool) {
+	width := uint64(bits.Len64(dst.mask))
+	count &= max(width, 32) - 1
+	v := dst.read()
+	if count == 0 {
+		dst.write(v)
+		return
+	}
+	n := count % width
+	if !left {
+		n = width - n
+	}
+	result := (v<<n | v>>(width-n)) & dst.mask
+	dst.write(result)
+	msb := result >> (width - 1)
+	carry, other := msb, result>>(width-2)&1
+	if left {
+		carry, other = result&1, result&1
+	}
+	c.flags = c.flags&^1 | carry
+	if count == 1 {
+		c.flags &^= overflowFlag
+		if msb != other {
+			c.flags |= overflowFlag
+		}
+	}
 }
 
 func (c *CPU) shift(dst register, count uint64, op x86asm.Op) {
@@ -230,11 +264,19 @@ func (c *CPU) shift(dst register, count uint64, op x86asm.Op) {
 
 func (c *CPU) multiply(inst x86asm.Inst, next uint64) error {
 	dst, ok := c.register(inst.Args[0])
-	if !ok || dst.mask == 0xff || inst.Args[1] == nil {
+	source := 1
+	if inst.Args[1] == nil {
+		if inst.DataSize != 64 {
+			return unsupported(c.IP, inst)
+		}
+		dst, ok = c.register(x86asm.RAX)
+		source = 0
+	}
+	if !ok || dst.mask == 0xff {
 		return unsupported(c.IP, inst)
 	}
 	a := dst.read()
-	b, err := c.readOperand(inst, 1, next)
+	b, err := c.readOperand(inst, source, next)
 	if err != nil {
 		return err
 	}
@@ -260,6 +302,9 @@ func (c *CPU) multiply(inst x86asm.Inst, next uint64) error {
 			hi -= a
 		}
 		overflow = hi != uint64(int64(lo)>>63)
+		if source == 0 {
+			c.Regs[RDX] = hi
+		}
 		dst.write(lo)
 	}
 	c.flags &^= 1 | overflowFlag
@@ -320,16 +365,22 @@ func (c *CPU) exchange(inst x86asm.Inst, next uint64) error {
 	if err != nil {
 		return err
 	}
+	value, flags := src.read(), c.flags
+	if inst.Op == x86asm.XADD {
+		value, flags = arithmetic(old, value, src.mask, true)
+	}
 	if mem, ok := inst.Args[0].(x86asm.Mem); ok {
-		if err := c.writeValue(inst, mem, next, src.read()); err != nil {
+		if err := c.writeValue(inst, mem, next, value); err != nil {
 			return err
 		}
+		src.write(old)
 	} else if dst, ok := c.register(inst.Args[0]); ok {
-		dst.write(src.read())
+		src.write(old)
+		dst.write(value)
 	} else {
 		return unsupported(c.IP, inst)
 	}
-	src.write(old)
+	c.flags = flags
 	return nil
 }
 

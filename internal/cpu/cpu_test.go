@@ -807,6 +807,68 @@ func TestLockedOR(t *testing.T) {
 	}
 }
 
+func TestRotateAndScan(t *testing.T) {
+	for _, tc := range []struct {
+		insn            code
+		in, want, flags uint64
+	}{
+		{code{0xd1, 0xc8}, 1, 1 << 31, 0xa47},
+		{code{0x48, 0xd1, 0xc0}, 1 << 63, 1, 0xa47},
+		{code{0xc1, 0xc8, 32}, ^uint64(0), 0xffffffff, 0x246},
+		{code{0x66, 0xc1, 0xc0, 4}, 0xdead8001, 0xdead0018, 0x246},
+		{code{0x48, 0x0f, 0xbd, 0xc0}, 1<<63 | 1, 63, 0x206},
+		{code{0x0f, 0xbd, 0xc0}, 0, 0, 0x246},
+	} {
+		c := New(append(tc.insn, 0x0f, 5), 0, 0, 2)
+		c.Regs[RAX], c.flags = tc.in, 0x246
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want || c.Regs[R11] != tc.flags {
+			t.Errorf("%x: rax %x flags %x: %v", tc.insn, c.Regs[RAX], c.Regs[R11], err)
+		}
+	}
+}
+
+func TestBackwardCopy(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0xfd, 0x31, 0xc0, 0xf3, 0xa5, 0x0f, 5, 0xfc, 0x0f, 5})
+	copy(b[16:], "abcdefghXXXX")
+	c := New(b, 0, 0, 7)
+	c.Regs[RSI], c.Regs[RDI], c.Regs[RCX] = 20, 24, 2
+	if err := c.Run(); err != nil || string(b[16:28]) != "abcdabcdefgh" || c.Regs[R11]&(1<<10) == 0 || c.Regs[RSI] != 12 || c.Regs[RDI] != 16 {
+		t.Fatalf("reverse copy %q: %x %v", b[16:], c.Regs, err)
+	}
+	if err := c.Run(); err != nil || c.Regs[R11]&(1<<10) != 0 {
+		t.Fatalf("cld: %v", err)
+	}
+}
+
+func TestLockedArithmetic(t *testing.T) {
+	b := make(code, 48)
+	copy(b, code{
+		0xf0, 0xff, 0x07, 0xf0, 0xff, 0x0f, // inc, dec
+		0xf0, 0x01, 0x07, 0xf0, 0x29, 0x07, // add, sub
+		0xf0, 0x0f, 0xc1, 0x07, 0x0f, 5, // xadd
+	})
+	binary.LittleEndian.PutUint32(b[32:], 0xffffffff)
+	c := New(b, 0, 0, 6)
+	c.Regs[RAX], c.Regs[RDI] = 1, 32
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0xffffffff || c.flags != 0x257 || binary.LittleEndian.Uint32(b[32:]) != 0 {
+		t.Fatalf("locked arithmetic %x: %x %v", b, c.Regs, err)
+	}
+	c = New(readOnly{b}, 12, 0, 1)
+	c.Regs[RAX], c.Regs[RDI] = 1, 32
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.flags != 0x202 || c.Regs[RAX] != 1 {
+		t.Fatalf("failed xadd: %x %v", c.Regs, err)
+	}
+}
+
+func TestWideProduct(t *testing.T) {
+	c := New(code{0x0f, 0x18, 0x08, 0x48, 0xf7, 0xe9, 0x0f, 5}, 0, 0, 3)
+	c.Regs[RAX], c.Regs[RCX] = 1<<63, 3
+	if err := c.Run(); err != nil || c.Regs[RAX] != 1<<63 || c.Regs[RDX] != ^uint64(1) || c.flags&0x801 != 0x801 {
+		t.Fatalf("wide product: %x, %v", c.Regs, err)
+	}
+}
+
 func TestMultiply(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code

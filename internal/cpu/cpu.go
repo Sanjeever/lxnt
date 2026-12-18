@@ -38,12 +38,13 @@ type Memory interface {
 }
 
 type CPU struct {
-	Regs  Registers
-	xmm   [16][16]byte
-	IP    uint64
-	flags uint64
-	left  *uint64
-	mem   Memory
+	Regs     Registers
+	xmm      [16][16]byte
+	IP       uint64
+	flags    uint64
+	backward bool
+	left     *uint64
+	mem      Memory
 }
 
 var ErrLimit = errors.New("instruction limit reached")
@@ -108,13 +109,14 @@ func (c *CPU) Run() error {
 				prefix++
 			}
 		}
-		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD || inst.Op == x86asm.STOSB || inst.Op == x86asm.STOSQ
+		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSD || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD || inst.Op == x86asm.STOSB || inst.Op == x86asm.STOSQ
 		repeat := inst.Prefix[0] == x86asm.PrefixREP && stringInstruction
 		if repeat {
 			prefix++
 		}
-		if inst.Prefix[0] == x86asm.PrefixLOCK && (inst.Op == x86asm.CMPXCHG || inst.Op == x86asm.XCHG || inst.Op == x86asm.OR) {
-			if _, ok := inst.Args[0].(x86asm.Mem); ok {
+		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
+			switch inst.Op {
+			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC:
 				prefix++
 			}
 		}
@@ -123,10 +125,15 @@ func (c *CPU) Run() error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
-			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.PSHUFD,
+			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.XORPD, x86asm.PSHUFD, x86asm.SHUFPD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
-				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD:
+				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD:
+				prefix++
+			}
+		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREPN {
+			switch inst.Op {
+			case x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.CVTSI2SD:
 				prefix++
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP && (inst.Op == x86asm.MOVQ || inst.Op == x86asm.MOVDQU || inst.Op == x86asm.RET) {
@@ -136,7 +143,7 @@ func (c *CPU) Run() error {
 			switch inst.Op {
 			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
-				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR:
+				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR:
 				prefix++
 			}
 		}
@@ -144,6 +151,10 @@ func (c *CPU) Run() error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.PREFETCHT0:
+			// 缓存预取提示没有架构可见的读操作。
+		case x86asm.CLD, x86asm.STD:
+			c.backward = inst.Op == x86asm.STD
 		case x86asm.CPUID:
 			c.cpuid()
 		case x86asm.BSWAP:
@@ -156,18 +167,19 @@ func (c *CPU) Run() error {
 			} else {
 				dst.write(bits.ReverseBytes64(dst.read()))
 			}
-		case x86asm.XCHG:
+		case x86asm.XCHG, x86asm.XADD:
 			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.CVTSI2SD,
+			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
-			x86asm.PSHUFD, x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
-			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD:
+			x86asm.PSHUFD, x86asm.SHUFPD, x86asm.XORPD, x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
+			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD:
 			if err := c.vector(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVSQ, x86asm.MOVSB, x86asm.STOSD, x86asm.STOSB, x86asm.STOSQ:
+		case x86asm.MOVSQ, x86asm.MOVSD, x86asm.MOVSB, x86asm.STOSD, x86asm.STOSB, x86asm.STOSQ:
 			if err := c.stringOp(inst.Op, repeat); err != nil {
 				return err
 			}
@@ -256,6 +268,9 @@ func (c *CPU) Run() error {
 			}
 		case x86asm.SYSCALL:
 			c.Regs[RCX], c.Regs[R11] = next, c.flags
+			if c.backward {
+				c.Regs[R11] |= 1 << 10
+			}
 			c.IP = next
 			return nil
 		case x86asm.CALL, x86asm.JMP:
@@ -343,7 +358,7 @@ func (c *CPU) Run() error {
 			}
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
-			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.CMPXCHG, x86asm.BSF:
+			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.ROL, x86asm.ROR, x86asm.CMPXCHG, x86asm.BSF, x86asm.BSR:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
@@ -426,14 +441,18 @@ func (c *CPU) divide32(divisor int64) error {
 func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 	var data [8]byte
 	size := 1
-	if op == x86asm.STOSD {
+	if op == x86asm.STOSD || op == x86asm.MOVSD {
 		size = 4
 	} else if op == x86asm.MOVSQ || op == x86asm.STOSQ {
 		size = 8
 	}
 	binary.LittleEndian.PutUint64(data[:], c.Regs[RAX])
-	move := op == x86asm.MOVSQ || op == x86asm.MOVSB
-	// 首次迭代已在取指时计费。当前支持的指令集保持 DF 为零。
+	move := op == x86asm.MOVSQ || op == x86asm.MOVSD || op == x86asm.MOVSB
+	step := uint64(size)
+	if c.backward {
+		step = -step
+	}
+	// 首次迭代已在取指时计费。
 	for !repeat || c.Regs[RCX] != 0 {
 		if move {
 			if err := c.mem.Read(c.Regs[RSI], data[:size]); err != nil {
@@ -444,9 +463,9 @@ func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 			return fmt.Errorf("string write at IP %#x: %w", c.IP, err)
 		}
 		if move {
-			c.Regs[RSI] += uint64(size)
+			c.Regs[RSI] += step
 		}
-		c.Regs[RDI] += uint64(size)
+		c.Regs[RDI] += step
 		if !repeat {
 			break
 		}

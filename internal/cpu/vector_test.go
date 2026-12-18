@@ -2,8 +2,10 @@ package cpu
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"strings"
 	"testing"
 )
@@ -24,11 +26,45 @@ func TestPackedUnpack(t *testing.T) {
 	}
 }
 
+func TestScalarDouble(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{
+		0xf2, 0x0f, 0x2a, 0xc0, // cvtsi2sd xmm0,eax
+		0xf2, 0x48, 0x0f, 0x2a, 0xc9, // cvtsi2sd xmm1,rcx
+		0xf2, 0x0f, 0x5e, 0xc1, // divsd xmm0,xmm1
+		0xf2, 0x0f, 0x11, 0x07, // movsd [rdi],xmm0
+		0xf2, 0x0f, 0x10, 0x17, // movsd xmm2,[rdi]
+		0x0f, 0x16, 0x17, // movhps xmm2,[rdi]
+		0x0f, 0x17, 0x57, 8, // movhps [rdi+8],xmm2
+		0x0f, 5,
+	})
+	c := New(b, 0, 0, 8)
+	c.Regs[RAX], c.Regs[RCX], c.Regs[RDI] = 0xfffffffd, 1<<33, 48
+	c.xmm[0][15] = 42
+	want := math.Float64bits(-3.0 / (1 << 33))
+	if err := c.Run(); err != nil || c.xmm[0][15] != 42 || binary.LittleEndian.Uint64(b[48:]) != want || binary.LittleEndian.Uint64(b[56:]) != want {
+		t.Fatalf("scalar result %x, %v", b[48:], err)
+	}
+}
+
+func TestDoubleLanes(t *testing.T) {
+	b := make(code, 48)
+	copy(b, code{0x66, 0x0f, 0x28, 0x00, 0x66, 0x0f, 0xc6, 0xc0, 1, 0x66, 0x0f, 0x57, 0xc1, 0x0f, 5})
+	copy(b[32:], "ABCDEFGHabcdefgh")
+	c := New(b, 0, 0, 4)
+	c.Regs[RAX], c.xmm[1][0] = 32, 32
+	if err := c.Run(); err != nil || string(c.xmm[0][:]) != "AbcdefghABCDEFGH" {
+		t.Fatalf("double lanes %x, %v", c.xmm[0], err)
+	}
+}
+
 func TestPackedArithmetic(t *testing.T) {
 	for _, tc := range []struct {
 		insn       code
 		a, b, want [16]byte
 	}{
+		{code{0xd4, 0xc1}, [16]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, [16]byte{1, 8: 2}, [16]byte{8: 2}},
+		{code{0x76, 0xc1}, [16]byte{4: 1, 8: 2, 12: 3}, [16]byte{4: 1}, [16]byte{255, 255, 255, 255, 255, 255, 255, 255}},
 		{code{0xdb, 0xc1}, [16]byte{0xab, 15: 0xff}, [16]byte{0xf0, 15: 7}, [16]byte{0xa0, 15: 7}},
 		{code{0xeb, 0xc1}, [16]byte{0x80}, [16]byte{7}, [16]byte{0x87}},
 		{code{0xfe, 0xc1}, [16]byte{255, 255, 255, 255, 4}, [16]byte{2, 0, 0, 0, 5}, [16]byte{1, 0, 0, 0, 9}},

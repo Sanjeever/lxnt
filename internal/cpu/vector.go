@@ -3,6 +3,7 @@ package cpu
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 
 	"golang.org/x/arch/x86/x86asm"
 )
@@ -11,9 +12,14 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	var value [16]byte
 	width := 16
 	switch inst.Op {
+	case x86asm.CVTSI2SD:
+		width = inst.DataSize / 8
+		if width != 4 && width != 8 {
+			return unsupported(c.IP, inst)
+		}
 	case x86asm.MOVD:
 		width = 4
-	case x86asm.MOVQ:
+	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.DIVSD, x86asm.MOVHPS:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
@@ -27,7 +33,11 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 	case x86asm.Reg:
 		if src >= x86asm.X0 && src <= x86asm.X15 {
-			copy(value[:width], c.xmm[src-x86asm.X0][:width])
+			offset := 0
+			if inst.Op == x86asm.MOVHPS {
+				offset = 8
+			}
+			copy(value[:width], c.xmm[src-x86asm.X0][offset:])
 		} else if reg, ok := c.register(src); ok && width <= 8 {
 			binary.LittleEndian.PutUint64(value[:], reg.read())
 		} else {
@@ -55,6 +65,27 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
+		case x86asm.MOVHPS:
+			copy(reg[8:], value[:8])
+		case x86asm.CVTSI2SD:
+			n := int64(binary.LittleEndian.Uint64(value[:]))
+			if width == 4 {
+				n = int64(int32(n))
+			}
+			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
+		case x86asm.DIVSD:
+			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
+			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
+			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(a/b))
+		case x86asm.MOVSD_XMM:
+			if _, memory := inst.Args[1].(x86asm.Mem); memory {
+				clear(reg[8:])
+			}
+			copy(reg[:8], value[:8])
+		case x86asm.SHUFPD:
+			control := byte(inst.Args[2].(x86asm.Imm))
+			copy(reg[:8], reg[(control&1)*8:])
+			copy(reg[8:], value[(control&2)*4:])
 		case x86asm.PSHUFD:
 			control := byte(inst.Args[2].(x86asm.Imm))
 			for i := 0; i < 16; i += 4 {
@@ -80,6 +111,19 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					word <<= count
 				}
 				binary.LittleEndian.PutUint16(reg[i:], word)
+			}
+		case x86asm.PCMPEQD:
+			for i := 0; i < 16; i += 4 {
+				var mask uint32
+				if binary.LittleEndian.Uint32(reg[i:]) == binary.LittleEndian.Uint32(value[i:]) {
+					mask = ^uint32(0)
+				}
+				binary.LittleEndian.PutUint32(reg[i:], mask)
+			}
+		case x86asm.PADDQ:
+			for i := 0; i < 16; i += 8 {
+				sum := binary.LittleEndian.Uint64(reg[i:]) + binary.LittleEndian.Uint64(value[i:])
+				binary.LittleEndian.PutUint64(reg[i:], sum)
 			}
 		case x86asm.PADDD:
 			for i := 0; i < 16; i += 4 {
@@ -115,7 +159,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			for i, b := range value {
 				reg[i] &= b
 			}
-		case x86asm.XORPS, x86asm.PXOR:
+		case x86asm.XORPS, x86asm.XORPD, x86asm.PXOR:
 			for i, b := range value {
 				reg[i] ^= b
 			}
