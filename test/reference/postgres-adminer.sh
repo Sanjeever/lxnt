@@ -56,7 +56,19 @@ for ref in "$postgres" "$adminer"; do
     {Id,RepoDigests,Size,Config:(.Config|{User,Entrypoint,Cmd,WorkingDir,Volumes,Env})}'
 done
 
+diagnose() {
+  local ids id
+  ids=$(docker ps -aq --no-trunc --filter label=com.docker.compose.project=lxnt-postgres) || return 1
+  for id in $ids; do
+    docker inspect "$id" | jq -e '.[0] | {Name,Image,State,RestartCount,Mounts,Ports:.NetworkSettings.Ports}' || return 1
+    docker logs "$id" || return 1
+  done
+}
+
 cleanup() {
+  if [[ $? != 0 && -n ${pid:-} ]]; then
+    diagnose || echo "Could not collect all container diagnostics" >&2
+  fi
   "${project[@]}" down -v
   if [[ -n ${pid:-} ]]; then kill "$pid"; fi
 }
@@ -64,6 +76,7 @@ trap cleanup EXIT
 "${project[@]}" up -d --pull never
 db=$("${project[@]}" ps -q db)
 web=$("${project[@]}" ps -q adminer)
+echo "Compose running IDs db=$db adminer=$web"
 test -n "$db"
 test -n "$web"
 if [[ $1 == linux ]]; then
