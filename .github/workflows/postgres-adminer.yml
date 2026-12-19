@@ -1,0 +1,52 @@
+name: PostgreSQL and Adminer comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the upstream project on a disposable engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir .tmp
+          work=$PWD/.tmp
+          export DOCKER_HOST=unix://$work/engine.sock
+          echo '{"default-network-opts":{"bridge":{"com.docker.network.bridge.host_binding_ipv4":"127.0.0.1"}}}' > "$work/daemon.json"
+          sudo systemd-run --unit=lxnt-reference dockerd --config-file="$work/daemon.json" \
+            --host="$DOCKER_HOST" --bridge=none --data-root="$work/data" \
+            --exec-root="$work/exec" --pidfile="$work/engine.pid"
+          trap 'sudo systemctl stop lxnt-reference' EXIT
+          for i in {1..30}; do
+            if docker version >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker version || { sudo journalctl -u lxnt-reference; exit 1; }
+          bash test/reference/postgres-adminer.sh linux
+
+  windows:
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Check the same project in an empty LXNT pipe
+        shell: pwsh
+        run: |
+          ./test/docker-client.ps1 -Directory .tmp/docker-client
+          ./test/docker-client.ps1 -Directory .tmp/docker-client -Compose
+          ./test/ordinary-user.ps1 -Command test/reference/postgres-adminer.sh,windows
