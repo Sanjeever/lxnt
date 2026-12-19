@@ -6,6 +6,8 @@
 
 ### Added
 
+- Save and restore the interpreter's x87 and XMM state with FXSAVE and FXRSTOR when using the default MXCSR.
+
 - Support CMPXCHG8B and all integer conditional moves. The virtual CPU now reports CX8 and CMOV to guest programs.
 
 - Accept the legacy MAP_DENYWRITE flag on private file mappings used by the glibc dynamic loader.

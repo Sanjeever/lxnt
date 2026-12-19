@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 使用默认 MXCSR 时，可通过 FXSAVE 和 FXRSTOR 保存和恢复解释器的 x87 与 XMM 状态。
+
 - 支持 CMPXCHG8B 和全部整数条件传送指令。虚拟 CPU 现向来宾程序报告 CX8 和 CMOV。
 
 - 支持 glibc 动态加载器在私有文件映射中使用旧标志 MAP_DENYWRITE。

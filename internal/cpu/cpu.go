@@ -44,6 +44,8 @@ type CPU struct {
 	fp       [8][10]byte
 	depth    int
 	control  uint16
+	fpIP     uint64 // 最近一次非控制 x87 指令的来宾地址
+	fpData   uint64 // 最近一次 x87 数据访存的来宾地址
 	IP       uint64
 	flags    uint64
 	backward bool
@@ -196,14 +198,22 @@ func (c *CPU) runUntil(stop uint64) error {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
 		switch inst.Op {
+		case x86asm.FXSAVE, x86asm.FXSAVE64, x86asm.FXRSTOR, x86asm.FXRSTOR64:
+			if err := c.fxState(inst, next); err != nil {
+				return fmt.Errorf("%s at %#x: %w", inst.Op, c.IP, err)
+			}
 		case x86asm.FLD, x86asm.FSTP, x86asm.FXCH:
 			if err := c.floatTransfer(inst, next); err != nil {
 				return err
 			}
+			c.recordFloat(inst, next)
 		case x86asm.FLDZ, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS,
 			x86asm.FADD, x86asm.FADDP, x86asm.FMUL, x86asm.FMULP, x86asm.FSUBP, x86asm.FUCOMI, x86asm.FUCOMIP:
 			if err := c.floatOp(inst, next); err != nil {
 				return fmt.Errorf("x87 %s at %#x: %w", inst.Op, c.IP, err)
+			}
+			if inst.Op != x86asm.FNSTCW && inst.Op != x86asm.FLDCW {
+				c.recordFloat(inst, next)
 			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
