@@ -31,7 +31,7 @@ CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended
 
 MMX aliases the physical x87 registers. EMMS marks the stack empty. The [MMX probe](../test/reference/probes/mmx.s) compares packed arithmetic, saturation, comparison, multiplication, interleaving, packing, logic and shifts against native Linux.
 
-Packed integer operations include PAND, PANDN, POR, PADDB, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLQ, PSRLDQ, PSLLDQ, PMINUB, PMAXUB, PCMPGTB, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
+Packed integer operations include PAND, PANDN, POR, PADDB, PADDD, PSUBQ, PSLLW, PSRLW, PSLLD, PSRLD, PSRLQ, PSRLDQ, PSLLDQ, PMINUB, PMAXUB, PCMPGTB, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
 In 64-bit LEA and direct CALL sequences for thread-local storage, the interpreter accepts operand-size padding before REX.W. Both RIP-relative addressing and the return address include the prefix bytes.
 

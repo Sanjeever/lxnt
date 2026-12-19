@@ -31,7 +31,7 @@ CPUID 默认报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶
 
 MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/reference/probes/mmx.s)将打包算术、饱和、比较、乘法、交错、打包、逻辑和移位结果与原生 Linux 逐字节比较。
 
-打包整数运算支持 PAND、PANDN、POR、PADDB、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLQ、PSRLDQ、PSLLDQ、PMINUB、PMAXUB、PCMPGTB、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
+打包整数运算支持 PAND、PANDN、POR、PADDB、PADDD、PSUBQ、PSLLW、PSRLW、PSLLD、PSRLD、PSRLQ、PSRLDQ、PSLLDQ、PMINUB、PMAXUB、PCMPGTB、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 
 在线程局部存储使用的 64 位 LEA 和直接 CALL 序列中，解释器支持 REX.W 前的操作数长度填充前缀。计算 RIP 相对地址和返回地址时均计入前缀字节。
 

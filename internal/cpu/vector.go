@@ -255,10 +255,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint32(reg[i:], mask)
 			}
-		case x86asm.PADDQ:
+		case x86asm.PADDQ, x86asm.PSUBQ:
 			for i := 0; i < 16; i += 8 {
-				sum := binary.LittleEndian.Uint64(reg[i:]) + binary.LittleEndian.Uint64(value[i:])
-				binary.LittleEndian.PutUint64(reg[i:], sum)
+				a, b := binary.LittleEndian.Uint64(reg[i:]), binary.LittleEndian.Uint64(value[i:])
+				if inst.Op == x86asm.PSUBQ {
+					b = -b
+				}
+				binary.LittleEndian.PutUint64(reg[i:], a+b)
 			}
 		case x86asm.PADDD:
 			for i := 0; i < 16; i += 4 {

@@ -14,7 +14,7 @@
 
 - 支持独占创建来宾文件和删除仍在使用的文件名，适用于 PostgreSQL 和 PHP OPcache 的临时锁文件。
 
-- 支持 PostgreSQL 配置检查中的 32 位地址长度 LEA 指令。
+- 支持 PostgreSQL 配置检查中的 32 位地址长度 LEA 指令和打包 64 位减法 PSUBQ。
 
 - 支持通过非阻塞 signalfd 描述符接收来宾待处理信号，并用 poll 和水平触发的 epoll 检查就绪状态。
 

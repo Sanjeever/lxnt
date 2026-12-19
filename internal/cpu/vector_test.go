@@ -103,6 +103,22 @@ func TestShiftLeftBytes(t *testing.T) {
 	}
 }
 
+func TestPackedQuadwordSubtract(t *testing.T) {
+	for _, modRM := range []byte{0xd1, 0x17} {
+		b := make(code, 32)
+		copy(b, code{0x66, 0x0f, 0xfb, modRM, 0x0f, 5})
+		c := New(b, 0, 0, 2)
+		c.Regs[RDI], c.flags = 16, 0x247
+		c.xmm[2] = [16]byte{8: 7}
+		c.xmm[1] = [16]byte{1, 8: 4}
+		copy(b[16:], c.xmm[1][:])
+		if err := c.Run(); err != nil || binary.LittleEndian.Uint64(c.xmm[2][:]) != ^uint64(0) ||
+			binary.LittleEndian.Uint64(c.xmm[2][8:]) != 3 || c.flags != 0x247 || !bytes.Equal(c.xmm[1][:], b[16:]) {
+			t.Fatalf("psubq: %x %v", c.xmm[2], err)
+		}
+	}
+}
+
 func TestPackedByteSubtract(t *testing.T) {
 	for _, modRM := range []byte{0xd0, 0x17} {
 		mem := make(code, 32)
