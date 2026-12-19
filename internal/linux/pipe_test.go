@@ -4,7 +4,66 @@ import (
 	"encoding/binary"
 	"io"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func TestChildWaitsForPipeRead(t *testing.T) {
+	parent := NewTask(data("........ping"), io.Discard, io.Discard)
+	if parent.pipe(0) != 0 {
+		t.Fatal("pipe")
+	}
+	mem := make(data, 32)
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) { child = c; c.Memory = mem; return 0, ErrChildRunning }
+	if _, err := parent.fork(); err != nil || child.close(4) != 0 || parent.close(3) != 0 {
+		t.Fatal("fork and close unused ends")
+	}
+	var r cpu.Registers
+	block := func(addr uint64) {
+		t.Helper()
+		r = cpu.Registers{cpu.RDI: 3, cpu.RSI: addr, cpu.RDX: 8}
+		if _, _, err := child.Handle(&r); err != nil {
+			t.Fatal(err)
+		}
+		if tid, _, err := child.PollThread(); err != nil || tid != 0 {
+			t.Fatalf("reader did not block: %d %v", tid, err)
+		}
+	}
+	resume := func(want int64) {
+		t.Helper()
+		if tid, _, err := child.PollThread(); err != nil || tid != child.pid || int64(r[cpu.RAX]) != want {
+			t.Fatalf("read resumed as %d with %d, %v", tid, int64(r[cpu.RAX]), err)
+		}
+	}
+	block(32)
+	if n, err := parent.write(4, 8, 4); n != 4 || err != nil {
+		t.Fatalf("write: %d %v", n, err)
+	}
+	resume(efault)
+	r = cpu.Registers{cpu.RDI: 3, cpu.RSI: 8, cpu.RDX: 8}
+	if _, _, err := child.Handle(&r); err != nil || r[cpu.RAX] != 4 || string(mem[8:12]) != "ping" {
+		t.Fatalf("read after fault: %d %v", r[cpu.RAX], err)
+	}
+	block(16)
+	if n, err := parent.write(4, 8, 4); n != 4 || err != nil {
+		t.Fatal("second write")
+	}
+	resume(4)
+	if string(mem[16:20]) != "ping" {
+		t.Fatal("missing data")
+	}
+	block(16)
+	child.actions[9] = signalAction{handler: 256}
+	child.QueueSignal(10)
+	resume(-4)
+	child.inbox.pending = 0
+	block(16)
+	if parent.close(4) != 0 {
+		t.Fatal("close writer")
+	}
+	resume(0)
+}
 
 func TestReopenGuestPipe(t *testing.T) {
 	mem := make(data, 128)

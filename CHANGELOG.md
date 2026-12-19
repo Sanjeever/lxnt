@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let a single-threaded guest process wait for another process to write to a pipe or close the last writer.
+
 - Set a per-container writable file budget with `--writable-mib` in pull sessions. The default is 16 MiB and the maximum is 32 MiB.
 
 - Write multiple guest buffers at a file offset with pwritev, as used for PostgreSQL write-ahead logs.

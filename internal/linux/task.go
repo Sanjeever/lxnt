@@ -238,7 +238,17 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 		fallthrough
 	case sysRead:
-		result, err := t.read(uint32(c.args[0]), c.args[1], c.args[2])
+		fd := uint32(c.args[0])
+		// 单线程进程等待期间不能替换自身的读端。管道就绪时再校验来宾缓冲区。
+		if t.descriptor(fd) == pipeReadFD && c.args[2] != 0 && !t.Threaded() && len(t.processes) > 1 {
+			f := t.fds[fd]
+			if f.flags&nonblockFlag == 0 && f.pipe.data.Len() == 0 && f.pipe.writers != 0 {
+				t.trackWait()
+				t.pipeRead = &pipeReadWait{f.pipe, c.args[1], c.args[2], r}
+				break
+			}
+		}
+		result, err := t.read(fd, c.args[1], c.args[2])
 		if err != nil {
 			return 0, false, err
 		}

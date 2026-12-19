@@ -26,6 +26,7 @@ type thread struct {
 	private       bool           // futex 等待使用进程私有键
 	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
 	childWait     *childWait     // 待完成的 wait4 调用
+	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道
 	frame         *signalFrame   // 当前信号处理器的返回状态
 	altStack      alternateStack // 线程专属的备用信号栈
 	suspended     bool           // 正在临时掩码下等待信号
@@ -137,11 +138,27 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				complete(p.regs, -4)
 				next.childWait = nil
 			}
+			if p := next.pipeRead; p != nil {
+				complete(p.regs, -4)
+				next.pipeRead = nil
+			}
 		} else if next.waiting {
 			continue
 		} else if next.suspended {
 			blocked = true
 			continue
+		}
+		if p := next.pipeRead; p != nil {
+			if p.pipe.data.Len() == 0 && p.pipe.writers != 0 {
+				blocked = true
+				continue
+			}
+			n, err := t.readPipe(p.pipe, p.addr, p.count)
+			if err != nil {
+				return 0, until, err
+			}
+			complete(p.regs, n)
+			next.pipeRead = nil
 		}
 		if p := next.childWait; p != nil {
 			n := t.wait4(p.pid, p.addr, 0, 0)

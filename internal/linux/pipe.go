@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
 const pipeCapacity = 64 << 10
@@ -176,6 +178,13 @@ func (t *Task) installPair(addr uint64, cloexec bool, first, second *openFile) i
 		return efault
 	}
 	return 0
+}
+
+type pipeReadWait struct {
+	pipe  *pipe          // 读取端持有的管道
+	addr  uint64         // 来宾目标缓冲区地址
+	count uint64         // 最多读取的字节数
+	regs  *cpu.Registers // 就绪或被信号中断后写回结果
 }
 
 func (t *Task) readPipe(p *pipe, addr, count uint64) (int64, error) {

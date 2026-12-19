@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd lockfile shared-segment fallocate shared-file; do
+          for probe in vfork clone-process clone-vfork denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd lockfile shared-segment fallocate shared-file pipe-read; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -179,6 +179,8 @@ jobs:
           if ($LASTEXITCODE) { throw "fallocate exited $LASTEXITCODE" }
           go run ./test/reference/shm .tmp/linux/probes/shared-file
           if ($LASTEXITCODE) { throw "shared-file exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/pipe-read
+          if ($LASTEXITCODE) { throw "pipe-read exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/denywrite
           if ($LASTEXITCODE) { throw "denywrite exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/seek
