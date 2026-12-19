@@ -2,15 +2,29 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**当前验收项 · 普通用户在 [Windows x64 上运行 Alpine](docs/roadmap.zh-CN.md#官方镜像)。** 四项应用行为检查均已成功运行。Windows 运行记录尚未证实宿主权限级别。Alpine 和 Redis 本地镜像对照还需核实来宾启动身份。
+**当前验收项 · [PostgreSQL 与 Adminer](docs/roadmap.zh-CN.md#现有项目)。** 四项官方镜像验收均已在 Windows x64 普通账户下通过。
 
 ## 从这里接续
 
-1. 先看 [Alpine 对照](.github/workflows/official-alpine.yml)。[Windows 实测](https://github.com/Sanjeever/lxnt/actions/runs/50363138192)两次退出码分别为 37 和 0，与 Linux 一致。核查 Windows 进程有效访问令牌的证据。证据缺失时补采，并用未提权的普通账号重复相同输入。在 Redis、nginx 和 [Docker 工作流](.github/workflows/docker-pull.yml)中沿用该检查，保留已有回归覆盖。
-2. 本地 [Alpine](test/reference/official-alpine.sh) 和 [Redis](test/reference/official-redis.sh) 命令均未传入 `--image-user`。镜像用户为空时，[本地加载](internal/oci/process.go)默认用来宾 1000:1000，[Hub 拉取](internal/oci/hub.go)遵循镜像身份。核对固定镜像的 Linux 配置，保留现有运行，增加带 `--image-user` 的本地对照。如有差异，保留首个失败。此前 Docker CLI 的结果单独记录。
-3. 四项验收证据齐全后，建立 [PostgreSQL 与 Adminer 对照](docs/roadmap.zh-CN.md#现有项目)。两端均暂无运行记录。两个固定镜像各自的压缩层总量都超过当前 [32 MiB 上限](internal/oci/layout.go)，[会话实现](internal/dockerapi/session.go)也拒绝在私有网络中发布宿主端口。这些是代码推断。取得 Windows 实际首个失败后再决定修复内容。
+`d10c5cd` 的 [Windows 作业](https://github.com/Sanjeever/lxnt/actions/runs/50451369159/job/155670163014)已核实上游 Compose 文件、LXNT 普通账户令牌和空镜像列表。显式根目录已能加载。Docker CLI 27.5.1 拉取 PostgreSQL 时退出码为 1，首个错误为 `apply layer 0: unsupported metadata for "usr/bin/chage": mode 2755, uid 0, gid 42`。尚未启动容器。
+
+[镜像层测试](internal/oci/layer_test.go)要求拒绝带 setuid 或 setgid 位的普通文件。保留这项回归覆盖，验证能否保留未使用文件的元数据，同时阻止通过入口程序、解释器、execve、硬链接和可执行映射运行这些文件。随后重试同一拉取。归档条目数也超过当前上限。另一次离线加载 Adminer 遇到 `unsupported image user "adminer"`，Windows 尚未执行到这次拉取。
+
+用 `gh workflow run postgres-adminer.yml --ref main` 触发[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)校验上游文件，将固定镜像拉入空镜像库，再用 Compose 启动项目。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后，在新会话读回记录。
+
+[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532)核实了固定镜像和回环端口绑定，完成 PostgreSQL 初始化，在 `docker compose restart db` 前后均通过 Adminer 读回 `lxnt-adminer-19-restart`。容器 ID 相同，启动时间变化。两项服务日志、含匿名卷的清理和端口复用检查均通过。容器替换与崩溃恢复尚未验证。
+
+[Windows 默认预算](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666502621)在解压量达到 48 MiB 上限时停止。启用 `--large-images` 后，[下一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50451124999)推进到第 0 层显式根目录。macOS arm64 实测固定 PostgreSQL 镜像的 12 层共 179,136,157 字节，解压后 509,630,464 字节，含 11,251 个 tar 条目。本地实验保留全部解压层时，峰值常驻内存为 1.43 GiB。逐层处理、完成相同的 12 层 DiffID 校验并保留首个 tar 错误时，峰值为 190 MiB。数据来自离线导入失败路径，未计入数据库运行开销。
 
 ## 已验证
+
+`f23d86c` 的 [Docker 对照](https://github.com/Sanjeever/lxnt/actions/runs/50449548564)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50449548529)通过。LXNT 管道进程记录为 `elevated=false Users=true Administrators=false`。Docker CLI 27.5.1 从空会话拉取三个清单，重复验证 Alpine、Redis 和 nginx。Compose 2.40.1 从 Alpine 按服务名访问两项服务，PONG 和 615 字节页面均与 Linux 一致，清理后项目容器和网络均为空。
+
+`9979808` 的 [nginx 对照](https://github.com/Sanjeever/lxnt/actions/runs/50449239035)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50449239039)通过。在普通 Windows 账户下，默认页和挂载页各返回三次 HTTP 200，内容与 Linux 一致。两代工作进程均正常退出，两次主进程退出码为 0，单独取消测试退出码为 137。发送信号、读取日志、检查挂载和移除容器也使用同一账户。
+
+`65eb783` 的 [Redis 对照](https://github.com/Sanjeever/lxnt/actions/runs/50448866122)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50448866185)通过。在普通 Windows 账户下，两种来宾模式的保存与恢复结果均匹配 Linux。此前使用 `--image-user` 的[运行](https://github.com/Sanjeever/lxnt/actions/runs/50448650368)报 `find: chown: Function not implemented`，退出码为 1。CLI 曾把 /data 的属主改为来宾 root。现在该镜像保留 999:1000 和权限 0755，与 [Linux 挂载点](https://github.com/Sanjeever/lxnt/actions/runs/50448280406)一致。归档中的 dump.rdb 使用镜像身份时归 999:1000 所有，默认模式下归 1000:1000 所有。两次覆盖键值且未保存后，替换容器均读回 `LXNT`。
+
+`d32c1e0` 的 [Alpine 对照](https://github.com/Sanjeever/lxnt/actions/runs/50448280379)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50448280545)通过。Linux 确认镜像 User 为空。Windows 上默认来宾 1000:1000 与 `--image-user` 对应的 0:0 均输出相同的 267 字节，标准错误与诊断为空，两次退出码为 37 和 0。四个 LXNT 进程均匹配临时账户，记录为 `elevated=false Users=true Administrators=false`。[验收脚本](test/ordinary-user.ps1)独立于来宾身份设置核验宿主令牌。
 
 在 `02087c5` 的 [Docker 工作流](https://github.com/Sanjeever/lxnt/actions/runs/50363141271)中，Docker CLI 27.5.1 从空的 LXNT 管道会话拉取三个固定清单，运行镜像原始命令。随后用 Compose 2.40.1 启动 Redis 和 nginx，从 Alpine 按服务名访问两者。
 
