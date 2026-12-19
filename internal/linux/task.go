@@ -162,6 +162,7 @@ type guestRoot struct {
 	FilesChanged bool                     // 有待提交的文件更改
 	SyncVolume   func([]File) error       // 提交持久卷当前内容的回调
 	VolumeDir    string                   // 持久卷在来宾文件表中的挂载目录
+	volumeItems  int                      // 持久卷内文件和目录的总数上限
 	ports        map[uint16][]*tcpStream  // 按来宾端口索引的绑定表
 	pending      int                      // 等待 accept 的连接总数
 	rootCreated  time.Time                // 本次运行的单调时钟原点
@@ -211,7 +212,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, volumeItems: DefaultVolumeEntries, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},

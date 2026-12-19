@@ -556,11 +556,18 @@ func TestMountedVolumeDirectories(t *testing.T) {
 	if task.setID(&task.uid, 999) != 0 {
 		t.Fatal("switch to the new directory owner")
 	}
-	for i := 3; i < MaxVolumeFiles; i++ {
+	for i := 3; i < 256; i++ {
 		task.Files = append(task.Files, File{Name: "vol/19/" + strconv.Itoa(i), Created: true})
 	}
 	if task.mkdir(19, 0700) != enospc || task.open(19, 0x42, 0600) != enospc {
 		t.Fatal("nested entries exceeded volume limit")
+	}
+	if task.SetVolumeEntries(513) == nil || task.SetVolumeEntries(257) != nil || task.open(19, 0x42, 0600) < 0 {
+		t.Fatal("explicit entry budget")
+	}
+	copy(mem, "vol/new\x00")
+	if task.mkdir(0, 0700) != enospc {
+		t.Fatal("exceeded explicit volume limit")
 	}
 }
 

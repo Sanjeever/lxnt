@@ -17,7 +17,8 @@ const MaxWritableMiB = 32
 const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 12288
-const MaxVolumeFiles = 256
+const DefaultVolumeEntries = 256
+const MaxVolumeEntries = 512
 
 // 只有显式授权的大镜像才能导入超过默认上限的文件表。挂载和来宾创建不能跨越这个边界。
 func FileLimit(files []File) int {
@@ -63,6 +64,25 @@ func (t *Task) inVolume(name string) bool {
 	return strings.HasPrefix(name, t.VolumeDir+"/")
 }
 
+func VolumeEntryLimit(n int) (int, error) {
+	if n == 0 {
+		return DefaultVolumeEntries, nil
+	}
+	if n < 0 || n > MaxVolumeEntries {
+		return 0, fmt.Errorf("invalid volume entry budget: %d", n)
+	}
+	return n, nil
+}
+
+func (t *Task) SetVolumeEntries(n int) error {
+	limit, err := VolumeEntryLimit(n)
+	if err != nil {
+		return err
+	}
+	t.volumeItems = limit
+	return nil
+}
+
 func (t *Task) volumeFull(name string) bool {
 	if !t.inVolume(name) {
 		return false
@@ -74,7 +94,7 @@ func (t *Task) volumeFull(name string) bool {
 			count++
 		}
 	}
-	return count >= MaxVolumeFiles
+	return count >= t.volumeItems
 }
 
 func (t *Task) freeNode() uint16 {

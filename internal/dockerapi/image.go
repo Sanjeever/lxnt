@@ -21,6 +21,7 @@ type localImage struct {
 }
 
 type PullOptions struct {
+	VolumeItems  int             // 卷内文件和目录的总数上限
 	WritableMiB  int             // 单个容器的可写文件预算
 	DynamicMiB   int             // 每个来宾地址空间的动态内存预算
 	Forks        int32           // 每次执行的累计 fork 上限
@@ -68,6 +69,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.forks = opts.Forks
 		s.dynamicMiB = opts.DynamicMiB
 		s.writableMiB = opts.WritableMiB
+		s.volumeItems = opts.VolumeItems
 		s.intelVendor = opts.IntelVendor
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {

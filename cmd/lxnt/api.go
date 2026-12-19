@@ -102,6 +102,14 @@ func parseAPI(args []string) (apiOptions, bool) {
 	if opt.pipe && len(args) >= 4 && args[0] == "--volume-root" && args[1] != "" {
 		opt.pull.VolumeRoot = args[1]
 		args = args[2:]
+		if len(args) >= 4 && args[0] == "--volume-entries" {
+			n, err := strconv.ParseUint(args[1], 10, 32)
+			if err != nil || n == 0 || n > runner.MaxVolumeEntries {
+				return opt, false
+			}
+			opt.pull.VolumeItems = int(n)
+			args = args[2:]
+		}
 	}
 	if opt.pipe && len(args) >= 5 && args[0] == "--allow-bind" && args[1] != "" && args[2] != "" {
 		opt.pull.BindFile, opt.pull.BindTarget = args[1], args[2]

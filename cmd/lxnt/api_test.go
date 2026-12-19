@@ -3,6 +3,10 @@ package main
 import "testing"
 
 func TestPipePullOptions(t *testing.T) {
+	volume, valid := parseAPI([]string{"--pipe", "--volume-root", "vol", "--volume-entries", "512", "--allow-pull", "pin"})
+	if !valid || volume.pull.VolumeItems != 512 {
+		t.Fatal("volume entry budget")
+	}
 	writable, ok := parseAPI([]string{"--pipe", "--writable-mib", "32", "--allow-pull", "pin"})
 	if !ok || writable.pull.WritableMiB != 32 {
 		t.Fatal("explicit writable file limit")
@@ -13,7 +17,7 @@ func TestPipePullOptions(t *testing.T) {
 	}
 	args := []string{"--pipe", "--instructions", "100000000", "--volume-root", "volumes", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"}
 	opt, ok := parseAPI(args)
-	if opt.pull.LargeImages || opt.pull.WritableMiB != 0 {
+	if opt.pull.LargeImages || opt.pull.WritableMiB != 0 || opt.pull.VolumeItems != 0 {
 		t.Fatal("large image budget enabled by default")
 	}
 	memory, okMemory := parseAPI([]string{"--pipe", "--dynamic-mib", "192", "--allow-pull", "pin"})
@@ -46,6 +50,9 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--writable-mib", "0", "--allow-pull", "pin"},
 		{"--pipe", "--writable-mib", "33", "--allow-pull", "pin"},
 		{"--pipe", "--writable-mib", "32"},
+		{"--pipe", "--volume-entries", "512", "--allow-pull", "pin"},
+		{"--pipe", "--volume-root", "vol", "--volume-entries", "0", "--allow-pull", "pin"},
+		{"--pipe", "--volume-root", "vol", "--volume-entries", "513", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "225", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "192"},
 		{"--pipe", "--forks", "33", "--allow-pull", "pin"},

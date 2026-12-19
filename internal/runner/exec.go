@@ -19,8 +19,10 @@ const MaxImageInstructions = 600_000_000
 const MaxForkBudget = linux.MaxForkBudget
 const MaxDynamicMiB = loader.MaxDynamicMiB
 const MaxWritableMiB = linux.MaxWritableMiB
+const MaxVolumeEntries = linux.MaxVolumeEntries
 
 type Options struct {
+	VolumeItems         int                      // 卷内文件和目录的总数上限
 	WritableMiB         int                      // 来宾可写文件的总预算
 	DynamicMiB          int                      // 单个来宾地址空间的堆和映射预算
 	Forks               int32                    // 每次执行的累计 fork 上限，零使用默认值
@@ -162,6 +164,9 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 		if err := task.MountSharedMemory(o.ShmSize); err != nil {
 			return 0, nil, err
 		}
+	}
+	if err := task.SetVolumeEntries(o.VolumeItems); err != nil {
+		return 0, nil, err
 	}
 	if err := task.MountVolume(o.volumeDir, o.Save, o.ImageVolumeMetadata); err != nil {
 		return 0, nil, err

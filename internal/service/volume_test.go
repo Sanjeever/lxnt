@@ -3,6 +3,7 @@ package service
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,9 +11,41 @@ import (
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
+func TestVolumeEntryLimit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 0, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make([]linux.File, 258)
+	for i := range files {
+		files[i] = linux.File{Name: fmt.Sprintf("entry-%d", i), Created: true, Mode: 0600}
+	}
+	if err := v.Save(files[:257]); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Save(files); err == nil {
+		t.Fatal("saved too many entries")
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := OpenVolume(dir, nil, ""); err == nil {
+		t.Fatal("restored too many entries")
+	}
+	again, restored, err := openVolume(dir, nil, "", 0, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(restored) != 257 {
+		t.Fatalf("last valid volume has %d files", len(restored))
+	}
+}
+
 func TestVolumeBudget(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
-	v, _, err := openVolume(dir, nil, "", 17)
+	v, _, err := openVolume(dir, nil, "", 17, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +60,7 @@ func TestVolumeBudget(t *testing.T) {
 	if _, _, err := OpenVolume(dir, nil, ""); err == nil {
 		t.Fatal("reopened volume beyond default budget")
 	}
-	again, files, err := openVolume(dir, nil, "", 17)
+	again, files, err := openVolume(dir, nil, "", 17, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +199,7 @@ func TestRejectInvalidVolumePaths(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "files.zip"), buf.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
-		v := Volume{dir: dir, target: "store", limit: linux.MaxWritten}
+		v := Volume{dir: dir, target: "store", limit: linux.MaxWritten, entries: linux.DefaultVolumeEntries}
 		if _, err := v.load([]linux.File{{Name: "store", Directory: true}}); err == nil {
 			t.Fatalf("accepted %q", name)
 		}

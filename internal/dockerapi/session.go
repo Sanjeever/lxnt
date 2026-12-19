@@ -31,6 +31,7 @@ type session struct {
 	bindFile     string                     // 授权的宿主文件路径
 	bindTarget   string                     // 对应的来宾挂载点
 	volumeRoot   string                     // 用户授权的宿主卷存储目录
+	volumeItems  int                        // 管道启动者授权的卷条目上限
 	volume       string                     // 当前会话新建的私有卷目录
 	mu           sync.Mutex                 // 保护镜像列表、网络、容器和事件
 	pulling      sync.Mutex                 // 限制同时进行的下载
@@ -317,6 +318,7 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 	resources.Forks = s.forks
 	resources.DynamicMiB = s.dynamicMiB
 	resources.WritableMiB = s.writableMiB
+	resources.VolumeItems = s.volumeItems
 	if c.state.RestartAlways {
 		resources.RestartEvent = func(code *uint8) {
 			s.mu.Lock()

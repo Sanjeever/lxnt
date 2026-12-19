@@ -15,18 +15,23 @@ import (
 
 // 卷内的名称始终属于来宾。宿主只打开固定名称的归档和锁文件。
 type Volume struct {
-	limit  int // 卷内文件的数据字节上限
-	dir    string
-	lock   *os.File
-	target string
+	entries int // 卷内文件和目录的总数上限
+	limit   int // 卷内文件的数据字节上限
+	dir     string
+	lock    *os.File
+	target  string
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
-	return openVolume(dir, root, target, 0)
+	return openVolume(dir, root, target, 0, 0)
 }
 
-func openVolume(dir string, root []linux.File, target string, writableMiB int) (*Volume, []linux.File, error) {
+func openVolume(dir string, root []linux.File, target string, writableMiB, entries int) (*Volume, []linux.File, error) {
 	limit, err := linux.WritableBytes(writableMiB)
+	if err != nil {
+		return nil, nil, err
+	}
+	entries, err = linux.VolumeEntryLimit(entries)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -38,7 +43,7 @@ func openVolume(dir string, root []linux.File, target string, writableMiB int) (
 	if err != nil {
 		return nil, nil, err
 	}
-	v := &Volume{dir: dir, lock: lock, target: target, limit: limit}
+	v := &Volume{dir: dir, lock: lock, target: target, limit: limit, entries: entries}
 	files, err := v.load(root)
 	if err != nil {
 		v.Close()
@@ -74,7 +79,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if r.Comment != volumeFormat || len(r.File) > linux.MaxVolumeFiles || len(root)+len(r.File) > linux.FileLimit(root) {
+	if r.Comment != volumeFormat || len(r.File) > v.entries || len(root)+len(r.File) > linux.FileLimit(root) {
 		return nil, fmt.Errorf("invalid volume format or too many files in %q", path)
 	}
 	seen := make(map[string]bool)
@@ -183,6 +188,7 @@ func (v *Volume) Save(files []linux.File) error {
 
 func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 	remaining := v.limit
+	entries := 0
 	w := zip.NewWriter(dst)
 	if err := w.SetComment(volumeFormat); err != nil {
 		return err
@@ -201,6 +207,10 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		}
 		if !validVolumeName(name, v.target) {
 			return fmt.Errorf("invalid volume entry %q", name)
+		}
+		entries++
+		if entries > v.entries {
+			return fmt.Errorf("volume exceeds %d entries", v.entries)
 		}
 		if len(f.Data) > remaining {
 			return fmt.Errorf("volume files exceed writable budget of %d bytes", v.limit)
