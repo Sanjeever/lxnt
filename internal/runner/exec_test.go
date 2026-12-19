@@ -47,8 +47,8 @@ func TestInstructionLimits(t *testing.T) {
 	if _, err := Exec(nil, program, nil, nil, nil); err == nil || err.Error() != "instruction budget exceeds 100000000" {
 		t.Fatalf("standalone budget: %v", err)
 	}
-	o := Options{Instructions: 600_000_001}
-	if _, err := o.ExecImage(&oci.Process{}, nil, nil, nil); err == nil || err.Error() != "instruction budget exceeds 600000000" {
+	o := Options{Instructions: 800_000_001}
+	if _, err := o.ExecImage(&oci.Process{}, nil, nil, nil); err == nil || err.Error() != "instruction budget exceeds 800000000" {
 		t.Fatalf("image budget: %v", err)
 	}
 }

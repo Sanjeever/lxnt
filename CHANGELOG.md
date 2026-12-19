@@ -38,7 +38,7 @@
 
 - Support guest path checks with `access`, `readlink` and `newfstatat` with AT_NO_AUTOMOUNT.
 
-- Set a cumulative process creation budget with `api --pipe --forks <count> --allow-pull ...`. The default is 16 and the maximum is 32. Up to 16 descendants can run at once.
+- Set a cumulative process creation budget with `api --pipe --forks <count> --allow-pull ...`. The default is 16 and the maximum is 48. Up to 16 descendants can run at once.
 
 - Support PSHUFLW in guest startup code and let musl read the interpreter's default rounding mode through STMXCSR.
 
@@ -96,7 +96,7 @@
 
 - Connect up to three containers on one private network in a pull session. Guests can use service names from a startup snapshot of network aliases without opening host ports.
 
-- In a pipe session for pulled images, set a per-container budget of up to 600 million instructions and authorize one read-only bind mount with `--allow-bind`.
+- In a pipe session for pulled images, set a per-container budget of up to 800 million instructions and authorize one read-only bind mount with `--allow-bind`.
 
 - Send HUP or QUIT to guest PID 1 through a pipe session with `docker kill --signal HUP <container>` or `docker kill --signal QUIT <container>`.
 
