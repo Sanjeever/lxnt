@@ -105,6 +105,20 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestGuestImageSize(t *testing.T) {
+	data := make([]byte, 32<<20+1)
+	copy(data, fixture(t, nil))
+	if _, err := Read(bytes.NewReader(data)); err == nil || !strings.Contains(err.Error(), "16777216") {
+		t.Fatalf("unexpected direct file limit: %v", err)
+	}
+	if _, err := LoadGuest(data[:32<<20], nil); err != nil {
+		t.Fatalf("guest ELF at limit: %v", err)
+	}
+	if _, err := LoadGuest(data, nil); err == nil || !strings.Contains(err.Error(), "33554432") {
+		t.Fatalf("guest ELF beyond limit: %v", err)
+	}
+}
+
 func TestInterpreterLayout(t *testing.T) {
 	program := fixture(t, func(h *elf.Header64, p []elf.Prog64) {
 		h.Type = uint16(elf.ET_DYN)
@@ -125,24 +139,24 @@ func TestInterpreterLayout(t *testing.T) {
 		}
 		return interp, nil
 	}
-	guest, err := LoadGuest(bytes.NewReader(program), resolve)
+	guest, err := LoadGuest(program, resolve)
 	if err != nil || guest.Entry != programBase+0x400000 || guest.Start != interpreterBase+0x400000 {
 		t.Fatalf("guest image: %+v, %v", guest, err)
 	}
 	for _, input := range [][]byte{fixture(t, nil), interp} {
-		if _, err := LoadGuest(bytes.NewReader(input), func(string) ([]byte, error) {
+		if _, err := LoadGuest(input, func(string) ([]byte, error) {
 			t.Fatal("unexpected lookup for standalone image")
 			return nil, nil
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := LoadGuest(bytes.NewReader(program), func(string) ([]byte, error) {
+	if _, err := LoadGuest(program, func(string) ([]byte, error) {
 		return nil, os.ErrNotExist
 	}); err == nil || !strings.Contains(err.Error(), "interpreter \"ld\"") {
 		t.Fatalf("missing interpreter: %v", err)
 	}
-	if _, err := LoadGuest(bytes.NewReader(program), func(string) ([]byte, error) {
+	if _, err := LoadGuest(program, func(string) ([]byte, error) {
 		return program, nil
 	}); err == nil {
 		t.Fatal("accepted recursive interpreter")

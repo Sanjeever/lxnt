@@ -55,7 +55,7 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 }
 
 func loadGuest(data []byte, files []linux.File, user linux.Owner) (*loader.Image, error) {
-	return loader.LoadGuest(bytes.NewReader(data), func(path string) ([]byte, error) {
+	return loader.LoadGuest(data, func(path string) ([]byte, error) {
 		return user.Executable(linux.Directory{}, files, path)
 	})
 }

@@ -46,6 +46,8 @@
 
 ## 本地 OCI 镜像
 
+启动和 exec 时，加载器直接读取来宾已有的只读 ELF 快照，主程序上限为 32 MiB。Adminer 镜像中的 PHP 可执行文件为 30,166,512 字节。直接输入的宿主 ELF 和解释器仍各限 16 MiB。映射段合计上限为 64 MiB。
+
 `lxnt run --digest sha256:<摘要> <镜像目录>` 从可信的 [OCI 布局](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)索引中直接选择清单。使用各个数据块前校验 SHA-256 和大小，再按配置中的 DiffID 校验解压后的各层。每份 JSON 限 1 MiB。最多 32 个 tar 或 gzip 层，存储总量限 32 MiB，解压总量限 48 MiB。
 
 前端先按 [whiteout 规则](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)删除下层内容，再添加当前层文件。每次运行创建独立内存目录树，最多容纳 4096 项和 48 MiB 只读镜像数据。合并后的目录树须包含父目录。硬链接可指向同层先前出现的普通文件，共享数据和来宾 inode。来宾查找路径时最多跟随 40 个符号链接，按来宾 UID 和 GID 检查权限。新文件继承 setgid 目录的组。

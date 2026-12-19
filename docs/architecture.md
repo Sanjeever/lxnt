@@ -46,6 +46,8 @@ Before accepting third-party workloads, evaluate a restricted worker process wit
 
 ## Local OCI images
 
+The loader reads an immutable guest ELF directly from its existing snapshot, up to 32 MiB for the main program at startup or exec. The Adminer image's PHP executable is 30,166,512 bytes. Direct host ELF inputs and interpreters remain capped at 16 MiB each. The combined mapped segment limit is 64 MiB.
+
 `lxnt run --digest sha256:<hash> <layout>` selects a direct manifest descriptor in a trusted [OCI layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md). It verifies SHA-256 and size before using each blob, then checks each uncompressed layer against the config DiffID. Each JSON file is limited to 1 MiB. Up to 32 tar or gzip layers may total 32 MiB stored and 48 MiB expanded.
 
 The frontend applies [whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts) before adding the current layer. Each run gets a private tree of up to 4096 entries and 48 MiB of read-only image data. Parent directories must exist in the merged tree. Hard links to earlier regular files in the same layer share data and a guest inode. Guest lookup follows up to 40 symbolic links and checks permissions using the guest UID and GID. Setgid directories pass their group to new files.

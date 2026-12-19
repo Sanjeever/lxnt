@@ -10,6 +10,7 @@ import (
 
 const (
 	maxFileSize = 16 << 20
+	maxGuestELF = 32 << 20
 	maxLoadSize = 64 << 20
 	userEnd     = 1 << 47
 	pageSize    = 4096
@@ -31,7 +32,7 @@ type segment struct {
 
 // Read 接受静态程序和能自行重定位的独立 ET_DYN 映像。
 func Read(r io.Reader) (*Image, error) {
-	return readImage(r, 0, nil)
+	return readImage(r, 0)
 }
 
 const (
@@ -44,20 +45,23 @@ func Load(r, interpreter io.Reader) (*Image, error) {
 	if interpreter == nil {
 		return Read(r)
 	}
-	program, err := readImage(r, programBase, nil)
+	program, err := readImage(r, programBase)
 	if err != nil {
 		return nil, err
 	}
 	return program.withInterpreter(interpreter)
 }
 
-// LoadGuest 只通过来宾文件表提供的回调查找 PT_INTERP。
-func LoadGuest(r io.Reader, resolve func(string) ([]byte, error)) (*Image, error) {
-	return readImage(r, 0, resolve)
+// LoadGuest 借用来宾只读快照，避免再次复制整个可执行文件。PT_INTERP 仍从来宾文件表解析。
+func LoadGuest(data []byte, resolve func(string) ([]byte, error)) (*Image, error) {
+	if len(data) > maxGuestELF {
+		return nil, fmt.Errorf("guest ELF exceeds %d bytes", maxGuestELF)
+	}
+	return parseImage(data, 0, resolve)
 }
 
 func (program *Image) withInterpreter(interpreter io.Reader) (*Image, error) {
-	ld, err := readImage(interpreter, interpreterBase, nil)
+	ld, err := readImage(interpreter, interpreterBase)
 	if err != nil {
 		return nil, fmt.Errorf("interpreter: %w", err)
 	}
@@ -74,7 +78,7 @@ func (program *Image) withInterpreter(interpreter io.Reader) (*Image, error) {
 	return program, nil
 }
 
-func readImage(r io.Reader, bias uint64, resolve func(string) ([]byte, error)) (*Image, error) {
+func readImage(r io.Reader, bias uint64) (*Image, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxFileSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("read ELF: %w", err)
@@ -82,6 +86,10 @@ func readImage(r io.Reader, bias uint64, resolve func(string) ([]byte, error)) (
 	if len(data) > maxFileSize {
 		return nil, fmt.Errorf("ELF exceeds %d bytes", maxFileSize)
 	}
+	return parseImage(data, bias, nil)
+}
+
+func parseImage(data []byte, bias uint64, resolve func(string) ([]byte, error)) (*Image, error) {
 	f, err := elf.NewFile(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("parse ELF: %w", err)
