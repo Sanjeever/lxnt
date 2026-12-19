@@ -34,6 +34,11 @@ type thread struct {
 
 const maxThreads = 16
 
+const (
+	childClearTID = 0x200000
+	childSetTID   = 0x1000000
+)
+
 var ErrStopped = errors.New("guest execution stopped by host")
 
 func (t *Task) TID() int32         { return t.tid }
@@ -45,7 +50,6 @@ func (t *Task) clone(args [6]uint64) int64 {
 		shared        = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 // VM、FS、FILES、SIGHAND、THREAD、SYSVSEM
 		setTLS        = 0x80000
 		parentSetTID  = 0x100000
-		childClearTID = 0x200000
 		detached      = 0x400000
 	)
 	flags, stack, parent, child, tls := args[0], args[1], args[2], args[3], args[4]
@@ -98,6 +102,15 @@ func (t *Task) trackWait() {
 // PollThread 不阻塞宿主。返回 0 表示本进程暂时没有可运行的线程。
 func (t *Task) PollThread() (int32, time.Time, error) {
 	var until time.Time
+	if t.setChildTID != 0 {
+		// 运行器已复制地址空间。必须在子进程第一次返回用户态之前写入。
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], uint32(t.tid))
+		if err := t.Memory.Write(t.setChildTID, b[:]); err != nil {
+			return 0, until, fmt.Errorf("set child TID for process %d: %w", t.pid, err)
+		}
+		t.setChildTID = 0
+	}
 	if t.vforkChild != nil {
 		return 0, until, nil
 	}

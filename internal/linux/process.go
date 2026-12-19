@@ -45,15 +45,18 @@ func (t *Task) FinishChild(child *Task, status uint8) {
 
 // 所有后代共享进程编号和 fork 配额。各父进程独立回收直接子进程。
 func (t *Task) fork() (int64, error) {
-	return t.startChild(false)
+	return t.startChild(false, 0, 0)
 }
 
-func (t *Task) startChild(vfork bool) (int64, error) {
+func (t *Task) startChild(vfork bool, flags, tidAddr uint64) (int64, error) {
 	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
 	}
 	if t.forks >= maxForks {
 		return eagain, nil
+	}
+	if flags&childSetTID != 0 && (tidAddr == 0 || t.Memory.WritablePrefix(tidAddr, 4) != 4) {
+		return efault, nil
 	}
 	t.forks++
 	t.lastID++
@@ -63,6 +66,12 @@ func (t *Task) startChild(vfork bool) (int64, error) {
 		pid:        t.lastID, parent: t.pid, nofile: t.nofile,
 		thread:    &thread{tid: t.lastID, blocked: t.blocked, altStack: t.altStack, uid: t.uid, gid: t.gid, groups: t.groups},
 		guestRoot: t.guestRoot, CWD: t.CWD, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
+	}
+	if flags&childSetTID != 0 {
+		child.setChildTID = tidAddr
+	}
+	if flags&childClearTID != 0 {
+		child.clearChildTID = tidAddr
 	}
 	for fd, entry := range t.fds {
 		if entry.openFile != nil {

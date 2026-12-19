@@ -59,11 +59,11 @@ jobs:
             inputs=(test/reference/guests.json)
           fi
           sha256sum "test/reference/$SUITE.sh" "${inputs[@]}" > .tmp/results/inputs.sha256
-      - name: Check vfork, private MAP_DENYWRITE mappings and floating-point state
+      - name: Run process, mapping and CPU probes on Linux
         if: matrix.suite == 'elf'
         run: |
           mkdir .tmp/probes
-          for probe in vfork denywrite fxstate mmx baseline; do
+          for probe in vfork clone-process denywrite fxstate mmx baseline; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -146,12 +146,14 @@ jobs:
           go version
           $measure = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
           ./verify.ps1 -Full -Portable -CompareReference .tmp/linux -BuildKitLayouts .tmp/linux/buildkit -Verbose -Benchmark:$measure
-      - name: Run the same vfork, MAP_DENYWRITE and floating-point probes in LXNT
+      - name: Run the same process, mapping and floating-point probes in LXNT
         shell: pwsh
         run: |
           Get-FileHash .tmp/linux/probes/* -Algorithm SHA256
           ./.tmp/lxnt.exe exec .tmp/linux/probes/vfork
           if ($LASTEXITCODE) { throw "vfork exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/clone-process
+          if ($LASTEXITCODE) { throw "clone-process exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/denywrite
           if ($LASTEXITCODE) { throw "denywrite exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/fxstate

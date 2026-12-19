@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let single-threaded applications use the process form of `clone` used by glibc fork, with a private child TID store.
+
 - Run near indirect jumps and calls with the NOTRACK prefix used by Bash.
 
 - Load read-only executable code pages from verified Docker Hub shared libraries that lack file execute bits.

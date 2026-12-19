@@ -155,6 +155,7 @@ type Task struct {
 	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
 	parent       int32                                  // 来宾父进程号
 	vforkChild   *Task                                  // 借用本进程地址空间的子进程
+	setChildTID  uint64                                 // 新进程首次调度时写入自身 TID 的来宾地址
 	children     []childExit                            // 未回收的直接子进程及其状态
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
 	inbox        *signalQueue                           // 本进程的待处理信号
@@ -249,14 +250,23 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 		return uint8(c.args[0]), true, nil
 	case sysClone:
-		complete(r, t.clone(c.args))
+		flags := c.args[0]
+		if flags&^(childSetTID|childClearTID) == sigChild && c.args[1] == 0 {
+			pid, err := t.startChild(false, flags, c.args[3])
+			if err != nil {
+				return 0, false, err
+			}
+			complete(r, pid)
+		} else {
+			complete(r, t.clone(c.args))
+		}
 	case sysFutex:
 		complete(r, t.futex(c.args))
 		if t.waiting {
 			t.waitRegs = r
 		}
 	case sysFork, sysVfork:
-		pid, err := t.startChild(c.number == sysVfork)
+		pid, err := t.startChild(c.number == sysVfork, 0, 0)
 		if err != nil {
 			return 0, false, err
 		}

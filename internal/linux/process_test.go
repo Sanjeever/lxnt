@@ -9,6 +9,55 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestCloneProcess(t *testing.T) {
+	for _, flags := range []uint64{17, 0x1000011, 0x200011, 0x1200011} {
+		mem := make(data, 16)
+		mem[4] = 42
+		root := NewTask(mem, io.Discard, io.Discard)
+		var child *Task
+		root.RunChild = func(task *Task) (uint8, error) {
+			child = task
+			task.Memory = append(data{}, mem...)
+			return 0, ErrChildRunning
+		}
+		regs := cpu.Registers{cpu.RAX: 56, cpu.RDI: flags, cpu.R10: 4}
+		if _, _, err := root.Handle(&regs); err != nil || regs[cpu.RAX] != 2 || child == nil {
+			t.Fatalf("clone %#x: %d %v", flags, int64(regs[cpu.RAX]), err)
+		}
+		if tid, _, err := child.PollThread(); tid != 2 || err != nil {
+			t.Fatalf("first child thread %d %v", tid, err)
+		}
+		want := uint32(42)
+		if flags&0x1000000 != 0 {
+			want = 2
+		}
+		if got := binary.LittleEndian.Uint32(child.Memory.(data)[4:]); got != want || mem[4] != 42 || (child.clearChildTID == 4) != (flags&0x200000 != 0) {
+			t.Fatalf("clone %#x: child %d parent %d clear %#x", flags, got, mem[4], child.clearChildTID)
+		}
+		root.FinishChild(child, 37)
+		if root.wait4(2, 8, 0, 0) != 2 || binary.LittleEndian.Uint32(mem[8:]) != 37<<8 {
+			t.Fatal("wait4 after clone")
+		}
+	}
+}
+
+func TestCloneProcessFailures(t *testing.T) {
+	root := NewTask(make(data, 8), io.Discard, io.Discard)
+	root.RunChild = func(*Task) (uint8, error) {
+		t.Fatal("scheduled unsupported clone")
+		return 0, nil
+	}
+	for _, tc := range []struct {
+		flags, stack, addr uint64
+		want               int64
+	}{{0x1000011, 0, 6, efault}, {0x11, 123, 0, enosys}, {0x111, 0, 4, enosys}, {0x10, 0, 0, enosys}} {
+		regs := cpu.Registers{cpu.RAX: 56, cpu.RDI: tc.flags, cpu.RSI: tc.stack, cpu.R10: tc.addr}
+		if _, _, err := root.Handle(&regs); err != nil || int64(regs[cpu.RAX]) != tc.want || root.forks != 0 {
+			t.Fatalf("clone %+v: %d %v", tc, int64(regs[cpu.RAX]), err)
+		}
+	}
+}
+
 func TestVforkParentWaitsForRelease(t *testing.T) {
 	for _, exec := range []bool{false, true} {
 		mem := data("tool\x00-")
