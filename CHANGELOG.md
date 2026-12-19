@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support MOVLPD loads and stores in the interpreter so the PostgreSQL image's dynamic loader can pass its first unsupported instruction.
+
 - Use `--forward image_ref host_port:guest_port` on a pull session to authorize one host loopback forward to a pinned service on a private Compose network.
 
 - Give pulled containers a private `/dev/shm` file budget with a page-aligned Docker `ShmSize` up to 128 MiB. Files on this mount are discarded on restart. Shared file mappings remain unsupported.

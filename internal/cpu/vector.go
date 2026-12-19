@@ -19,6 +19,11 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD:
 		width = 4
+	case x86asm.MOVLPD:
+		if inst.MemBytes != 8 {
+			return unsupported(c.IP, inst)
+		}
+		width = 8
 	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MOVHPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
@@ -89,6 +94,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		switch inst.Op {
 		case x86asm.MOVHPS:
 			copy(reg[8:], value[:8])
+		case x86asm.MOVLPD:
+			copy(reg[:8], value[:8])
 		case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 			n := int64(binary.LittleEndian.Uint64(value[:]))
 			if width == 4 {

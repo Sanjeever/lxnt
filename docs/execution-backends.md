@@ -25,6 +25,8 @@ The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 w
 
 Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
+The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd). The interpreter transfers eight bytes between memory and the low half of an XMM register, preserving the high half on loads.
+
 Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, PCMPGTD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.
 
 The Go runtime in the Redis image's `gosu` uses MOVSS, UCOMISS and memory LOCK AND. Legacy MOVSS preserves the destination's high 96 bits on register transfers and clears them on memory loads. UCOMISS uses the same flag results as UCOMISD.

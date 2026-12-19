@@ -10,6 +10,32 @@ import (
 	"testing"
 )
 
+func TestMoveLowPackedDouble(t *testing.T) {
+	mem := make(code, 33)
+	copy(mem, code{
+		0x66, 0x0f, 0x12, 0x48, 0xd8, // movlpd xmm1,[rax-40]
+		0x66, 0x0f, 0x13, 0x0f, // movlpd [rdi],xmm1
+		0x0f, 5,
+	})
+	copy(mem[25:], "abcdefgh")
+	c := New(mem, 0, 0, 3)
+	c.Regs[RAX], c.Regs[RDI], c.flags = 65, 13, 0x247
+	copy(c.xmm[1][:], "0123456789ABCDEF")
+	if err := c.Run(); err != nil || string(c.xmm[1][:]) != "abcdefgh89ABCDEF" ||
+		string(mem[13:21]) != "abcdefgh" || mem[21] != 0 || c.flags != 0x247 {
+		t.Fatalf("movlpd: xmm1=%x memory=%x flags=%x err=%v", c.xmm[1], mem, c.flags, err)
+	}
+	for _, ip := range []uint64{0, 5} {
+		c := New(mem, ip, 0, 1)
+		c.Regs[RAX], c.Regs[RDI] = 66, 26
+		copy(c.xmm[1][:], "0123456789ABCDEF")
+		before := bytes.Clone(mem)
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != ip || string(c.xmm[1][:]) != "0123456789ABCDEF" || !bytes.Equal(mem, before) {
+			t.Fatalf("fault at %d: %v", ip, err)
+		}
+	}
+}
+
 func TestPackedByteMask(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x74, 0xc8, 0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 3)
 	copy(c.xmm[0][:], "abcdefghijklmnop")
