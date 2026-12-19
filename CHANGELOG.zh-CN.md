@@ -8,7 +8,7 @@
 
 - 使用默认 MXCSR 时，可通过 FXSAVE 和 FXRSTOR 保存和恢复解释器的 x87 与 XMM 状态。
 
-- 支持 CMPXCHG8B、全部整数条件传送指令和 MMX 打包运算。虚拟 CPU 向来宾程序报告 CX8、CMOV、MMX 和 FXSR。
+- 支持 CMPXCHG8B、条件传送、MMX 和打包浮点运算。CPUID 报告 x86-64 基线特性位。对于遇到未知厂商会跳过特性检测的加载器，拉取会话可用 `--cpu-vendor intel` 选择 Intel 厂商标识。指令覆盖仍不完整。
 
 - 支持 glibc 动态加载器在私有文件映射中使用旧标志 MAP_DENYWRITE。
 

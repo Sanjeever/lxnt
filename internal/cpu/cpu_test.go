@@ -121,7 +121,7 @@ func TestForkBudget(t *testing.T) {
 func TestCPUID(t *testing.T) {
 	for _, tc := range []struct{ leaf, a, b, c, d uint64 }{
 		{0, 1, 0x544e584c, 0x726f7461, 0x6c756d45},
-		{1, 0x600, 0, 0, 0x01808100}, {7, 0x600, 0, 0, 0x01808100},
+		{1, 0x600, 0, 0, 0x07808101}, {7, 0x600, 0, 0, 0x07808101},
 		{0x80000000, 0x80000001, 0, 0, 0}, {0x80000001, 0, 0, 0, 1 << 29},
 	} {
 		c := New(code{0x0f, 0xa2}, 0, 0, 1)
@@ -130,6 +130,22 @@ func TestCPUID(t *testing.T) {
 		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs != want || c.flags != 0x202 {
 			t.Errorf("leaf %#x: %x, %v", tc.leaf, c.Regs, err)
 		}
+	}
+}
+
+func TestVirtualCPUVendor(t *testing.T) {
+	b := code{0x0f, 0xa2}
+	c := New(b, 0, 0, 1)
+	c.IntelVendor = true
+	child := c.Fork(b)
+	child.Replace(b, 0, 0)
+	if err := child.Run(); !errors.Is(err, ErrLimit) || child.Regs[RBX] != 0x756e6547 || child.Regs[RDX] != 0x49656e69 || child.Regs[RCX] != 0x6c65746e {
+		t.Fatalf("vendor after exec: %x %v", child.Regs, err)
+	}
+	c = New(b, 0, 0, 1)
+	c.IntelVendor, c.Regs[RAX] = true, 1
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RDX] != 0x07808101 || c.Regs[RCX] != 0 {
+		t.Fatalf("unexpected CPU features: %x %v", c.Regs, err)
 	}
 }
 

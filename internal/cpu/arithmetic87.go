@@ -91,11 +91,14 @@ func (c *CPU) floatOp(inst x86asm.Inst, next uint64) error {
 		}
 		c.control = cw
 		return nil
-	case x86asm.FLDZ, x86asm.FILD:
+	case x86asm.FLDZ, x86asm.FLD1, x86asm.FILD:
 		if c.depth == len(c.fp) {
 			return errors.New("stack overflow")
 		}
 		var value [10]byte
+		if inst.Op == x86asm.FLD1 {
+			value = extendDouble(math.Float64bits(1))
+		}
 		if inst.Op == x86asm.FILD {
 			if inst.MemBytes != 8 && inst.MemBytes != 4 {
 				return unsupported(c.IP, inst)
@@ -156,6 +159,13 @@ func (c *CPU) floatOp(inst x86asm.Inst, next uint64) error {
 		idx := top - int(src-x86asm.F0)
 		if dst < 0 || idx < 0 {
 			return errors.New("stack underflow")
+		}
+		switch inst.Op {
+		case x86asm.FCMOVB, x86asm.FCMOVBE, x86asm.FCMOVE, x86asm.FCMOVU, x86asm.FCMOVNB, x86asm.FCMOVNBE, x86asm.FCMOVNE, x86asm.FCMOVNU:
+			if c.condition(inst.Op) {
+				c.fp[dst] = c.fp[idx]
+			}
+			return nil
 		}
 		var err error
 		right, err = unpackFloat(c.fp[idx])

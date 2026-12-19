@@ -95,6 +95,35 @@ func TestPackedByteSubtract(t *testing.T) {
 	}
 }
 
+func TestBaselineFloatArithmetic(t *testing.T) {
+	for op, want := range map[byte]float64{0x58: 4.5, 0x5c: 1.5, 0x59: 4.5, 0x5e: 2} {
+		for _, prefix := range []code{nil, {0xf3}, {0x66}} {
+			c := New(append(prefix, 0x0f, op, 0xc1, 0x0f, 5), 0, 0, 2)
+			var result [16]byte
+			for i := range 4 {
+				if bytes.Equal(prefix, code{0x66}) {
+					if i < 2 {
+						binary.LittleEndian.PutUint64(c.xmm[0][8*i:], math.Float64bits(3))
+						binary.LittleEndian.PutUint64(c.xmm[1][8*i:], math.Float64bits(1.5))
+						binary.LittleEndian.PutUint64(result[8*i:], math.Float64bits(want))
+					}
+					continue
+				}
+				binary.LittleEndian.PutUint32(c.xmm[0][4*i:], math.Float32bits(3))
+				binary.LittleEndian.PutUint32(c.xmm[1][4*i:], math.Float32bits(1.5))
+				v := float32(want)
+				if i != 0 && len(prefix) != 0 {
+					v = 3
+				}
+				binary.LittleEndian.PutUint32(result[4*i:], math.Float32bits(v))
+			}
+			if err := c.Run(); err != nil || c.xmm[0] != result || c.flags != 0x202 {
+				t.Fatalf("prefix %x op %x: %x want %x %v", prefix, op, c.xmm[0], result, err)
+			}
+		}
+	}
+}
+
 func TestPackedByteMask(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x74, 0xc8, 0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 3)
 	copy(c.xmm[0][:], "abcdefghijklmnop")

@@ -21,6 +21,7 @@ type localImage struct {
 }
 
 type PullOptions struct {
+	IntelVendor  bool            // 以 Intel 厂商标识运行拉取的镜像
 	Forward      LoopbackForward // 管道启动者为一个已授权镜像预设的回环入口
 	LargeImages  bool            // 授权该管道为每个镜像使用更大的字节和条目预算
 	AllowEnv     string          // 客户端可向来宾环境添加的变量名
@@ -61,6 +62,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		}
 		s.volumeRoot, s.bindFile, s.bindTarget = opts.VolumeRoot, opts.BindFile, opts.BindTarget
 		s.instructions = opts.Instructions
+		s.intelVendor = opts.IntelVendor
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {
 			h, err := oci.ParseHubImage(ref)

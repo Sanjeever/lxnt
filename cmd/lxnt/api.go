@@ -53,6 +53,10 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.Instructions = n
 		args = args[2:]
 	}
+	if opt.pipe && len(args) >= 4 && args[0] == "--cpu-vendor" && args[1] == "intel" {
+		opt.pull.IntelVendor = true
+		args = args[2:]
+	}
 	if opt.pipe && len(args) >= 3 && args[0] == "--large-images" {
 		opt.pull.LargeImages = true
 		args = args[1:]

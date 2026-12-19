@@ -8,7 +8,7 @@
 
 - Save and restore the interpreter's x87 and XMM state with FXSAVE and FXRSTOR when using the default MXCSR.
 
-- Support CMPXCHG8B, all integer conditional moves and MMX packed operations. The virtual CPU reports CX8, CMOV, MMX and FXSR to guest programs.
+- Support CMPXCHG8B, conditional moves, MMX and packed floating-point arithmetic. CPUID exposes the x86-64 baseline feature bits. Pull sessions can select an Intel vendor ID with `--cpu-vendor intel` for loaders that skip feature detection on unknown vendors. Instruction coverage remains partial.
 
 - Accept the legacy MAP_DENYWRITE flag on private file mappings used by the glibc dynamic loader.
 

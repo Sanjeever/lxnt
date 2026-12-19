@@ -17,7 +17,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD:
+	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -107,10 +107,12 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			} else {
 				binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
 			}
-		case x86asm.DIVSS:
-			a := math.Float32frombits(binary.LittleEndian.Uint32(reg[:]))
-			b := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
-			binary.LittleEndian.PutUint32(reg[:], math.Float32bits(a/b))
+		case x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.DIVSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS:
+			for i := 0; i < width; i += 4 {
+				a := math.Float32frombits(binary.LittleEndian.Uint32(reg[i:]))
+				b := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))
+				binary.LittleEndian.PutUint32(reg[i:], math.Float32bits(laneArithmetic(inst.Op, a, b)))
+			}
 		case x86asm.CVTSS2SD:
 			v := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
 			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(v)))
@@ -130,29 +132,22 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			case a == b:
 				c.flags |= zeroFlag
 			}
-		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CMPSD_XMM:
+		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD:
+			for i := 0; i < width; i += 8 {
+				a := math.Float64frombits(binary.LittleEndian.Uint64(reg[i:]))
+				b := math.Float64frombits(binary.LittleEndian.Uint64(value[i:]))
+				binary.LittleEndian.PutUint64(reg[i:], math.Float64bits(laneArithmetic(inst.Op, a, b)))
+			}
+		case x86asm.CMPSD_XMM:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
-			switch inst.Op {
-			case x86asm.CMPSD_XMM:
-				predicate := byte(inst.Args[2].(x86asm.Imm)) & 7
-				tests := [4]bool{a == b, a < b, a <= b, math.IsNaN(a) || math.IsNaN(b)}
-				var mask uint64
-				if tests[predicate&3] != (predicate >= 4) {
-					mask = ^uint64(0)
-				}
-				binary.LittleEndian.PutUint64(reg[:], mask)
-				return nil
-			case x86asm.ADDSD:
-				a += b
-			case x86asm.SUBSD:
-				a -= b
-			case x86asm.MULSD:
-				a *= b
-			case x86asm.DIVSD:
-				a /= b
+			predicate := byte(inst.Args[2].(x86asm.Imm)) & 7
+			tests := [4]bool{a == b, a < b, a <= b, math.IsNaN(a) || math.IsNaN(b)}
+			var mask uint64
+			if tests[predicate&3] != (predicate >= 4) {
+				mask = ^uint64(0)
 			}
-			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(a))
+			binary.LittleEndian.PutUint64(reg[:], mask)
 		case x86asm.MOVSS, x86asm.MOVSD_XMM:
 			if _, memory := inst.Args[1].(x86asm.Mem); memory {
 				clear(reg[width:])
@@ -286,6 +281,20 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+func laneArithmetic[T float32 | float64](op x86asm.Op, a, b T) T {
+	switch op {
+	case x86asm.ADDSS, x86asm.ADDPS, x86asm.ADDSD, x86asm.ADDPD:
+		return a + b
+	case x86asm.SUBSS, x86asm.SUBPS, x86asm.SUBSD, x86asm.SUBPD:
+		return a - b
+	case x86asm.MULSS, x86asm.MULPS, x86asm.MULSD, x86asm.MULPD:
+		return a * b
+	case x86asm.DIVSS, x86asm.DIVPS, x86asm.DIVSD, x86asm.DIVPD:
+		return a / b
+	}
+	panic("unexpected floating point operation")
 }
 
 func unpack(dst *[16]byte, src [16]byte, width int, high bool) {

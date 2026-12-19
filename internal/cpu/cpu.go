@@ -39,6 +39,8 @@ type Memory interface {
 }
 
 type CPU struct {
+	IntelVendor bool // 通过 CPUID 报告虚拟 Intel 厂商，特性位仍来自解释器
+
 	Regs     Registers
 	xmm      [16][16]byte
 	fp       [8][10]byte
@@ -66,7 +68,7 @@ func New(mem Memory, entry, stack, limit uint64) *CPU {
 
 // Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
 func (c *CPU) Replace(mem Memory, entry, stack uint64) {
-	*c = CPU{mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started}
+	*c = CPU{IntelVendor: c.IntelVendor, mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
@@ -161,7 +163,8 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
-			case x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
+			case x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
+				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
@@ -180,7 +183,8 @@ func (c *CPU) runUntil(stop uint64) error {
 				// 虚拟 CPU 未声明 BMI1，F3 0F BC 按 BSF 执行。
 				inst.Op = x86asm.BSF
 				prefix++
-			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD:
+			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
+				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS:
 				prefix++
 			}
 		}
@@ -216,7 +220,8 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 			c.recordFloat(inst, next)
-		case x86asm.FLDZ, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS,
+		case x86asm.FLDZ, x86asm.FLD1, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS,
+			x86asm.FCMOVB, x86asm.FCMOVBE, x86asm.FCMOVE, x86asm.FCMOVU, x86asm.FCMOVNB, x86asm.FCMOVNBE, x86asm.FCMOVNE, x86asm.FCMOVNU,
 			x86asm.FADD, x86asm.FADDP, x86asm.FMUL, x86asm.FMULP, x86asm.FSUBP, x86asm.FUCOMI, x86asm.FUCOMIP:
 			if err := c.floatOp(inst, next); err != nil {
 				return fmt.Errorf("x87 %s at %#x: %w", inst.Op, c.IP, err)
@@ -251,6 +256,8 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
 			x86asm.MOVSS, x86asm.UCOMISS, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
+			x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS,
+			x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
@@ -463,7 +470,10 @@ func (c *CPU) cpuid() {
 	switch leaf {
 	case 0:
 		eax = 1
-		const vendor = "LXNTEmulator"
+		vendor := "LXNTEmulator"
+		if c.IntelVendor {
+			vendor = "GenuineIntel"
+		}
 		ebx = binary.LittleEndian.Uint32([]byte(vendor[:4]))
 		edx = binary.LittleEndian.Uint32([]byte(vendor[4:8]))
 		ecx = binary.LittleEndian.Uint32([]byte(vendor[8:]))
@@ -474,7 +484,8 @@ func (c *CPU) cpuid() {
 	default:
 		// 叶 1 和超出范围的查询均返回最高基本叶。
 		eax = 6 << 8
-		edx = 1<<8 | 1<<15 | 1<<23 | 1<<24 // CX8、CMOV、MMX、FXSR
+		// x86-64 基线指令族。具体操作数和浮点控制模式仍由解释器逐条检查。
+		edx = 1<<0 | 1<<8 | 1<<15 | 1<<23 | 1<<24 | 1<<25 | 1<<26 // FPU、CX8、CMOV、MMX、FXSR、SSE、SSE2
 	}
 	c.Regs[RAX], c.Regs[RBX], c.Regs[RCX], c.Regs[RDX] = uint64(eax), uint64(ebx), uint64(ecx), uint64(edx)
 }
@@ -601,25 +612,25 @@ func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
-	case x86asm.JP, x86asm.SETP, x86asm.CMOVP:
+	case x86asm.JP, x86asm.SETP, x86asm.CMOVP, x86asm.FCMOVU:
 		return c.flags&4 != 0
-	case x86asm.JNP, x86asm.SETNP, x86asm.CMOVNP:
+	case x86asm.JNP, x86asm.SETNP, x86asm.CMOVNP, x86asm.FCMOVNU:
 		return c.flags&4 == 0
 	case x86asm.JO, x86asm.SETO, x86asm.CMOVO:
 		return c.flags&overflowFlag != 0
 	case x86asm.JNO, x86asm.CMOVNO:
 		return c.flags&overflowFlag == 0
-	case x86asm.JE, x86asm.CMOVE, x86asm.SETE:
+	case x86asm.JE, x86asm.CMOVE, x86asm.SETE, x86asm.FCMOVE:
 		return zero
-	case x86asm.JNE, x86asm.CMOVNE, x86asm.SETNE:
+	case x86asm.JNE, x86asm.CMOVNE, x86asm.SETNE, x86asm.FCMOVNE:
 		return !zero
-	case x86asm.JA, x86asm.CMOVA, x86asm.SETA:
+	case x86asm.JA, x86asm.CMOVA, x86asm.SETA, x86asm.FCMOVNBE:
 		return !carry && !zero
-	case x86asm.JBE, x86asm.CMOVBE, x86asm.SETBE:
+	case x86asm.JBE, x86asm.CMOVBE, x86asm.SETBE, x86asm.FCMOVBE:
 		return carry || zero
-	case x86asm.JB, x86asm.CMOVB, x86asm.SETB:
+	case x86asm.JB, x86asm.CMOVB, x86asm.SETB, x86asm.FCMOVB:
 		return carry
-	case x86asm.JAE, x86asm.CMOVAE, x86asm.SETAE:
+	case x86asm.JAE, x86asm.CMOVAE, x86asm.SETAE, x86asm.FCMOVNB:
 		return !carry
 	case x86asm.JS, x86asm.CMOVS, x86asm.SETS:
 		return c.flags&signFlag != 0

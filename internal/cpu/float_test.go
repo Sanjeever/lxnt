@@ -86,3 +86,20 @@ func TestExtendedStackFaults(t *testing.T) {
 		t.Fatalf("exchange and pop: %v", err)
 	}
 }
+func TestFloatConditionalMove(t *testing.T) {
+	for i, mask := range []uint64{1, zeroFlag, 1 | zeroFlag, 4} {
+		for _, op := range []byte{0xda, 0xdb} {
+			for _, flags := range []uint64{0, mask} {
+				c := New(code{0xd9, 0xe8, 0xd9, 0xee, op, 0xc1 + byte(i*8), 0x0f, 5}, 0, 0, 4)
+				c.flags = 0x202 | flags
+				want := [10]byte{}
+				if (flags != 0) == (op == 0xda) {
+					want = extendDouble(math.Float64bits(1))
+				}
+				if err := c.Run(); err != nil || c.fp[1] != want || c.depth != 2 || c.flags != 0x202|flags {
+					t.Fatalf("conditional move %x %d flags=%x: %x %v", op, i, flags, c.fp[1], err)
+				}
+			}
+		}
+	}
+}

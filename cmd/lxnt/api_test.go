@@ -8,6 +8,10 @@ func TestPipePullOptions(t *testing.T) {
 	if opt.pull.LargeImages {
 		t.Fatal("large image budget enabled by default")
 	}
+	intel, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--allow-pull", "pin"})
+	if !valid || !intel.pull.IntelVendor || opt.pull.IntelVendor {
+		t.Fatal("virtual CPU vendor must be opt-in")
+	}
 	if !ok || opt.pull.Instructions != 100000000 || opt.pull.VolumeRoot != "volumes" || opt.pull.BindFile != "page" || opt.pull.BindTarget != "/index.html" || len(opt.pull.Allowed) != 1 {
 		t.Fatalf("pipe options: %+v", opt)
 	}
@@ -22,6 +26,8 @@ func TestPipePullOptions(t *testing.T) {
 		t.Fatal("missing port authorization")
 	}
 	for _, bad := range [][]string{
+		{"--pipe", "--cpu-vendor", "host", "--allow-pull", "pin"},
+		{"--pipe", "--cpu-vendor", "intel"},
 		{"--pipe", "--forward", "pin", "0:80", "--allow-pull", "pin"},
 		{"--pipe", "--forward", "pin", "18080:65536", "--allow-pull", "pin"},
 		{"--pipe", "--forward", "pin", "18080:80"},

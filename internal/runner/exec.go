@@ -17,6 +17,7 @@ const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 
 type Options struct {
+	IntelVendor         bool                     // 选择 Intel 厂商标识，独立于宿主 CPU
 	ShmSize             int                      // 来宾 /dev/shm 的独立字节预算
 	Endpoint            *linux.Endpoint          // 私有网络接口
 	Instructions        uint64                   // 整棵来宾进程树共享的指令预算
@@ -109,6 +110,7 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 		return 0, nil, err
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
+	c.IntelVendor = o.IntelVendor
 	task := linux.NewTaskAs(m, stdout, stderr, user)
 	task.Stop = o.Stop
 	task.Signals = o.Signals
