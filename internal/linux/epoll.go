@@ -45,6 +45,12 @@ func (f *openFile) drained(mask uint16) {
 
 // 同一打开文件的最后一个引用关闭时，移除所有关联注册。
 func (f *openFile) ref(delta int) {
+	if f.kind == signalFD {
+		f.sigRefs += delta
+		if f.sigRefs == 0 {
+			f.unwatch()
+		}
+	}
 	if f.stream != nil {
 		f.stream.ref(delta)
 		if f.stream.refs == 0 {
@@ -94,7 +100,7 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 	if file.kind == fileFD || file.kind == rootFD {
 		return eperm
 	}
-	if file.pipe == nil && file.stream == nil {
+	if file.pipe == nil && file.stream == nil && file.kind != signalFD {
 		return enosys
 	}
 	var raw [eventSize]byte
@@ -180,7 +186,7 @@ func (t *Task) epollWait(fd uint32, addr uint64, maxEvents, timeout int32) int64
 	for j := 0; j < n && count < maxEvents; j++ {
 		i := (start + j) % n
 		w := &set.watches[i]
-		ready := w.file.events(w.events)
+		ready := t.fileEvents(w.file, w.events)
 		if w.edge {
 			w.delivered &= ready
 			ready &^= w.delivered

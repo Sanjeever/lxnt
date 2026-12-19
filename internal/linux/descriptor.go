@@ -56,6 +56,8 @@ type openFile struct {
 	stream    *tcpStream
 	watchedBy map[*eventSet]struct{}
 	readErr   error
+	sigMask   uint64 // signalfd 在调用线程可见的信号中选择的集合
+	sigRefs   int    // 最后一个信号描述符关闭时移除 epoll 注册
 }
 
 const (
@@ -68,6 +70,7 @@ const (
 	pipeReadFD
 	pipeWriteFD
 	epollFD
+	signalFD
 	socketFD
 )
 

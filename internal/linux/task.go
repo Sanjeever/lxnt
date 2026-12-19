@@ -103,6 +103,7 @@ const (
 	sysFchmodat      = 268
 	sysEpollPwait    = 281
 	sysAccept4       = 288
+	sysSignalfd4     = 289
 	sysEpollCreate1  = 291
 	sysPipe2         = 293
 	sysPrlimit64     = 302
@@ -350,6 +351,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysRtSigpending:
 		complete(r, t.sigpending(c.args[0], c.args[1]))
+	case sysSignalfd4:
+		complete(r, t.signalfd(int32(c.args[0]), c.args[1], c.args[2], uint32(c.args[3])))
 	case sysRtSigaction:
 		complete(r, t.sigaction(int32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysRtSigprocmask:
@@ -723,6 +726,9 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
+	if kind == signalFD {
+		return t.readSignals(t.fds[fd].openFile, addr, count), nil
+	}
 	if kind == socketFD {
 		f := t.fds[fd]
 		if f.stream.host != nil {

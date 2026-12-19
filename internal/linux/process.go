@@ -46,7 +46,7 @@ func (t *Task) FinishChild(child *Task, status uint8) {
 	for i := range t.children {
 		if t.children[i].pid == child.pid {
 			t.children[i] = childExit{pid: child.pid, status: status}
-			if t.actions[sigChild-1].handler > 1 {
+			if t.actions[sigChild-1].handler > 1 || t.blocked&(1<<(sigChild-1)) != 0 {
 				t.queueSignal(sigChild, signalInfo{code: 1, pid: child.pid, uid: child.uid, status: int32(status)})
 			}
 			return

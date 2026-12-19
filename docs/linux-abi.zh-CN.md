@@ -97,6 +97,7 @@
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 | `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |
+| [`signalfd4`](../test/reference/probes/signalfd.s) | 289 | 创建非阻塞描述符或替换信号掩码。poll 和水平触发的 epoll 可报告匹配的来宾待处理信号。读取时从调用者队列中取出信号，每条记录 128 字节。无法选择 SIGKILL 和 SIGSTOP。 |
 | `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 设置来宾创建的目录的属主和权限。修改属主时要求标志为零。权限可包含 sticky 和 setgid 位。导入目录保持只读。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |

@@ -18,7 +18,13 @@ const (
 	invalid = 0x020
 )
 
-func (f *openFile) events(events uint16) uint16 {
+func (t *Task) fileEvents(f *openFile, events uint16) uint16 {
+	if f.kind == signalFD {
+		if _, sig := t.selectedSignal(f.sigMask); sig != 0 {
+			return events & 1
+		}
+		return 0
+	}
 	if f.stream != nil {
 		return f.stream.events(events)
 	}
@@ -62,8 +68,8 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 				result = invalid
 			case fileFD:
 				result = events & (in | out)
-			case pipeReadFD, pipeWriteFD, socketFD:
-				result = t.fds[fd].events(events)
+			case signalFD, pipeReadFD, pipeWriteFD, socketFD:
+				result = t.fileEvents(t.fds[fd].openFile, events)
 			default:
 				return enosys
 			}

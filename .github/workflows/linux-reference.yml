@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode; do
+          for probe in vfork clone-process clone-vfork denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -169,6 +169,8 @@ jobs:
           if ($LASTEXITCODE) { throw "directory-mode exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/wall-time
           if ($LASTEXITCODE) { throw "wall-time exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/signalfd
+          if ($LASTEXITCODE) { throw "signalfd exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/denywrite
           if ($LASTEXITCODE) { throw "denywrite exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/seek

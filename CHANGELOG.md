@@ -6,6 +6,8 @@
 
 ### Added
 
+- Receive pending guest signals through nonblocking signalfd descriptors with poll and level-triggered epoll.
+
 - Execute packed 64-bit logical right shifts and the padded LEA and CALL sequences used during PHP startup.
 
 - Let image entrypoints pass pipe input through `/dev/fd/N` and let initializers set permissions on guest-created directories with `chmod`.

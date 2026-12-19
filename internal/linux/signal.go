@@ -70,7 +70,7 @@ func (t *Task) kill(pid, sig int32) int64 {
 	if sig == 0 {
 		return 0
 	}
-	if target.actions[sig-1].handler == 0 {
+	if target.actions[sig-1].handler == 0 && (target.Threaded() || target.blocked&(1<<(sig-1)) == 0) {
 		return enosys
 	}
 	target.queueSignal(int(sig), signalInfo{pid: t.pid, uid: t.uid})
@@ -100,7 +100,7 @@ func (t *Task) tgkill(pid, tid, sig int32) int64 {
 	if sig == 0 || t.actions[sig-1].handler == 1 {
 		return 0
 	}
-	if t.actions[sig-1].handler == 0 {
+	if t.actions[sig-1].handler == 0 && target.blocked&(1<<(sig-1)) == 0 {
 		return enosys
 	}
 	if target.directed == nil {
