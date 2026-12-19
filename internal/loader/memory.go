@@ -31,6 +31,7 @@ type region struct {
 	pastEOF     bool         // 整页超出映射文件末尾，访问时触发故障
 	copyOnWrite bool         // 首次写入时脱离零页或不可变快照
 	shared      bool         // fork 后仍共享可写数据的 MAP_SHARED 区域
+	segment     bool         // 显式附加的单页共享段，不能误拆除同地址的替换映射
 }
 
 func (img *Image) Map(argv ...string) (*Memory, error) {

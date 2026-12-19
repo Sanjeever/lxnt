@@ -6,6 +6,8 @@
 
 ### Added
 
+- Share small System V memory segments between processes in the same guest invocation, including the control segment used by PostgreSQL.
+
 - Set the per-address-space heap and mapping budget in pull sessions with `--dynamic-mib`. It defaults to 64 MiB and allows up to 192 MiB.
 
 - Create guest files exclusively and unlink them while open, including temporary lock files for PostgreSQL and PHP OPcache.

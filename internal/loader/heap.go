@@ -147,6 +147,42 @@ func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve boo
 	return addr, true
 }
 
+// AttachPage 映射调用方持有的共享页，计入当前地址空间的动态页预算。
+func (m *Memory) AttachPage(data []byte) (uint64, bool) {
+	if len(data) != pageSize {
+		return 0, false
+	}
+	addr, ok := m.mapDynamic(0, pageSize, true, true, false, false)
+	if !ok {
+		return 0, false
+	}
+	r := &m.regions[m.pageIndex(addr)]
+	r.data, r.shared, r.segment, r.copyOnWrite = data, true, true, false
+	return addr, true
+}
+
+func (m *Memory) HasPage(data []byte) bool {
+	if len(data) != pageSize {
+		return false
+	}
+	for i := range m.regions {
+		r := &m.regions[i]
+		if r.segment && &r.data[0] == &data[0] {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Memory) DetachPage(addr uint64) bool {
+	i := m.pageIndex(addr)
+	if i == len(m.regions) || m.regions[i].base != addr || !m.regions[i].segment {
+		return false
+	}
+	m.removePages(i, i+1)
+	return true
+}
+
 // 每个共享页独立分配，fork 后共享数据，权限和映射仍归各自的地址空间。
 func (m *Memory) MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
 	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)

@@ -35,6 +35,9 @@ const (
 	sysWritev        = 20
 	sysAccess        = 21
 	sysPipe          = 22
+	sysShmget        = 29
+	sysShmat         = 30
+	sysShmctl        = 31
 	sysDup           = 32
 	sysDup2          = 33
 	sysGetpid        = 39
@@ -58,6 +61,7 @@ const (
 	sysExit          = 60
 	sysWait4         = 61
 	sysKill          = 62
+	sysShmdt         = 67
 	sysUname         = 63
 	sysFcntl         = 72
 	sysFsync         = 74
@@ -130,6 +134,9 @@ type Memory interface {
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	AttachPage(data []byte) (uint64, bool)
+	HasPage(data []byte) bool
+	DetachPage(addr uint64) bool
 	MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool)
 	Protect(addr, length uint64, read, write bool) bool
 	Unmap(addr, length uint64) bool
@@ -138,24 +145,26 @@ type Memory interface {
 }
 
 type guestRoot struct {
-	rootOwner    Owner                   // 根目录所有者，进程降权后保持不变
-	Ingress      *Ingress                // 本次运行授权的回环端口和就绪通知
-	Stop         <-chan struct{}         // 整棵进程树共享的宿主取消请求
-	lastID       int32                   // 最近分配的来宾 PID 或 TID
-	processes    map[int32]*Task         // 同一次运行内可接收信号的进程
-	forks        int32                   // 所有后代已消耗的 fork 次数
-	forkBudget   int32                   // 本次执行的累计 fork 上限
-	Files        []File                  // 进程树共享的文件表
-	fileRefs     [MaxLargeFiles]uint16   // 各节点尚未关闭的文件描述符数量，整棵进程树共享
-	FilesChanged bool                    // 有待提交的文件更改
-	SyncVolume   func([]File) error      // 提交持久卷当前内容的回调
-	VolumeDir    string                  // 持久卷在来宾文件表中的挂载目录
-	ports        map[uint16][]*tcpStream // 按来宾端口索引的绑定表
-	pending      int                     // 等待 accept 的连接总数
-	rootCreated  time.Time               // 本次运行的单调时钟原点
-	written      int                     // 已占用的可写文件字节配额
-	shmSize      int                     // 私有 /dev/shm 的字节上限，零表示未挂载
-	shmWritten   int                     // /dev/shm 已占用的整页字节数
+	rootOwner    Owner                    // 根目录所有者，进程降权后保持不变
+	Ingress      *Ingress                 // 本次运行授权的回环端口和就绪通知
+	Stop         <-chan struct{}          // 整棵进程树共享的宿主取消请求
+	lastID       int32                    // 最近分配的来宾 PID 或 TID
+	processes    map[int32]*Task          // 同一次运行内可接收信号的进程
+	forks        int32                    // 所有后代已消耗的 fork 次数
+	forkBudget   int32                    // 本次执行的累计 fork 上限
+	Files        []File                   // 进程树共享的文件表
+	fileRefs     [MaxLargeFiles]uint16    // 各节点尚未关闭的文件描述符数量，整棵进程树共享
+	FilesChanged bool                     // 有待提交的文件更改
+	SyncVolume   func([]File) error       // 提交持久卷当前内容的回调
+	VolumeDir    string                   // 持久卷在来宾文件表中的挂载目录
+	ports        map[uint16][]*tcpStream  // 按来宾端口索引的绑定表
+	pending      int                      // 等待 accept 的连接总数
+	rootCreated  time.Time                // 本次运行的单调时钟原点
+	written      int                      // 已占用的可写文件字节配额
+	shmSize      int                      // 私有 /dev/shm 的字节上限，零表示未挂载
+	shmWritten   int                      // /dev/shm 已占用的整页字节数
+	segments     map[int32]*sharedSegment // 来宾进程树私有的 System V 共享段
+	lastSegment  int32                    // 最近分配的来宾共享段编号
 }
 
 type Task struct {
@@ -467,6 +476,18 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.pipe(c.args[0]))
 	case sysPipe2:
 		complete(r, t.pipe2(c.args[0], uint32(c.args[1])))
+	case sysShmget:
+		complete(r, t.shmget(int32(c.args[0]), c.args[1], uint32(c.args[2])))
+	case sysShmat:
+		complete(r, t.shmat(int32(c.args[0]), c.args[1], uint32(c.args[2])))
+	case sysShmctl:
+		complete(r, t.shmctl(int32(c.args[0]), uint32(c.args[1])))
+	case sysShmdt:
+		if t.Memory.DetachPage(c.args[0]) {
+			complete(r, 0)
+		} else {
+			complete(r, einval)
+		}
 	case sysDup:
 		fd := uint32(c.args[0])
 		if t.descriptor(fd) == closedFD {
