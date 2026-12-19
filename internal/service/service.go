@@ -20,6 +20,7 @@ import (
 )
 
 type State struct {
+	ShmSize       int       `json:"-"` // 管道会话中 /dev/shm 的独立字节预算
 	RestartAlways bool      `json:"-"` // 管道会话是否在来宾退出后重启
 	Restarting    bool      `json:"-"` // 正在等待下一次启动
 	RestartCount  int       `json:"-"` // 已执行的自动重启次数

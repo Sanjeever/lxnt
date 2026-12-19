@@ -67,6 +67,35 @@ func TestSessionPort(t *testing.T) {
 	}
 }
 
+func TestContainerSharedMemory(t *testing.T) {
+	ref, err := oci.ParseHubImage("demo@sha256:" + strings.Repeat("c", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &oci.Process{ImageID: "config"}
+	s := &session{images: []localImage{{ref.String(), p}}}
+	create := func(size int, want int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"Image":"config","HostConfig":{"NetworkMode":"default","ShmSize":%d,"RestartPolicy":{"Name":"always"}}}`, size)
+		w := httptest.NewRecorder()
+		routes(container{}, s).ServeHTTP(w, httptest.NewRequest("POST", "/containers/create?name=db", strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("size %d: %d %s", size, w.Code, w.Body)
+		}
+	}
+	create(4096, 400)
+	s.allowed = map[oci.HubImage]imagePull{ref: nil}
+	for _, size := range []int{-4096, 1, 4097, 128<<20 + 4096} {
+		create(size, 400)
+	}
+	create(128<<20, 201)
+	w := httptest.NewRecorder()
+	routes(container{}, s).ServeHTTP(w, httptest.NewRequest("GET", "/containers/db/json", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"ShmSize":134217728`) || !strings.Contains(w.Body.String(), `"Name":"always"`) {
+		t.Fatalf("inspect: %s", w.Body)
+	}
+}
+
 func TestContainerEnvironment(t *testing.T) {
 	req := createRequest{Env: []string{"BASE=changed"}}
 	if _, err := req.environment([]string{"BASE=image"}, "BASE"); err == nil {

@@ -139,9 +139,13 @@ func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
 		}
 		ports[fmt.Sprintf("%d/tcp", s.GuestPort)] = []map[string]string{{"HostIp": host, "HostPort": port}}
 	}
+	host := map[string]any{}
+	if s.ShmSize != 0 {
+		host["ShmSize"] = s.ShmSize
+	}
 	response := map[string]any{
 		"Id": s.ID, "Name": "/" + v.name, "Created": s.Created, "Image": s.ImageID, "State": state,
-		"HostConfig":      map[string]any{},
+		"HostConfig":      host,
 		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels, "Env": v.env},
 		"NetworkSettings": map[string]any{"Ports": ports, "Networks": v.networks},
 	}
@@ -151,7 +155,7 @@ func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
 			state["Status"] = "restarting"
 		}
 		response["RestartCount"] = s.RestartCount
-		response["HostConfig"] = map[string]any{"RestartPolicy": map[string]string{"Name": "always"}}
+		host["RestartPolicy"] = map[string]string{"Name": "always"}
 	}
 	addMounts(response, s)
 	w.Header().Set("Content-Type", "application/json")

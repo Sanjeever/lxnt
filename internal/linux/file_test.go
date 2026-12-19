@@ -240,6 +240,39 @@ func TestLargeGuestTree(t *testing.T) {
 	}
 }
 
+func TestSharedMemoryFiles(t *testing.T) {
+	mem := data("dev/shm/a\x00dev/shm/b\x00out\x00")
+	files := []File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles(files)
+	if err := task.MountSharedMemory(4096); err != nil {
+		t.Fatal(err)
+	}
+	if task.open(0, 0x42, 0600) != 3 || task.open(10, 0x42, 0600) != 4 || task.open(20, 0x42, 0600) != 5 {
+		t.Fatal("create files")
+	}
+	if task.pwrite(3, 0, 1, 0) != 1 || task.pwrite(4, 0, 1, 0) != enospc || task.pwrite(5, 0, 1, 0) != 1 {
+		t.Fatal("shared memory must charge whole pages independently of regular files")
+	}
+	if task.pwrite(3, 0, 2, 4095) != 1 || task.pwrite(3, 0, 1, 4096) != enospc {
+		t.Fatal("partial write at mount limit")
+	}
+	if task.rename(0, 20) != -18 || task.rename(20, 10) != -18 {
+		t.Fatal("cross-mount rename")
+	}
+	if task.rename(10, 0) != 0 || task.pwrite(4, 0, 1, 0) != enospc || task.close(3) != 0 || task.pwrite(4, 0, 1, 0) != 1 {
+		t.Fatal("unlinked open file must hold quota until last close")
+	}
+	if task.open(0, 0x201, 0) != 3 || task.shmWritten != 0 || task.written != 1 {
+		t.Fatal("truncate charged the wrong mount")
+	}
+	next := NewTask(mem, io.Discard, io.Discard)
+	next.LoadFiles(task.Files)
+	if err := next.MountSharedMemory(4096); err != nil || next.open(0, 0, 0) != enoent || next.open(20, 0, 0) != 3 {
+		t.Fatalf("temporary mount after restart: %v", err)
+	}
+}
+
 func TestImageVolumeAfterUserSwitch(t *testing.T) {
 	for _, imageMetadata := range []bool{true, false} {
 		task := NewTaskAs(data("store/item\x00"), io.Discard, io.Discard, Owner{})

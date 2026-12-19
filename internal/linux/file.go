@@ -13,6 +13,7 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
+const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 12288
 const MaxVolumeFiles = 256
@@ -90,7 +91,7 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 	if node == 0 {
 		return enospc
 	}
-	f := File{Name: name, Directory: true, tempDir: true, Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
+	f := File{Name: name, Directory: true, tempDir: true, shm: t.inShm(name), Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
 	if parentNode := findNode(t.Files, dir); parentNode != 0 {
 		d := t.Files[parentNode-1]
 		if d.Mode&0o2000 != 0 && d.Owner != nil {
@@ -133,6 +134,11 @@ func (t *Task) LoadFiles(files []File) {
 	t.FilesChanged = false
 	t.written = 0
 	for i, f := range files {
+		if f.shm {
+			// 重启时丢弃临时挂载内的节点，保持其他目录和工作目录的编号。
+			files[i] = File{}
+			continue
+		}
 		if f.Created {
 			if f.Owner == nil {
 				owner := Owner{UID: t.uid, GID: t.gid}
@@ -141,6 +147,55 @@ func (t *Task) LoadFiles(files []File) {
 			t.written += len(f.Data)
 		}
 	}
+}
+
+// MountSharedMemory 在来宾文件表挂载空目录，按写入量分配内存。不能遮盖已有文件。
+func (t *Task) MountSharedMemory(size int) error {
+	if size <= 0 || size > MaxShmSize || size%4096 != 0 {
+		return fmt.Errorf("invalid shared memory size %d", size)
+	}
+	if dev := findNode(t.Files, "dev"); dev == 0 || !t.Files[dev-1].Directory {
+		return fmt.Errorf("expected a guest /dev directory")
+	}
+	for _, f := range t.Files {
+		if strings.HasPrefix(f.Name, "dev/shm/") {
+			return fmt.Errorf("nonempty guest /dev/shm")
+		}
+	}
+	node := findNode(t.Files, "dev/shm")
+	if node != 0 && !t.Files[node-1].Directory {
+		return fmt.Errorf("invalid guest /dev/shm")
+	}
+	if node == 0 {
+		node = t.freeNode()
+		if node == 0 {
+			return fmt.Errorf("no guest file slot for /dev/shm")
+		}
+		if int(node) > len(t.Files) {
+			t.Files = append(t.Files, File{})
+		}
+	}
+	t.Files[node-1] = File{Name: "dev/shm", Directory: true, Owner: &Owner{}, Mode: 01777}
+	t.shmSize = size
+	return nil
+}
+
+func (t *Task) inShm(name string) bool {
+	return t.shmSize != 0 && strings.HasPrefix(name, "dev/shm/")
+}
+
+func (t *Task) quota(f *File) (int, *int) {
+	if f.shm {
+		return t.shmSize, &t.shmWritten
+	}
+	return MaxWritten, &t.written
+}
+
+func (f *File) charge() int {
+	if f.shm {
+		return (len(f.Data) + 4095) &^ 4095
+	}
+	return len(f.Data)
 }
 
 // Docker 和 --image-user 保留镜像挂载点的目录元数据，默认私有卷由启动用户独占。
@@ -177,7 +232,7 @@ func (t *Task) rename(from, to uint64) int64 {
 	if dst != 0 {
 		name = t.Files[dst-1].Name
 	}
-	if t.VolumeDir != "" && (parent(t.Files[src-1].Name) == t.VolumeDir) != (parent(name) == t.VolumeDir) {
+	if t.Files[src-1].shm != t.inShm(name) || t.VolumeDir != "" && (parent(t.Files[src-1].Name) == t.VolumeDir) != (parent(name) == t.VolumeDir) {
 		const exdev = -18
 		return exdev
 	}
@@ -202,7 +257,8 @@ func (t *Task) rename(from, to uint64) int64 {
 func (t *Task) releaseUnlinked(node uint16) {
 	f := &t.Files[node-1]
 	if f.Name == "" && t.fileRefs[node-1] == 0 {
-		t.written -= len(f.Data)
+		_, used := t.quota(f)
+		*used -= f.charge()
 		*f = File{}
 	}
 }
@@ -306,7 +362,8 @@ func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
 		return enosys
 	}
 	// Linux 的 O_APPEND 仍强制追加。局部游标保留所有重复描述符的当前位置。
-	if offset >= MaxWritten && entry.flags&appendFlag == 0 {
+	limit, _ := t.quota(&t.Files[entry.node-1])
+	if offset >= uint64(limit) && entry.flags&appendFlag == 0 {
 		return enospc
 	}
 	local := openFile{node: entry.node, flags: entry.flags, cursor: uint32(offset)}
@@ -355,6 +412,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 		return ebadf
 	}
 	f := &t.Files[entry.node-1]
+	limit, used := t.quota(f)
 	at := int(entry.cursor)
 	if entry.flags&appendFlag != 0 {
 		at = len(f.Data)
@@ -362,7 +420,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 	var done int64
 	for _, v := range vectors {
 		for v.size != 0 {
-			space := len(f.Data) + MaxWritten - t.written - at
+			space := f.charge() + limit - *used - at
 			if space <= 0 {
 				if done != 0 {
 					return done
@@ -378,8 +436,9 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 			}
 			// 另一描述符截断文件后，原偏移与新写入位置之间的空洞读作零。
 			if growth := at + n - len(f.Data); growth > 0 {
+				before := f.charge()
 				f.Data = append(f.Data, make([]byte, growth)...)
-				t.written += growth
+				*used += f.charge() - before
 			}
 			copy(f.Data[at:], t.buf[:n])
 			t.FilesChanged = t.FilesChanged || f.Name != ""

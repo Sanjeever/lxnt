@@ -20,6 +20,7 @@ type File struct {
 	Mode       uint32       // 来宾权限和特殊模式位
 	nullDevice bool         // 读到 EOF 并丢弃写入的空设备
 	tempDir    bool         // 由本次运行创建、可变更归属的临时目录
+	shm        bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
 }
 
 type Owner struct {
@@ -167,7 +168,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 			t.Files = append(t.Files, File{})
 		}
 		owner := Owner{UID: t.uid, GID: t.gid}
-		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: &owner}
+		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: &owner, shm: t.inShm(missing)}
 		if dir := findNode(t.Files, parent(missing)); dir != 0 {
 			d := t.Files[dir-1]
 			if d.Mode&0o2000 != 0 && d.Owner != nil {
@@ -178,7 +179,8 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	} else if flags&truncate != 0 && !t.Files[node-1].nullDevice {
 		f := &t.Files[node-1]
 		t.FilesChanged = t.FilesChanged || len(f.Data) != 0
-		t.written -= len(f.Data)
+		_, used := t.quota(f)
+		*used -= f.charge()
 		f.Data = nil
 	}
 	return fd

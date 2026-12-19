@@ -17,6 +17,7 @@ const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 
 type Options struct {
+	ShmSize             int                      // 来宾 /dev/shm 的独立字节预算
 	Endpoint            *linux.Endpoint          // 私有网络接口
 	Instructions        uint64                   // 整棵来宾进程树共享的指令预算
 	Publish             *PortMapping             // 用户授权的端口映射
@@ -121,6 +122,11 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	}
 	task.LoadFiles(files)
 	task.CWD = cwd
+	if o.ShmSize != 0 {
+		if err := task.MountSharedMemory(o.ShmSize); err != nil {
+			return 0, nil, err
+		}
+	}
 	if err := task.MountVolume(o.volumeDir, o.Save, o.ImageVolumeMetadata); err != nil {
 		return 0, nil, err
 	}

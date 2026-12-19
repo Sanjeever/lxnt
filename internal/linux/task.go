@@ -141,6 +141,8 @@ type guestRoot struct {
 	pending      int                     // 等待 accept 的连接总数
 	rootCreated  time.Time               // 本次运行的单调时钟原点
 	written      int                     // 已占用的可写文件字节配额
+	shmSize      int                     // 私有 /dev/shm 的字节上限，零表示未挂载
+	shmWritten   int                     // /dev/shm 已占用的整页字节数
 }
 
 type Task struct {

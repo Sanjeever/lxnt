@@ -84,7 +84,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 	go func() {
 		defer close(e.done)
 		remaining := s.LogLimit
-		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop, Signals: e.signals}
+		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop, Signals: e.signals, ShmSize: s.ShmSize}
 		if s.RestartAlways {
 			opts.Restart = e.restartPolicy(resources.RestartEvent)
 		}

@@ -19,6 +19,7 @@ type createRequest struct {
 	ExposedPorts                      map[string]struct{}
 	containerDefaults
 	HostConfig struct {
+		ShmSize     int64 // 客户端请求的 /dev/shm 字节上限
 		NetworkMode string
 		AutoRemove  bool
 		Binds       []string
@@ -82,7 +83,7 @@ type hostDefaults struct {
 	Dns, DnsOptions, DnsSearch, Devices, DeviceCgroupRules, DeviceRequests, Ulimits                                               emptyList
 	BlkioWeightDevice, BlkioDeviceReadBps, BlkioDeviceWriteBps, BlkioDeviceReadIOps, BlkioDeviceWriteIOps                         emptyList
 	MemorySwappiness, PidsLimit                                                                                                   *int64
-	OomScoreAdj, ShmSize, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                           int64
+	OomScoreAdj, CpuShares, Memory, NanoCpus, BlkioWeight, CpuPeriod, CpuQuota                                                    int64
 	CpuRealtimePeriod, CpuRealtimeRuntime, MemoryReservation, MemorySwap, CpuCount, CpuPercent, IOMaximumIOps, IOMaximumBandwidth int64
 }
 

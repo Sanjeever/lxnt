@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 	"github.com/Sanjeever/lxnt/internal/service"
 )
@@ -139,16 +140,19 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	port, host, ok := req.publishedPort(len(s.allowed) != 0)
-	if !req.supported(len(s.allowed) != 0) || !ok {
-		if req.HostConfig.ShmSize != 0 {
-			failure(w, http.StatusBadRequest, "unsupported container shared memory size")
-			return
-		}
-		if !ok {
-			failure(w, http.StatusBadRequest, "unsupported container port binding")
-			return
-		}
+	pulled := len(s.allowed) != 0
+	shm := req.HostConfig.ShmSize
+	if shm != 0 && (!pulled || shm < 0 || shm > linux.MaxShmSize || shm%4096 != 0 ||
+		p.VolumeDir == "dev" || p.VolumeDir == "dev/shm" || strings.HasPrefix(p.VolumeDir, "dev/shm/")) {
+		failure(w, http.StatusBadRequest, "unsupported container shared memory size or mount")
+		return
+	}
+	port, host, ok := req.publishedPort(pulled)
+	if !ok {
+		failure(w, http.StatusBadRequest, "unsupported container port binding")
+		return
+	}
+	if !req.supported(pulled) {
 		failure(w, http.StatusBadRequest, "unsupported container options")
 		return
 	}
@@ -167,6 +171,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		autoRemove: req.HostConfig.AutoRemove, openStdin: req.OpenStdin,
 		name: name, process: p, env: env, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
+			ShmSize:       int(shm),
 			RestartAlways: req.HostConfig.RestartPolicy.Name == "always",
 			Instructions:  s.instructions,
 			ID:            hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
