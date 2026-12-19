@@ -61,9 +61,9 @@ case "${1:-}" in
     mkdir -p .tmp/lxnt-nginx
     out=$(mktemp -d .tmp/lxnt-nginx/run-XXXXXX)
     state=$out/state
-    cli=$out/lxnt.exe
-    trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$cli"' EXIT
-    CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt
+    cli=${LXNT_CLI:-$out/lxnt.exe}
+    trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$out/lxnt.exe"' EXIT
+    if [[ -z ${LXNT_CLI:-} ]]; then CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt; fi
     run=("$cli" run --image-user --state "$state" --publish 18080:80 --instructions 100000000)
     if [[ $check == mounted ]]; then
       export MSYS2_ARG_CONV_EXCL="$target"

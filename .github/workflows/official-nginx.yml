@@ -8,6 +8,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-nginx.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-nginx.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-nginx.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-nginx.yml'
   workflow_dispatch:
@@ -60,12 +62,10 @@ jobs:
         with:
           name: official-nginx
           path: .tmp/official-nginx
-      - name: Compare both nginx lifecycles on Windows with Linux
-        shell: bash
-        run: bash test/reference/official-nginx.sh lxnt full
-      - name: Check interpreter cancellation separately
-        shell: bash
-        run: bash test/reference/official-nginx.sh lxnt startup
+      - name: Compare both nginx lifecycles and check cancellation as a standard Windows user
+        shell: pwsh
+        run: |
+          ./test/ordinary-user.ps1 -Command '-c','bash test/reference/official-nginx.sh lxnt full && bash test/reference/official-nginx.sh lxnt startup'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || failure()
         with:
