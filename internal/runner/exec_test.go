@@ -42,6 +42,17 @@ func arguments(name string) []string {
 	return nil
 }
 
+func TestInstructionLimits(t *testing.T) {
+	program := Program{Options: Options{Instructions: 100_000_001}, ELF: bytes.NewReader(nil)}
+	if _, err := Exec(nil, program, nil, nil, nil); err == nil || err.Error() != "instruction budget exceeds 100000000" {
+		t.Fatalf("standalone budget: %v", err)
+	}
+	o := Options{Instructions: 160_000_001}
+	if _, err := o.ExecImage(&oci.Process{}, nil, nil, nil); err == nil || err.Error() != "instruction budget exceeds 160000000" {
+		t.Fatalf("image budget: %v", err)
+	}
+}
+
 func TestLinuxFixtures(t *testing.T) {
 	dir := os.Getenv("LXNT_REFERENCE")
 	if dir == "" {

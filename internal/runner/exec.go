@@ -15,6 +15,7 @@ import (
 
 const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
+const MaxImageInstructions = 160_000_000
 const MaxForkBudget = linux.MaxForkBudget
 const MaxDynamicMiB = loader.MaxDynamicMiB
 
@@ -47,6 +48,9 @@ func Exec(argv []string, program Program, stdin io.Reader, stdout, stderr io.Wri
 }
 
 func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+	if program.Budget() > MaxInstructions {
+		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
+	}
 	img, err := loader.Load(program.ELF, program.Interpreter)
 	if err != nil {
 		return 0, nil, err
@@ -66,6 +70,9 @@ func loadGuest(data []byte, files []linux.File, user linux.Owner) (*loader.Image
 
 // ExecImage 为每次执行创建独立文件表，底层只读快照可在多次运行之间共享。
 func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Writer) (uint8, error) {
+	if o.Budget() > MaxImageInstructions {
+		return 0, fmt.Errorf("instruction budget exceeds %d", MaxImageInstructions)
+	}
 	img, err := loadGuest(p.ELF, p.Files, p.Identity)
 	if err != nil {
 		return 0, err
@@ -110,9 +117,6 @@ func (o Options) Budget() uint64 {
 
 func (o *Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	limit := o.Budget()
-	if limit > MaxInstructions {
-		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
-	}
 	m, err := img.MapEnv(argv, env)
 	if err != nil {
 		return 0, nil, err

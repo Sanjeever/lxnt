@@ -47,7 +47,7 @@ func parseAPI(args []string) (apiOptions, bool) {
 	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--instructions" {
 		n, err := strconv.ParseUint(args[1], 10, 64)
-		if err != nil || n == 0 || n > runner.MaxInstructions {
+		if err != nil || n == 0 || n > runner.MaxImageInstructions {
 			return opt, false
 		}
 		opt.pull.Instructions = n

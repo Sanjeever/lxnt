@@ -3,6 +3,10 @@ package main
 import "testing"
 
 func TestPipePullOptions(t *testing.T) {
+	extended, valid := parseAPI([]string{"--pipe", "--instructions", "160000000", "--allow-pull", "pin"})
+	if !valid || extended.pull.Instructions != 160000000 {
+		t.Fatal("explicit image instruction limit")
+	}
 	args := []string{"--pipe", "--instructions", "100000000", "--volume-root", "volumes", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"}
 	opt, ok := parseAPI(args)
 	if opt.pull.LargeImages {
@@ -50,7 +54,7 @@ func TestPipePullOptions(t *testing.T) {
 		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},
 		{"--listen", "0", "--large-images", "--allow-pull", "pin"},
-		{"--pipe", "--instructions", "100000001", "--allow-pull", "pin"},
+		{"--pipe", "--instructions", "160000001", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "0", "--allow-pull", "pin"},
 		{"--listen", "0", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"},
 		{"--pipe", "--allow-bind", "page", "/index.html"},
