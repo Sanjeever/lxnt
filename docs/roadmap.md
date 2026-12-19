@@ -28,7 +28,25 @@ cat /tmp/lxnt-check
 exit 37
 ```
 
-Keep earlier workloads in regression coverage. After these milestones, select the next gap from a reproducible failure in an existing Linux project following the [vision](vision.md). Revisit distribution and integrations when they block that workflow.
+Keep earlier workloads in regression coverage. Revisit distribution and integrations when they block the active workflow.
+
+## Existing projects
+
+After the four official image checks, reproduce an existing Linux project under the [same product constraints](vision.md). Establish its Linux result, then use the first reproducible Windows difference to choose the next fix. Continue through the whole user operation. Follow the [selection rules](../AGENTS.md#choose-work-in-continuous-development) again when it passes.
+
+The first reference is Docker's [PostgreSQL and Adminer Compose project](https://github.com/docker-library/docs/blob/62b61480e2ee79e7e000a41a00a1700ba98f5286/postgres/compose.yaml). It combines a host-facing web application with a database on the Compose network. The earlier Alpine probe connected to two independent services from inside that network.
+
+Use the upstream file unchanged with stock Docker CLI and Compose. In an isolated test image store on each host, pull these official `linux/amd64` manifests by digest and tag them locally with the names the file uses. Verify the resolved images. Configure the test engine to restrict published ports to loopback before startup. Preserve the [security boundaries](security.md) and use disposable test data.
+
+| Service | Image version | Manifest digest |
+| --- | --- | --- |
+| `db` | postgres 19.0 | `sha256:daf0de86e8e4383cbd4ed02785a77d0e86968feb0610c6e928720394a5d1f372` |
+| `adminer` | adminer 6.3.2 | `sha256:ef2a70227480e583703dd78f3b2bdc47d2a74053599c3110e36e11c889028248` |
+
+1. Start with fresh data using `docker compose up -d --pull never`. Let the original database entrypoint initialize PostgreSQL. Preserve the environment, shared memory setting, restart policies and port mapping.
+2. From the host, open Adminer on `127.0.0.1:8080`, log in to PostgreSQL at `db`, commit a distinctive row and read it back through Adminer. A login page or a direct SQL probe alone leaves this operation open.
+3. Run `docker compose restart db`. Reconnect through Adminer and read the committed row before writing again. This checks restart with the same container. Report replacement and crash recovery separately.
+4. Check both services' logs. Run `docker compose down -v` and verify removal of the project containers, network and attached anonymous volumes, and reuse of the host port.
 
 ## Prototype milestones
 

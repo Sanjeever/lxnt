@@ -6,12 +6,24 @@
 
 Start each [maintainer session](../README.md#coding-agent-prompts) with Git status, recent diffs and relevant CI jobs. Preserve local edits. Read the [roadmap](roadmap.md#official-images), [progress](../PROGRESS.md), implementation, tests and actual run results. Check the revision, inputs and assertions behind claimed passes. Reconcile discrepancies and choose the first gap independently under [AGENTS.md](../AGENTS.md). A suite name or green badge cannot tell you which workload ran.
 
+## Establish the reference
+
+For a new upstream project, record the source revision, original configuration, resolved image digests, commands, user operation and expected results before the first fix. Keep these with the reproducible check and link it from [progress](../PROGRESS.md). Reuse the roadmap or an existing reference script where it already defines them. A broken Linux setup leaves the comparison pending. A Windows failure with a working Linux reference sets the target for subsequent sessions.
+
+Check host and guest identities separately. Verify ordinary Windows execution using the LXNT process token's elevation status and effective group membership. Record the result without credentials. A runner label, account name or guest UID cannot establish host privileges. Compare the image user, entrypoint, command, environment and mounts against Linux.
+
 ## Work through the roadmap
 
 1. Reproduce the target on Windows against the pinned Linux reference. If evidence is missing, obtain it first. Preserve the command, inputs, last passing step and first exact diagnostic or output difference. Distinguish setup failures from guest failures.
 2. Reduce the failure to a focused regression test. For a critical unknown, state which observation would distinguish the alternatives and how each outcome changes the fix. Compare with Linux, isolate the cause and try another approach if needed. Change the hypothesis or experiment when a run adds no information.
 3. Fix general behavior in the owning layer. Adjust the architecture if it prevents a correct solution. Exercise failure paths. For execution, memory, process or isolation changes, separately review the specification and seek counterexamples beyond the tests.
 4. Run focused tests and retry the original workload after each fix. Compare with the previous result. Keep a blocked rerun pending, even if the reduced case passes. Resume at the next actual failure until the [milestone passes](roadmap.md#official-images).
+
+### Before claiming a pass
+
+Compare the passing run with the original failure, including the diff of inputs, assertions, limits and CI conditions. Explain any change in what ran. Keep evidence for the old settings when raising a budget and distinguish results with explicit options from default behavior. Justify limits from measured needs and resource costs. Check a different valid input or boundary when a fix could depend on a sample value, service count or startup order.
+
+Verify every step against the original user operation. Separate checks of individual services cannot establish that a host request passed through the application to its database. Report partial results and continue from the earliest missing evidence.
 
 ### When blocked
 
@@ -47,7 +59,7 @@ For authorized continuous work on `Sanjeever/lxnt`, these thresholds govern deli
 
 Update [PROGRESS.md](../PROGRESS.md) and its translation when the evidence, gap or next action changes. Replace stale entries and leave history in Git. Keep the current milestone, verified scope, unmet checks, reproducer and most important blocker easy to find. Link relevant tests or runs and note outstanding CI SHAs on interruption. Separate observations, code inferences, hypotheses and pending checks. Retain failed approaches that would otherwise be repeated, what they ruled out and the next command or experiment with its reason.
 
-Report the [evidence](compatibility.md) separately for Linux, Windows and Docker clients. Identify host, backend, fixtures and [security limits](security.md). If nothing changed, say so without creating a status commit.
+Lead the session report with the user operation, the previous and current last successful steps, the first remaining failure and the next experiment. If both runs stopped at the same step, say which explanation the evidence ruled out, if any. Report the [evidence](compatibility.md) separately for Linux, Windows and Docker clients. Identify host, backend, fixtures and [security limits](security.md). If nothing changed, say so without creating a status commit.
 
 ## Decisions and limits
 

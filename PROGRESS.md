@@ -2,14 +2,17 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**All four [official image milestones](docs/roadmap.md#official-images) passed on Windows x64.** The [Docker workflow](https://github.com/Sanjeever/lxnt/actions/runs/50363141271) at `02087c5` started with an empty LXNT pipe session, pulled the three pinned manifests and ran the original commands with Docker CLI 27.5.1. Compose 2.40.1 then started Redis and nginx for access by service name from Alpine.
+**Current check · [Alpine on Windows x64](docs/roadmap.md#official-images) under an ordinary user.** The application checks for all four rows ran successfully. The Windows runs leave the host privilege level unverified. The local Alpine and Redis comparisons also need a check of the guest startup identity.
 
 ## Resume here
 
-1. Reproduce with `gh workflow run docker-pull.yml --ref main`. Keep the [client workflow](docs/testing.md#docker-cli) and the three local-layout comparisons in regression coverage.
-2. Select the next gap from a reproducible failure in an existing Linux project following the [roadmap](docs/roadmap.md#official-images). No post-milestone workload has been selected.
+1. Start with the [Alpine comparison](.github/workflows/official-alpine.yml). The [Windows run](https://github.com/Sanjeever/lxnt/actions/runs/50363138192) matched Linux at exits 37 and 0. Check for evidence of the effective Windows token. If missing, capture it and repeat the same inputs under a standard, unelevated account. Carry that check through Redis, nginx and the [Docker workflow](.github/workflows/docker-pull.yml). Keep the existing regressions.
+2. The local [Alpine](test/reference/official-alpine.sh) and [Redis](test/reference/official-redis.sh) commands omit `--image-user`. [Local loading](internal/oci/process.go) defaults to guest 1000:1000 for an empty image user. [Hub pulls](internal/oci/hub.go) follow the image identity. Inspect the pinned Linux configs and repeat the local comparisons with `--image-user` alongside the existing runs. Preserve any first divergence. The prior Docker CLI results remain separate.
+3. Once the four checks have full evidence, establish the [PostgreSQL and Adminer reference](docs/roadmap.md#existing-projects). Neither host has a recorded run. Both pinned images exceed the current [32 MiB stored layer budget](internal/oci/layout.go), and the [session](internal/dockerapi/session.go) rejects published ports on private networks. These are code observations. Obtain the actual first Windows failure before choosing a fix.
 
 ## Verified
+
+The [Docker workflow](https://github.com/Sanjeever/lxnt/actions/runs/50363141271) at `02087c5` started with an empty LXNT pipe session, pulled the three pinned manifests and ran the original commands with Docker CLI 27.5.1. Compose 2.40.1 then started Redis and nginx for access by service name from Alpine.
 
 The [push regression](https://github.com/Sanjeever/lxnt/actions/runs/50363693009) and [full CI](https://github.com/Sanjeever/lxnt/actions/runs/50363692982) passed at `d360ab5`. On both hosts, the project filters found two containers and one network before the Alpine checks and no resources after teardown. The [workflow](.github/workflows/docker-pull.yml) runs on relevant pushes to main and manual dispatch.
 

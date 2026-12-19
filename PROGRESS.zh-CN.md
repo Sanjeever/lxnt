@@ -2,14 +2,17 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**Windows x64 已通过[官方镜像路线图](docs/roadmap.zh-CN.md#官方镜像)的全部四个里程碑。** 在 `02087c5` 的 [Docker 工作流](https://github.com/Sanjeever/lxnt/actions/runs/50363141271)中，Docker CLI 27.5.1 从空的 LXNT 管道会话拉取三个固定清单，运行镜像原始命令。随后用 Compose 2.40.1 启动 Redis 和 nginx，从 Alpine 按服务名访问两者。
+**当前验收项 · 普通用户在 [Windows x64 上运行 Alpine](docs/roadmap.zh-CN.md#官方镜像)。** 四项应用行为检查均已成功运行。Windows 运行记录尚未证实宿主权限级别。Alpine 和 Redis 本地镜像对照还需核实来宾启动身份。
 
 ## 从这里接续
 
-1. 执行 `gh workflow run docker-pull.yml --ref main` 复现。保留[客户端工作流](docs/testing.zh-CN.md#docker-cli)和三组本地镜像布局对照的回归覆盖。
-2. 按[路线图](docs/roadmap.zh-CN.md#官方镜像)，从已有 Linux 项目的可复现失败中选择下一个缺口。后续工作负载尚未选定。
+1. 先看 [Alpine 对照](.github/workflows/official-alpine.yml)。[Windows 实测](https://github.com/Sanjeever/lxnt/actions/runs/50363138192)两次退出码分别为 37 和 0，与 Linux 一致。核查 Windows 进程有效访问令牌的证据。证据缺失时补采，并用未提权的普通账号重复相同输入。在 Redis、nginx 和 [Docker 工作流](.github/workflows/docker-pull.yml)中沿用该检查，保留已有回归覆盖。
+2. 本地 [Alpine](test/reference/official-alpine.sh) 和 [Redis](test/reference/official-redis.sh) 命令均未传入 `--image-user`。镜像用户为空时，[本地加载](internal/oci/process.go)默认用来宾 1000:1000，[Hub 拉取](internal/oci/hub.go)遵循镜像身份。核对固定镜像的 Linux 配置，保留现有运行，增加带 `--image-user` 的本地对照。如有差异，保留首个失败。此前 Docker CLI 的结果单独记录。
+3. 四项验收证据齐全后，建立 [PostgreSQL 与 Adminer 对照](docs/roadmap.zh-CN.md#现有项目)。两端均暂无运行记录。两个固定镜像各自的压缩层总量都超过当前 [32 MiB 上限](internal/oci/layout.go)，[会话实现](internal/dockerapi/session.go)也拒绝在私有网络中发布宿主端口。这些是代码推断。取得 Windows 实际首个失败后再决定修复内容。
 
 ## 已验证
+
+在 `02087c5` 的 [Docker 工作流](https://github.com/Sanjeever/lxnt/actions/runs/50363141271)中，Docker CLI 27.5.1 从空的 LXNT 管道会话拉取三个固定清单，运行镜像原始命令。随后用 Compose 2.40.1 启动 Redis 和 nginx，从 Alpine 按服务名访问两者。
 
 `d360ab5` 的[推送回归](https://github.com/Sanjeever/lxnt/actions/runs/50363693009)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50363692982)均通过。两端按项目标签筛选，在 Alpine 访问服务前均查到两个容器和一个网络，清理后均为空。[工作流](.github/workflows/docker-pull.yml)随 main 相关推送执行，也可手动触发。
 

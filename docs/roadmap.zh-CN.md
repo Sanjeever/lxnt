@@ -28,7 +28,25 @@ cat /tmp/lxnt-check
 exit 37
 ```
 
-保留已有工作负载的回归测试。完成这些里程碑后，依据[项目愿景](vision.zh-CN.md)，从现有 Linux 项目可复现的失败中选择下一项兼容性目标。分发与集成阻碍实际工作流时再继续推进。
+保留已有工作负载的回归测试。分发与集成阻碍当前工作流时再继续推进。
+
+## 现有项目
+
+四项官方镜像验收通过后，在[相同产品约束](vision.zh-CN.md)下复现已有 Linux 项目。先取得 Linux 结果，再根据 Windows 上首个可复现的差异决定下一项修复。持续推进到完整用户操作通过，再按[选题规则](../AGENTS.zh-CN.md#持续开发中的任务选择)接续下一个项目。
+
+首个对照项目采用 Docker 维护的 [PostgreSQL 与 Adminer Compose 项目](https://github.com/docker-library/docs/blob/62b61480e2ee79e7e000a41a00a1700ba98f5286/postgres/compose.yaml)。宿主访问 Web 应用，应用再通过 Compose 网络访问数据库。此前的 Alpine 探针从网络内部访问两个相互独立的服务。
+
+用原版 Docker CLI 和 Compose 运行未经修改的上游文件。两端各用隔离的测试镜像库，按下列官方 `linux/amd64` 清单摘要拉取镜像，再按上游文件中的名称添加本地标签。核实实际使用的镜像。启动前配置测试引擎，将端口发布限制在回环地址。遵守[安全边界](security.zh-CN.md)，使用一次性测试数据。
+
+| 服务 | 镜像版本 | 清单摘要 |
+| --- | --- | --- |
+| `db` | postgres 19.0 | `sha256:daf0de86e8e4383cbd4ed02785a77d0e86968feb0610c6e928720394a5d1f372` |
+| `adminer` | adminer 6.3.2 | `sha256:ef2a70227480e583703dd78f3b2bdc47d2a74053599c3110e36e11c889028248` |
+
+1. 从空数据目录执行 `docker compose up -d --pull never`，由原始入口初始化 PostgreSQL。保留环境变量、共享内存设置、重启策略和端口映射。
+2. 从宿主访问 `127.0.0.1:8080` 上的 Adminer，登录地址为 `db` 的 PostgreSQL，通过 Adminer 提交一行可区分的记录并读回。看到登录页或直接执行 SQL 均不足以证明这条链路可用。
+3. 执行 `docker compose restart db`，通过 Adminer 重新连接，在再次写入前读回已提交的记录。此步骤验证同一容器重启。另行报告替换容器和崩溃恢复的结果。
+4. 核对两个服务的日志。执行 `docker compose down -v`，确认项目容器、网络及挂载的匿名卷已移除，宿主端口可复用。
 
 ## 原型阶段
 

@@ -14,6 +14,8 @@ Detect the development host at session start and follow the [host checks](docs/d
 
 Start from the earliest unmet roadmap check. If the target has no comparable run, establish it. Otherwise pursue the first reproducible failure, a critical feasibility question or a necessary underlying capability. Keep going across fixes and [milestones](docs/roadmap.md#official-images) within the authorized scope.
 
+Carry the same user workflow across sessions. Recover it from the [roadmap](docs/roadmap.md#existing-projects), the last failing run and the reference inputs even if the handoff omits it. A smaller reproducer, a new session or a blocked CI job leaves the original check open. Replacing an unfinished target or removing a failing step changes acceptance and requires explicit user authorization.
+
 Prioritize required CI failures and confirmed regressions in correctness, security or core functionality. For a regression, identify the previously working behavior and evidence of its failure now. A new compatibility request does not qualify. Return to the interrupted check after repair.
 
 Apply three questions to every choice, including subtasks and work during waits.
@@ -23,6 +25,8 @@ Apply three questions to every choice, including subtasks and work during waits.
 - Is there a more direct fix or experiment? Prefer the one that changes what the workload can do or settles the decision.
 
 Difficulty, duration, uncertain success, awkward testing and lack of a near-term commit never lower priority. Avoid expanding compatibility for future workloads. Defer SDK, IDE, desktop, Docker API, packaging and distribution work unless required by the current check. Optimize only against a measured obstacle.
+
+When the roadmap leaves the next project open, choose an existing upstream workflow for its value to a Windows developer. Prefer one that combines capabilities tested only in isolation or exposes a known product limitation. Explain which real operation the last success still cannot establish. Do not screen projects by how much LXNT already supports or how soon they might pass. [Fix the inputs and expected outcome](docs/development.md#establish-the-reference) before adapting LXNT.
 
 ## What counts as progress
 
