@@ -7,6 +7,8 @@ image=docker.io/library/redis@$digest
 ref=.tmp/official-redis
 echo "$image"
 mkdir -p .tmp
+client_command=(go run test/reference/redis-client.go)
+if [[ -n ${LXNT_REDIS_CLIENT:-} ]]; then client_command=("$LXNT_REDIS_CLIENT"); fi
 case "${1:-}" in
   linux|docker)
     if [[ $1 == linux ]]; then
@@ -22,7 +24,7 @@ case "${1:-}" in
       out=$(mktemp -d .tmp/docker-redis-XXXXXX)
       export MSYS_NO_PATHCONV=1
     fi
-    docker image inspect "$image" | jq '.[0].Config | {Entrypoint,Cmd,WorkingDir,Volumes,User,Env}'
+    docker image inspect "$image" | jq -e '.[0].Config | {Entrypoint,Cmd,WorkingDir,Volumes,User,Env}'
     volume=$(docker volume create)
     state=lxnt-redis-$volume
     cli=docker
@@ -30,13 +32,20 @@ case "${1:-}" in
     run=(docker run --name "$state" -p 127.0.0.1:16379:6379 -v "$volume:/data" "$image")
     ;;
   lxnt)
+    if [[ $# == 1 ]]; then
+      bash "$0" lxnt default
+      exec bash "$0" lxnt --image-user
+    fi
     mkdir -p .tmp/lxnt-redis
     out=$(mktemp -d .tmp/lxnt-redis/run-XXXXXX)
     state=$out/state
-    cli=$out/lxnt.exe
-    trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$cli"' EXIT
-    CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt
-    run=("$cli" run --state "$state" --volume "$out/volume" --publish 16379:6379
+    cli=${LXNT_CLI:-$out/lxnt.exe}
+    trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -f "$out/lxnt.exe"' EXIT
+    if [[ -z ${LXNT_CLI:-} ]]; then CGO_ENABLED=0 go build -o "$cli" ./cmd/lxnt; fi
+    echo "Guest identity: $2"
+    run=("$cli" run)
+    if [[ $2 == --image-user ]]; then run+=(--image-user); else test "$2" = default; fi
+    run+=(--state "$state" --volume "$out/volume" --publish 16379:6379
          --instructions 100000000 --digest "$digest" "$ref/image")
     ;;
   *) echo "Usage: $0 linux|lxnt|docker" >&2; exit 2 ;;
@@ -59,7 +68,7 @@ for phase in save recover; do
   client=1
   if [[ $ready == 1 ]]; then
     client=0
-    go run test/reference/redis-client.go "$phase" | tee "$base.replies" || client=$?
+    "${client_command[@]}" "$phase" | tee "$base.replies" || client=$?
   fi
   if [[ $client != 0 ]] && kill -0 "$pid" 2>/dev/null; then
     echo "Redis readiness or client failure" >&2

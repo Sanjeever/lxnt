@@ -8,6 +8,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-redis.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-redis.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-redis.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-redis.yml'
   workflow_dispatch:
@@ -60,9 +62,9 @@ jobs:
         with:
           name: official-redis
           path: .tmp/official-redis
-      - name: Compare Redis on Windows with Linux
-        shell: bash
-        run: bash test/reference/official-redis.sh lxnt
+      - name: Compare Redis save and recovery as a standard Windows user
+        shell: pwsh
+        run: ./test/ordinary-user.ps1 -RedisClient -Command test/reference/official-redis.sh,lxnt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || failure()
         with:

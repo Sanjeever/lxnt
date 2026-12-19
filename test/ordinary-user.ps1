@@ -1,5 +1,5 @@
 # 在一次性 Windows runner 上准备普通账户。来宾程序和客户端共用该账户。
-param([Parameter(Mandatory)][string[]]$Command)
+param([Parameter(Mandatory)][string[]]$Command, [switch]$RedisClient)
 
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub runner' }
@@ -23,6 +23,11 @@ foreach ($key in 'SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT', 'COMPUTERNAME') {
 $start.Environment['PATH'] = "$gitRoot\usr\bin;$gitRoot\mingw64\bin;$env:PATH"
 foreach ($key in 'HOME', 'USERPROFILE', 'TEMP', 'TMP') { $start.Environment[$key] = $work }
 $start.Environment['LXNT_CLI'] = '.tmp/lxnt.exe'
+if ($RedisClient) {
+    go build -o .tmp/redis-client.exe ./test/reference/redis-client.go
+    if ($LASTEXITCODE) { throw 'Redis client build failed' }
+    $start.Environment['LXNT_REDIS_CLIENT'] = '.tmp/redis-client.exe'
+}
 $start.Domain = $env:COMPUTERNAME
 $start.UserName = 'lxnt-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $start.Password = ConvertTo-SecureString ("Aa1!" + [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))) -AsPlainText -Force

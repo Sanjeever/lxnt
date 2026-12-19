@@ -55,6 +55,8 @@ Alpine 脚本保留默认来宾 1000:1000 的测试，再用 `--image-user` 以�
 
 ## 在 Windows 上验证官方 Redis
 
+Windows 作业在同一临时普通账户下运行两个容器。脚本完成默认来宾测试后，用 `--image-user` 和新卷重复验证。单独复现第二组可执行 `bash test/reference/official-redis.sh lxnt --image-user`。
+
 [Redis 对照工作流](../.github/workflows/official-redis.yml)在推送到 main 或提交 PR 时检查 Go 代码、模块文件、Git 属性、对照脚本及其工作流的变更。手动触发时执行 `gh workflow run official-redis.yml --ref main`。
 
 [脚本](../test/reference/official-redis.sh)使用官方 Redis 7.2.11 Alpine 的 linux/amd64 清单、原始启动配置和独立卷。两端都需要回环端口 16379 空闲。[宿主客户端](../test/reference/redis-client.go)检查 SET、GET、SAVE 和 SHUTDOWN NOSAVE。写入未保存的新值后，在同一端口启动替代容器，必须读回已保存的值。每次运行都检查就绪、退出码 0 和移除结果。保存的日志须与进程输出流一致，并包含停机记录和对应的保存或恢复一个键的记录。
