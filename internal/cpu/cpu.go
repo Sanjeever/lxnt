@@ -176,7 +176,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
+			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR, x86asm.BTS:
 				prefix++
 			}
 		}
@@ -185,7 +185,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
-			case x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
+			case x86asm.CBW, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
 				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
@@ -323,6 +323,8 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RDX] = uint64(uint32(int32(c.Regs[RAX]) >> 31))
 		case x86asm.CQO:
 			c.Regs[RDX] = uint64(int64(c.Regs[RAX]) >> 63)
+		case x86asm.CBW:
+			c.Regs[RAX] = c.Regs[RAX]&^0xffff | uint64(uint16(int16(int8(c.Regs[RAX]))))
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
 		case x86asm.DIV:

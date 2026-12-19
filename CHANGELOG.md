@@ -6,6 +6,8 @@
 
 ### Added
 
+- Execute CBW and locked BTS with an immediate bit index during PostgreSQL bootstrap.
+
 - Let a single-threaded guest process wait for another process to write to a pipe or close the last writer.
 
 - Set a per-container writable file budget with `--writable-mib` in pull sessions. The default is 16 MiB and the maximum is 32 MiB.

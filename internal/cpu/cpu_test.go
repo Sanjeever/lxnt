@@ -12,6 +12,19 @@ import (
 
 type code []byte
 
+func TestCBW(t *testing.T) {
+	const upper = 0xabcd012345670000
+	for _, tc := range []struct{ before, after uint64 }{
+		{0xff00, 0}, {0x807f, 0x7f}, {0x0080, 0xff80}, {0x11ff, 0xffff},
+	} {
+		c := New(code{0x66, 0x98, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.flags = upper|tc.before, 0x247
+		if err := c.Run(); err != nil || c.Regs[RAX] != upper|tc.after || c.flags != 0x247 {
+			t.Fatalf("cbw %#x: %#x, flags %#x, %v", tc.before, c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func (b code) Read(addr uint64, dst []byte) error {
 	if addr > uint64(len(b)) || uint64(len(dst)) > uint64(len(b))-addr {
 		return io.EOF
@@ -1135,6 +1148,24 @@ func TestBitComplement(t *testing.T) {
 		if err := c.Run(); err != nil || c.Regs[RBX] != tc.want || c.flags&1 != tc.carry {
 			t.Errorf("btc %+v: %x flags %x, %v", tc, c.Regs[RBX], c.flags, err)
 		}
+	}
+}
+
+func TestLockedBitSet(t *testing.T) {
+	b := make(code, 24)
+	copy(b, code{0xf0, 0x0f, 0xba, 0x6b, 4, 29, 0x0f, 5})
+	binary.LittleEndian.PutUint64(b[16:], 0x123400000007)
+	for _, carry := range []uint64{0, 1} {
+		c := New(b, 0, 0, 2)
+		c.Regs[RBX], c.flags = 12, 0x247^carry
+		if err := c.Run(); err != nil || binary.LittleEndian.Uint64(b[16:]) != 0x123420000007 || c.flags != 0x246|carry {
+			t.Fatalf("locked bts: %x, %#x, %v", b, c.flags, err)
+		}
+	}
+	c := New(readOnly{b}, 0, 0, 1)
+	c.Regs[RBX] = 12
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.flags != 0x202 || c.IP != 0 {
+		t.Fatalf("read-only bts: %#x, %v", c.flags, err)
 	}
 }
 
