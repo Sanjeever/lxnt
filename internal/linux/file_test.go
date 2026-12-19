@@ -111,6 +111,33 @@ func TestPositionedWrite(t *testing.T) {
 	}
 }
 
+func TestFileSeek(t *testing.T) {
+	mem := data("passwd\x00--")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "passwd", Data: []byte("root")}})
+	if task.open(0, 0, 0) != 3 || task.dup2(3, 4) != 4 || task.open(0, 0, 0) != 5 {
+		t.Fatal("open")
+	}
+	for _, tc := range []struct {
+		fd     uint64
+		offset int64
+		whence uint64
+		want   int64
+	}{
+		{3, 0, 0, 0}, {3, -1, 2, 3}, {4, -2, 1, 1}, {5, 0, 1, 0},
+		{4, -2, 1, einval}, {3, 0, 3, enosys}, {3, 0, 1, 1}, {4, 1 << 40, 0, 1 << 40},
+		{3, 1<<63 - 1, 1, einval}, {4, 0, 1, 1 << 40}, {3, 0, 0, 0}, {6, 0, 0, ebadf}, {1, 0, 0, -29},
+	} {
+		r := cpu.Registers{cpu.RAX: 8, cpu.RDI: tc.fd, cpu.RSI: uint64(tc.offset), cpu.RDX: tc.whence}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("lseek %+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if n, err := task.read(4, 7, 2); n != 2 || err != nil || string(mem[7:]) != "ro" || task.fds[3].cursor != 2 || task.fds[5].cursor != 0 {
+		t.Fatalf("read after seek: %q %v", mem[7:], err)
+	}
+}
+
 func TestPositionedRead(t *testing.T) {
 	mem := make(data, 32)
 	copy(mem, "config\x00")

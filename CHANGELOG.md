@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support 64-bit seeks on regular guest files, including rewinding the image's account database.
+
 - Let guest programs read wall time through `time` and `gettimeofday`.
 
 - Support COMISS, CVTTSS2SI and CVTSD2SS in the interpreter for scalar comparisons and conversions in GNU find.

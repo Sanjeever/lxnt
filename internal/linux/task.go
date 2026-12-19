@@ -20,6 +20,7 @@ const (
 	sysFstat         = 5
 	sysLstat         = 6
 	sysPoll          = 7
+	sysLseek         = 8
 	sysMmap          = 9
 	sysMprotect      = 10
 	sysMunmap        = 11
@@ -456,6 +457,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysClose:
 		complete(r, t.close(uint32(c.args[0])))
+	case sysLseek:
+		complete(r, t.seek(uint32(c.args[0]), int64(c.args[1]), uint32(c.args[2])))
 	case sysBrk:
 		complete(r, int64(t.Memory.Brk(c.args[0])))
 	case sysMmap:
@@ -658,7 +661,7 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
-	pos := uint64(entry.cursor)
+	pos := entry.cursor
 	var raw [8]byte
 	if offset != 0 {
 		if t.Memory.Read(offset, raw[:]) != nil || t.Memory.WritablePrefix(offset, len(raw)) != len(raw) {
@@ -678,7 +681,7 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 		return 0, fmt.Errorf("sendfile to guest fd %d: %w", out, err)
 	}
 	if offset == 0 {
-		entry.cursor += uint32(written)
+		entry.cursor += uint64(written)
 	} else {
 		binary.LittleEndian.PutUint64(raw[:], pos+uint64(written))
 		if t.Memory.Write(offset, raw[:]) != nil {
@@ -717,9 +720,9 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	}
 	if kind == fileFD {
 		entry := &t.fds[fd]
-		n, err := t.pread(fd, addr, count, uint64(entry.cursor))
+		n, err := t.pread(fd, addr, count, entry.cursor)
 		if n > 0 {
-			entry.cursor += uint32(n)
+			entry.cursor += uint64(n)
 		}
 		return n, err
 	}

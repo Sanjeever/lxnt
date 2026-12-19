@@ -354,8 +354,53 @@ func (f *File) CanMountOver() bool {
 	return !f.Directory && f.Link == "" && f.HardLink == nil && !f.Executable && f.Text == nil && f.Mode&0o6000 == 0 && f.Source == nil && !f.Created
 }
 
+const espipe = -29
+
+func (t *Task) seek(fd uint32, offset int64, whence uint32) int64 {
+	switch t.descriptor(fd) {
+	case closedFD:
+		return ebadf
+	case fileFD:
+	case rootFD:
+		return enosys
+	default:
+		return espipe
+	}
+	entry := t.fds[fd]
+	f := &t.Files[entry.node-1]
+	if f.nullDevice {
+		return 0
+	}
+	var base int64
+	switch whence {
+	case io.SeekStart:
+	case io.SeekCurrent:
+		base = int64(entry.cursor)
+	case io.SeekEnd:
+		base = int64(len(f.Data))
+		if f.Source != nil {
+			size, err := f.Source.Size()
+			if err != nil {
+				const eio = -5
+				return eio
+			}
+			base = size
+		}
+	case 3, 4:
+		return enosys // SEEK_DATA、SEEK_HOLE
+	default:
+		return einval
+	}
+	// 非负基址加有符号偏移，正向溢出也落在负数区间。
+	pos := base + offset
+	if pos < 0 {
+		return einval
+	}
+	entry.cursor = uint64(pos)
+	return pos
+}
+
 func (t *Task) positionedFile(fd uint32, offset uint64) (*openFile, int64) {
-	const espipe = -29
 	kind := t.descriptor(fd)
 	if kind == closedFD {
 		return nil, ebadf
@@ -392,7 +437,7 @@ func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
 	if offset >= uint64(limit) && entry.flags&appendFlag == 0 {
 		return enospc
 	}
-	local := openFile{node: entry.node, flags: entry.flags, cursor: uint32(offset)}
+	local := openFile{node: entry.node, flags: entry.flags, cursor: offset}
 	return t.writeFile(&local, []buffer{{addr, count}})
 }
 
@@ -469,7 +514,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 			copy(f.Data[at:], t.buf[:n])
 			t.FilesChanged = t.FilesChanged || f.Name != ""
 			at += n
-			entry.cursor = uint32(at)
+			entry.cursor = uint64(at)
 			done += int64(n)
 			v.addr += uint64(n)
 			v.size -= uint64(n)

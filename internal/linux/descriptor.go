@@ -48,7 +48,7 @@ type fdEntry struct {
 type openFile struct {
 	kind      descriptor
 	node      uint16
-	cursor    uint32
+	cursor    uint64
 	flags     uint32
 	pipe      *pipe
 	epoll     *eventSet
@@ -350,7 +350,7 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 				entry.cursor++
 				continue
 			}
-			ino, kind = uint64(entry.cursor), 8
+			ino, kind = entry.cursor, 8
 			if f.HardLink != nil {
 				ino = f.HardLink.Inode
 			}
@@ -371,7 +371,7 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 		}
 		clear(record)
 		binary.LittleEndian.PutUint64(record, ino)
-		binary.LittleEndian.PutUint64(record[8:], uint64(entry.cursor)+1)
+		binary.LittleEndian.PutUint64(record[8:], entry.cursor+1)
 		binary.LittleEndian.PutUint16(record[16:], uint16(len(record)))
 		record[18] = kind
 		copy(record[19:], name)

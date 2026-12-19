@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持来宾普通文件的 64 位定位，允许程序回到镜像账户文件开头重新读取。
+
 - 支持来宾程序通过 `time` 和 `gettimeofday` 读取实时时钟。
 
 - 解释器支持 GNU find 使用的标量比较和转换指令 COMISS、CVTTSS2SI 和 CVTSD2SS。
