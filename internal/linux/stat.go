@@ -226,6 +226,56 @@ func (t *Task) uname(out uint64) int64 {
 	return 0
 }
 
+func (t *Task) readlink(addr, buf uint64, size int32) int64 {
+	if size <= 0 {
+		return einval
+	}
+	node, _, errno := t.lookupPath(addr, false)
+	if errno != 0 {
+		return errno
+	}
+	if node == 0 || t.Files[node-1].Link == "" {
+		return einval
+	}
+	target := t.Files[node-1].Link
+	n := min(len(target), int(size))
+	if err := t.Memory.Write(buf, []byte(target[:n])); err != nil {
+		return efault
+	}
+	return int64(n)
+}
+
+func (t *Task) access(addr uint64, mode uint32) int64 {
+	if mode&^7 != 0 {
+		return einval
+	}
+	node, _, errno := t.lookup(addr)
+	if errno != 0 || mode == 0 {
+		return errno
+	}
+	if node == 0 {
+		if mode&2 != 0 && t.uid != t.rootOwner.UID {
+			return eacces
+		}
+		return 0
+	}
+	f := &t.Files[node-1]
+	perm := f.access(t.Identity())
+	if !f.Directory {
+		// 与 open 和 execve 共用镜像只读限制和执行授权。
+		if !f.Created && !f.nullDevice {
+			perm &^= 2
+		}
+		if !f.Executable {
+			perm &^= 1
+		}
+	}
+	if mode&^perm != 0 {
+		return eacces
+	}
+	return 0
+}
+
 func (t *Task) lstat(addr, out uint64) int64 {
 	node, _, errno := t.lookupPath(addr, false)
 	if errno != 0 {

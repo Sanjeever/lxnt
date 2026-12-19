@@ -38,6 +38,25 @@ _start:
     jne fail
     cmp %ebx, 28(%rdx)
     jne fail
+    mov $262, %eax
+    mov $0x800, %r10d
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $040700, 24(%rdx)
+    jne fail
+    mov $21, %eax
+    lea path(%rip), %rdi
+    mov $7, %esi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $89, %eax
+    lea info(%rip), %rsi
+    mov $32, %edx
+    syscall
+    cmp $-22, %rax
+    jne fail
     xor %edi, %edi
     jmp finish
 fail:

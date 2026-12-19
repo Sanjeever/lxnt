@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support guest path checks with `access`, `readlink` and `newfstatat` with AT_NO_AUTOMOUNT.
+
 - Set a cumulative process creation budget with `api --pipe --forks <count> --allow-pull ...`. The default is 16 and the maximum is 32. Up to 16 descendants can run at once.
 
 - Support PSHUFLW in guest startup code and let musl read the interpreter's default rounding mode through STMXCSR.

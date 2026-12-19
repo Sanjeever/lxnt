@@ -47,6 +47,7 @@
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件和流套接字的数据读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
+| `access` | 21 | 按来宾身份和文件运行时权限检查路径是否存在及能否读、写或执行。 |
 | `pipe`、`pipe2` | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的非阻塞写入原子完成或返回 EAGAIN。读完缓冲数据后返回 EOF。遇到阻塞操作或需要投递 SIGPIPE 的写入时，停止执行并报告诊断。 |
 | `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
@@ -73,7 +74,8 @@
 | `chdir`、[`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80、81 | 按路径或已打开的目录描述符进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
-| [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾临时目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
+| `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
+| [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾创建的目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | UID 0 的来宾线程可修改自己的身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
@@ -92,7 +94,7 @@
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 | `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |
-| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志可为零或 AT_SYMLINK_NOFOLLOW。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
+| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 设置来宾创建的目录的属主和权限。修改属主时要求标志为零。权限可包含 sticky 和 setgid 位。导入目录保持只读。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 

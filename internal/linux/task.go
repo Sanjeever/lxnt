@@ -33,6 +33,7 @@ const (
 	sysPwrite64      = 18
 	sysReadv         = 19
 	sysWritev        = 20
+	sysAccess        = 21
 	sysPipe          = 22
 	sysDup           = 32
 	sysDup2          = 33
@@ -66,6 +67,7 @@ const (
 	sysFchdir        = 81
 	sysRename        = 82
 	sysMkdir         = 83
+	sysReadlink      = 89
 	sysChown         = 92
 	sysGettimeofday  = 96
 	sysGetrlimit     = 97
@@ -348,11 +350,14 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.sigprocmask(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysStat:
 		complete(r, t.stat(c.args[0], c.args[1]))
+	case sysAccess:
+		complete(r, t.access(c.args[0], uint32(c.args[1])))
 	case sysNewfstatat:
 		const atSymlinkNoFollow = 0x100
-		if int32(c.args[0]) != -100 || c.args[3]&^atSymlinkNoFollow != 0 {
+		const atNoAutomount = 0x800 // 来宾目录树没有自动挂载点。
+		if int32(c.args[0]) != -100 || c.args[3]&^(atSymlinkNoFollow|atNoAutomount) != 0 {
 			complete(r, enosys)
-		} else if c.args[3] == atSymlinkNoFollow {
+		} else if c.args[3]&atSymlinkNoFollow != 0 {
 			complete(r, t.lstat(c.args[1], c.args[2]))
 		} else {
 			complete(r, t.stat(c.args[1], c.args[2]))
@@ -399,6 +404,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.fchdir(uint32(c.args[0])))
 	case sysMkdir:
 		complete(r, t.mkdir(c.args[0], uint32(c.args[1])))
+	case sysReadlink:
+		complete(r, t.readlink(c.args[0], c.args[1], int32(c.args[2])))
 	case sysChown:
 		complete(r, t.chown(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysFchownat:

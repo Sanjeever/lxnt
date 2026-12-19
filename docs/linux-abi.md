@@ -47,6 +47,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | Write to a writable guest file at a nonnegative offset without moving the shared cursor. O_APPEND forces a write at EOF. |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files and stream sockets into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
+| `access` | 21 | Check existence and read, write or execute permission using the guest identity and the file's runtime permissions. |
 | `pipe`, `pipe2` | 22, 293 | Allocate a 64 KiB guest FIFO. Support O_CLOEXEC and O_NONBLOCK. Nonblocking writes up to 4096 bytes complete atomically or return EAGAIN. Reads drain buffered data before EOF. Blocking operations and writes requiring SIGPIPE stop execution with a diagnostic. |
 | `dup`, `dup2` | 32, 33 | Share the open file offset and status flags. Replacing a different descriptor clears its FD_CLOEXEC bit. |
 | `getpid` | 39 | Each invocation starts a fresh guest process space with PID 1. |
@@ -73,7 +74,8 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `chdir`, [`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80, 81 | Enter a searchable guest directory by path or by open directory descriptor. Children inherit the directory on fork and keep it across exec. |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | Create a guest directory with umask 0022. Inherit a setgid parent's group and setgid bit. Image volumes persist nested directories. A guest-root volume supports direct files only. |
-| [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of temporary guest directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
+| `readlink` | 89 | Return the stored guest symlink target, truncated to the supplied byte count without a terminator. Non-links return EINVAL. |
+| [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of guest-created directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | A guest thread with UID 0 can change its own IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
@@ -92,7 +94,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 | `tgkill` | 234 | Signal a thread in the same guest process. A second pending real-time signal of the same number returns EAGAIN. A caught signal can interrupt a futex wait with EINTR. |
-| `openat`, `newfstatat` | 257, 262 | AT_FDCWD uses guest path resolution. [Directory opens](../test/reference/probes/directory-fd.s) support O_NOFOLLOW and O_NOCTTY. O_NOFOLLOW rejects a final symlink. The stat flags can be zero or AT_SYMLINK_NOFOLLOW. After a guest execve, stat on `/proc/self/exe` reports the current guest executable's metadata, including setuid and setgid bits. |
+| `openat`, `newfstatat` | 257, 262 | AT_FDCWD uses guest path resolution. [Directory opens](../test/reference/probes/directory-fd.s) support O_NOFOLLOW and O_NOCTTY. O_NOFOLLOW rejects a final symlink. The stat flags allow AT_SYMLINK_NOFOLLOW and AT_NO_AUTOMOUNT. After a guest execve, stat on `/proc/self/exe` reports the current guest executable's metadata, including setuid and setgid bits. |
 | [`fchownat`, `fchmodat`](../test/reference/probes/directory-mode.s) | 260, 268 | Set ownership and mode on guest-created directories through AT_FDCWD. The ownership flags must be zero. The mode can include sticky and setgid bits. Imported directories remain read-only. |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | Fill up to 32 KiB of writable guest memory from Go's `crypto/rand` per call. Accept flags 0 or GRND_NONBLOCK. GRND_RANDOM and GRND_INSECURE remain unsupported. |
 

@@ -38,6 +38,56 @@ func TestStatCurrentExecutable(t *testing.T) {
 	}
 }
 
+func TestGuestReadlink(t *testing.T) {
+	mem := make(data, 64)
+	copy(mem, "link\x00dir\x00missing\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "dir", Directory: true}, {Name: "link", Link: "../dir"}})
+	for _, tc := range []struct {
+		path, buf, size uint64
+		want            int64
+	}{
+		{0, 32, 0, einval}, {5, 32, 8, einval}, {9, 32, 8, enoent}, {0, 62, 6, efault}, {0, 32, 3, 3}, {0, 32, 16, 6},
+	} {
+		r := cpu.Registers{cpu.RAX: 89, cpu.RDI: tc.path, cpu.RSI: tc.buf, cpu.RDX: tc.size}
+		copy(mem[32:], "XXXXXXXX")
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("readlink %+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+		if n := tc.want; n > 0 && (string(mem[32:32+n]) != "../dir"[:n] || mem[32+n] != 'X') {
+			t.Fatalf("readlink wrote %q", mem[32:40])
+		}
+	}
+}
+
+func TestGuestAccess(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "tool", Mode: 0755, Owner: &Owner{}, Executable: true},
+		{Name: "link", Link: "tool"},
+		{Name: "restricted", Mode: 0600, Owner: &Owner{}},
+		{Name: "setid", Mode: 04755, Owner: &Owner{}},
+		{Name: "private", Directory: true, Mode: 0700, Owner: &Owner{}},
+		{Name: "writable", Mode: 0600, Created: true},
+	})
+	for _, tc := range []struct {
+		path string
+		mode uint64
+		want int64
+	}{
+		{"tool", 5, 0}, {"link", 1, 0}, {"tool", 2, eacces}, {"restricted", 0, 0}, {"restricted", 4, eacces},
+		{"private/child", 0, eacces}, {"missing", 0, enoent}, {"tool", 8, einval}, {"setid", 1, eacces},
+		{"writable", 6, 0}, {"writable", 1, eacces}, {"/", 5, 0},
+	} {
+		copy(mem, tc.path+"\x00")
+		r := cpu.Registers{cpu.RAX: 21, cpu.RDI: 0, cpu.RSI: tc.mode}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("access %+v = %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+}
+
 func TestStatAtNoFollow(t *testing.T) {
 	mem := make(data, 256)
 	copy(mem, "link\x00")
@@ -46,7 +96,7 @@ func TestStatAtNoFollow(t *testing.T) {
 	for _, tc := range []struct {
 		flags uint64
 		kind  uint32
-	}{{0, 040000}, {0x100, 0120000}} {
+	}{{0, 040000}, {0x100, 0120000}, {0x800, 040000}, {0x900, 0120000}} {
 		r := cpu.Registers{cpu.RAX: 262, cpu.RDI: 0xffffff9c, cpu.RSI: 0, cpu.RDX: 64, cpu.R10: tc.flags}
 		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != 0 || binary.LittleEndian.Uint32(mem[88:])&0170000 != tc.kind {
 			t.Fatalf("newfstatat flags %#x: %d %v", tc.flags, int64(r[cpu.RAX]), err)

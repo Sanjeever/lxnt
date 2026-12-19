@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持来宾通过 `access`、`readlink` 和带 AT_NO_AUTOMOUNT 的 `newfstatat` 检查路径。
+
 - 通过 `api --pipe --forks <次数> --allow-pull ...` 设置累计创建进程次数。默认 16 次，最多 32 次，同时存活的后代最多 16 个。
 
 - 支持来宾启动代码中的 PSHUFLW，并允许 musl 通过 STMXCSR 读取解释器的默认舍入模式。
