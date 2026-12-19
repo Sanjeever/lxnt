@@ -3,6 +3,7 @@ package oci
 import (
 	"archive/tar"
 	"bytes"
+	"debug/elf"
 	"fmt"
 	"io"
 	"math"
@@ -14,9 +15,9 @@ import (
 )
 
 type layerTree struct {
-	entries     map[string]linux.File // 来宾根目录下的合并文件表
-	owner       *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
-	retainSetID bool                  // Hub 拉取保留 set-ID 普通文件，禁止作为执行候选
+	entries map[string]linux.File // 来宾根目录下的合并文件表
+	owner   *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
+	hub     bool                  // 已授权的 Hub 清单，支持只读 set-ID 文件和共享库代码段
 }
 
 func (tree *layerTree) assemble(layers [][]byte) error {
@@ -103,7 +104,7 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 		allowed := int64(0o1777)
 		if h.Typeflag == tar.TypeDir {
 			allowed |= 0o2000
-		} else if tree.retainSetID && h.Typeflag == tar.TypeReg {
+		} else if tree.hub && h.Typeflag == tar.TypeReg {
 			allowed |= 0o6000
 		}
 		if h.Mode&^allowed != 0 || h.Uid < 0 || h.Uid > math.MaxUint32 || h.Gid < 0 || h.Gid > math.MaxUint32 {
@@ -117,6 +118,9 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 			f.Data = make([]byte, h.Size)
 			if _, err := io.ReadFull(tr, f.Data); err != nil {
 				return fmt.Errorf("read %q: %w", name, err)
+			}
+			if tree.hub && f.Mode&0o6111 == 0 {
+				f.Text = libraryText(f.Data)
 			}
 		case tar.TypeDir:
 			f.Directory = true
@@ -169,6 +173,49 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 		return fmt.Errorf("merged image exceeds guest root limits: %d/%d entries, %d/%d bytes", len(root), maxFiles, total, maxRootBytes)
 	}
 	return nil
+}
+
+// 只为含单个只读代码段的 x86-64 共享库授予映射权限，普通数据仍可按原权限读取。
+func libraryText(data []byte) *linux.TextRange {
+	if !bytes.HasPrefix(data, []byte(elf.ELFMAG)) {
+		return nil
+	}
+	f, err := elf.NewFile(bytes.NewReader(data))
+	if err != nil || f.Type != elf.ET_DYN || f.Machine != elf.EM_X86_64 || f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB {
+		return nil
+	}
+	var text *linux.TextRange
+	dynamic := false
+	size := uint64(len(data))
+	for _, p := range f.Progs {
+		switch p.Type {
+		case elf.PT_INTERP:
+			return nil
+		case elf.PT_DYNAMIC:
+			dynamic = p.Filesz > 0 && p.Off <= size && p.Filesz <= size-p.Off
+		case elf.PT_LOAD:
+			if p.Off > size || p.Filesz > size-p.Off || p.Filesz > p.Memsz || p.Off%4096 != p.Vaddr%4096 {
+				return nil
+			}
+			if p.Flags&elf.PF_X == 0 {
+				continue
+			}
+			if text != nil || p.Flags != elf.PF_R|elf.PF_X || p.Filesz == 0 {
+				return nil
+			}
+			text = &linux.TextRange{Start: p.Off &^ 4095, End: (p.Off + p.Filesz + 4095) &^ 4095}
+		}
+	}
+	if !dynamic || text == nil {
+		return nil
+	}
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_LOAD && p.Flags&elf.PF_W != 0 && p.Filesz != 0 &&
+			p.Off < text.End && p.Off+p.Filesz > text.Start {
+			return nil
+		}
+	}
+	return text
 }
 
 func validName(name string) bool {

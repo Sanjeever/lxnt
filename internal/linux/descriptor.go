@@ -16,11 +16,17 @@ type File struct {
 	Data       []byte       // 镜像快照或来宾文件内容
 	Source     ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable bool         // 文件可作为执行候选，仍需检查当前身份权限
+	Text       *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
 	Created    bool         // 来宾创建或持久卷恢复的可写普通文件
 	Mode       uint32       // 来宾权限和特殊模式位
 	nullDevice bool         // 读到 EOF 并丢弃写入的空设备
 	tempDir    bool         // 由本次运行创建、可变更归属的临时目录
 	shm        bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
+}
+
+type TextRange struct {
+	Start uint64 // 可执行段首个文件页的偏移
+	End   uint64 // 可执行段末页之后的偏移
 }
 
 type Owner struct {

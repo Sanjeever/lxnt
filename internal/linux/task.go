@@ -530,8 +530,14 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		if f.nullDevice {
 			return enodev
 		}
-		if entry.flags&3 == 1 || prot&4 != 0 && !f.canExecute(t.Identity()) {
+		if entry.flags&3 == 1 {
 			return eacces
+		}
+		if prot&4 != 0 && !f.canExecute(t.Identity()) {
+			text, offset := f.Text, args[5]
+			if text == nil || prot&2 != 0 || offset < text.Start || offset >= text.End || size > text.End-offset {
+				return eacces
+			}
 		}
 		if flags&^(fixed|denyWrite) != private || prot&^7 != 0 || f.Created || f.Source != nil {
 			return enosys

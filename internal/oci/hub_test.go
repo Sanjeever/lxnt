@@ -2,11 +2,13 @@ package oci
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
@@ -43,6 +45,61 @@ func pullLayers(t *testing.T, large bool, cmd string, layers ...[]byte) (*Proces
 	m.Config = add(v1.MediaTypeImageConfig, encode(t, config))
 	read := blobReader(func(id digest.Digest, _ int64) ([]byte, error) { return blobs[id], nil })
 	return read.pullManifest(encode(t, m), large)
+}
+
+func TestSharedObjectMapping(t *testing.T) {
+	z, err := zip.OpenReader("../../test/reference/elf.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	elf, err := fs.ReadFile(z, "interpreter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []int64{0644, 04644, 02644} {
+		base := layer(t, entry{"tool", "elf", 0755}, entry{"library", string(elf), mode})
+		p, err := pullLayers(t, false, "/tool", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Identity.Executable(p.CWD, p.Files, "/library"); err == nil {
+			t.Fatal("executed a library without execute permission")
+		}
+		if p.Files[0].Name != "library" || p.Files[0].CanMountOver() {
+			t.Fatal("allowed replacement of a library or set-ID file")
+		}
+		mem := new(loader.Memory)
+		addr, ok := mem.MapAnonymous(0, 4096, true, true, false)
+		if !ok || mem.Write(addr, []byte("/library\x00")) != nil {
+			t.Fatal("map library path")
+		}
+		task := linux.NewTaskAs(mem, io.Discard, io.Discard, p.Identity)
+		task.LoadFiles(p.Files)
+		r := cpu.Registers{cpu.RAX: 2, cpu.RDI: addr}
+		if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 3 {
+			t.Fatalf("open library: %d %v", r[cpu.RAX], err)
+		}
+		for _, tc := range []struct{ off, size, prot uint64 }{
+			{4096, 4096, 5}, {4096, 4096, 7}, {4096, 4097, 5}, {0, 4096, 5}, {8192, 4096, 5}, {4096, ^uint64(0), 5},
+		} {
+			r = cpu.Registers{cpu.RAX: 9, cpu.RSI: tc.size, cpu.RDX: tc.prot, cpu.R10: 0x802, cpu.R8: 3, cpu.R9: tc.off}
+			if _, _, err := task.Handle(&r); err != nil {
+				t.Fatal(err)
+			}
+			got := int64(r[cpu.RAX])
+			if mode != 0644 || tc.off != 4096 || tc.prot != 5 || tc.size != 4096 {
+				if got != -13 {
+					t.Fatalf("mode %o mmap %+v = %d, want EACCES", mode, tc, got)
+				}
+				continue
+			}
+			var buf [8]byte
+			if n, err := mem.Fetch(uint64(got), buf[:]); got < 0 || err != nil || n != 8 || !bytes.Equal(buf[:], elf[4096:4104]) {
+				t.Fatalf("executable text mapping = %d, fetch %d %v", got, n, err)
+			}
+		}
+	}
 }
 
 func TestHubEntryBudget(t *testing.T) {

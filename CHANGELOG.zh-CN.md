@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持从已校验且无文件执行位的 Docker Hub 共享库加载只读可执行代码页。
+
 - 使用默认 MXCSR 时，可通过 FXSAVE 和 FXRSTOR 保存和恢复解释器的 x87 与 XMM 状态。
 
 - 支持 CMPXCHG8B、条件传送、MMX 和打包浮点运算。CPUID 报告 x86-64 基线特性位。对于遇到未知厂商会跳过特性检测的加载器，拉取会话可用 `--cpu-vendor intel` 选择 Intel 厂商标识。指令覆盖仍不完整。

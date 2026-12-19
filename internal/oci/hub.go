@@ -87,7 +87,7 @@ func (read blobReader) pullManifest(raw []byte, large bool) (*Process, error) {
 		maxFiles = linux.MaxLargeFiles
 	}
 	// 拉取期间的文件表仅在所有层和 DiffID 校验通过之后才能交给会话。
-	tree := layerTree{retainSetID: true}
+	tree := layerTree{hub: true}
 	img, err := read.manifest(raw, stored, expanded, func(r io.Reader, remaining int64) error {
 		return tree.apply(r, remaining, expanded, maxFiles)
 	})

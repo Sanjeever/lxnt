@@ -6,6 +6,8 @@
 
 ### Added
 
+- Load read-only executable code pages from verified Docker Hub shared libraries that lack file execute bits.
+
 - Save and restore the interpreter's x87 and XMM state with FXSAVE and FXRSTOR when using the default MXCSR.
 
 - Support CMPXCHG8B, conditional moves, MMX and packed floating-point arithmetic. CPUID exposes the x86-64 baseline feature bits. Pull sessions can select an Intel vendor ID with `--cpu-vendor intel` for loaders that skip feature detection on unknown vendors. Instruction coverage remains partial.
