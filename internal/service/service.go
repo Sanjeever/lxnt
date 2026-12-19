@@ -20,6 +20,7 @@ import (
 )
 
 type State struct {
+	VolumeName    string    `json:"-"` // 会话分配的卷名，不含宿主目录
 	ShmSize       int       `json:"-"` // 管道会话中 /dev/shm 的独立字节预算
 	RestartAlways bool      `json:"-"` // 管道会话是否在来宾退出后重启
 	Restarting    bool      `json:"-"` // 正在等待下一次启动

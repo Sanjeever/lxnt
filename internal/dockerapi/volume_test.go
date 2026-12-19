@@ -11,6 +11,55 @@ import (
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
+func TestImageDeclaredVolume(t *testing.T) {
+	root := t.TempDir()
+	s := &session{volumeRoot: root, allowed: map[oci.HubImage]imagePull{{}: nil},
+		images: []localImage{{"local", &oci.Process{VolumeDir: "var/lib/sample"}}}}
+	h := routes(container{}, s)
+	request := func(method, path, body string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/v1.47/"+path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Fatalf("%s %s = %d %s", method, path, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	const body = `{"Image":"local","HostConfig":{"NetworkMode":"default"}}`
+	request("POST", "containers/create?name=db", body, 201)
+	var view struct {
+		Mounts []struct{ Name, Destination, Type string }
+	}
+	raw := request("GET", "containers/db/json", "", 200)
+	if err := json.Unmarshal([]byte(raw), &view); err != nil || len(view.Mounts) != 1 ||
+		view.Mounts[0].Name == "" || view.Mounts[0].Destination != "/var/lib/sample" || view.Mounts[0].Type != "volume" {
+		t.Fatalf("mounts %s: %v", raw, err)
+	}
+	name := view.Mounts[0].Name
+	if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", "containers/create?name=other", body, 409)
+	request("DELETE", "volumes/"+name, "", 409)
+	if list := request("GET", "volumes", "", 200); !strings.Contains(list, name) || strings.Contains(list, root) {
+		t.Fatal(list)
+	}
+	request("DELETE", "containers/db?v=1", "", 204)
+	if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+		t.Fatalf("anonymous volume remains: %v", err)
+	}
+	if list := request("GET", "volumes", "", 200); !strings.Contains(list, `"Volumes":[]`) {
+		t.Fatal(list)
+	}
+	request("POST", "containers/create?name=keep", body, 201)
+	raw = request("GET", "containers/keep/json", "", 200)
+	if err := json.Unmarshal([]byte(raw), &view); err != nil || len(view.Mounts) != 1 || view.Mounts[0].Name == name {
+		t.Fatalf("expected a fresh volume: %s %v", raw, err)
+	}
+	request("DELETE", "containers/keep", "", 204)
+	request("DELETE", "volumes/"+view.Mounts[0].Name, "", 204)
+}
+
 func TestSessionVolume(t *testing.T) {
 	root := t.TempDir()
 	s := &session{volumeRoot: root, allowed: map[oci.HubImage]imagePull{{}: nil},
@@ -48,7 +97,7 @@ func TestSessionVolume(t *testing.T) {
 	} {
 		request("POST", create+"save", bad, 400)
 	}
-	for _, name := range []string{"save", "recover"} {
+	for _, name := range []string{"save", "recover", "explicit"} {
 		request("POST", create+name, spec, 201)
 		request("POST", create+"other", spec, 409)
 		request("DELETE", "volumes/"+volume.Name, "", 409)
@@ -56,7 +105,11 @@ func TestSessionVolume(t *testing.T) {
 		if !strings.Contains(view, `"Destination":"/data"`) || strings.Contains(view, root) {
 			t.Fatal(view)
 		}
-		request("DELETE", "containers/"+name, "", 204)
+		path := "containers/" + name
+		if name == "explicit" {
+			path += "?v=1"
+		}
+		request("DELETE", path, "", 204)
 	}
 	request("DELETE", "volumes/"+volume.Name, "", 204)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

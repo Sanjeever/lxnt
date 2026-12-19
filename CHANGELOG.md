@@ -6,6 +6,8 @@
 
 ### Added
 
+- With `--volume-root`, automatically allocate an image's declared anonymous volume, expose its name in inspect and volume listings, and remove it with `docker compose down -v`.
+
 - Let single-threaded applications use the process form of `clone` used by glibc fork, with a private child TID store.
 
 - Run near indirect jumps and calls with the NOTRACK prefix used by Bash.

@@ -8,7 +8,51 @@ import (
 	"path/filepath"
 )
 
-// 宿主目录由服务端新建。客户端只可引用此次会话返回的卷名。
+// 调用方持有会话锁。卷名由服务端生成，客户端无法指定宿主路径。
+func (s *session) allocateVolume() error {
+	dir, err := os.MkdirTemp(s.volumeRoot, "lxnt-volume-")
+	if err != nil {
+		return err
+	}
+	s.volume = dir
+	return nil
+}
+
+func (c *managed) mountVolume(dir string) {
+	c.resources.Volume = filepath.Join(dir, "data")
+	c.state.MountKinds = []string{"volume"}
+	c.state.VolumeDir = c.process.VolumeDir
+	c.state.VolumeName = filepath.Base(dir)
+}
+
+func (s *session) deleteVolume() error {
+	if err := os.RemoveAll(s.volume); err != nil {
+		return err
+	}
+	s.volume = ""
+	return nil
+}
+
+func volumeInfo(dir string) map[string]string {
+	return map[string]string{"Name": filepath.Base(dir), "Driver": "local", "Scope": "local"}
+}
+
+func (s *session) listVolumes(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" {
+		failure(w, http.StatusBadRequest, "unsupported volume list options")
+		return
+	}
+	s.mu.Lock()
+	dir := s.volume
+	s.mu.Unlock()
+	items := []map[string]string{}
+	if dir != "" {
+		items = append(items, volumeInfo(dir))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"Volumes": items})
+}
+
 func (s *session) createVolume(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name, Driver       string
@@ -27,17 +71,16 @@ func (s *session) createVolume(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusConflict, "session volume already exists")
 		return
 	}
-	dir, err := os.MkdirTemp(s.volumeRoot, "lxnt-volume-")
-	if err != nil {
+	if err := s.allocateVolume(); err != nil {
 		s.mu.Unlock()
 		failure(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.volume = dir
+	dir := s.volume
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]string{"Name": filepath.Base(dir), "Driver": "local", "Scope": "local"})
+	json.NewEncoder(w).Encode(volumeInfo(dir))
 }
 
 func (s *session) removeVolume(w http.ResponseWriter, r *http.Request) {
@@ -58,12 +101,11 @@ func (s *session) removeVolume(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := os.RemoveAll(s.volume); err != nil {
+	if err := s.deleteVolume(); err != nil {
 		s.mu.Unlock()
 		failure(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.volume = ""
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

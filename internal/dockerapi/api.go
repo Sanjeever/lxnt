@@ -47,6 +47,7 @@ func routes(selected container, s *session) http.Handler {
 			mux.HandleFunc("POST "+prefix+"/images/create", s.pullImage)
 			mux.HandleFunc("POST "+prefix+"/images/{path...}", s.tagImage)
 			if s.volumeRoot != "" {
+				mux.HandleFunc("GET "+prefix+"/volumes", s.listVolumes)
 				mux.HandleFunc("POST "+prefix+"/volumes/create", s.createVolume)
 				mux.HandleFunc("DELETE "+prefix+"/volumes/{id}", s.removeVolume)
 			}
@@ -163,6 +164,7 @@ func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
 }
 
 type mount struct {
+	Name                            string `json:",omitempty"` // 管道会话中的卷名
 	Type, Source, Destination, Mode string
 	RW                              bool
 }
@@ -183,7 +185,7 @@ func addMounts(response map[string]any, s service.State) {
 				mounts = append(mounts, mount{Type: kind, Destination: target, Mode: "ro"})
 			}
 		case "volume":
-			mounts = append(mounts, mount{Type: kind, Destination: "/"+s.VolumeDir, Mode: "rw", RW: true})
+			mounts = append(mounts, mount{Type: kind, Name: s.VolumeName, Destination: "/" + s.VolumeDir, Mode: "rw", RW: true})
 		default:
 			return
 		}

@@ -40,6 +40,7 @@ type session struct {
 }
 
 type managed struct {
+	anonymousVolume bool              // 镜像卷由本次创建分配，删除容器时可随之移除
 	next            *exitNotice       // 等待下一次来宾退出的订阅者，跨自动重启分代
 	env             []string          // 此容器的来宾环境，创建后只读
 	resources       service.Resources // 启动时传给服务的独立资源
@@ -210,9 +211,7 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		c.resources.Volume = filepath.Join(s.volume, "data")
-		c.state.MountKinds = []string{"volume"}
-		c.state.VolumeDir = p.VolumeDir
+		c.mountVolume(s.volume)
 	}
 	limit := 2
 	if req.HostConfig.NetworkMode != "default" {
@@ -243,6 +242,25 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 			failure(w, http.StatusConflict, "private address pool exhausted")
 			return
 		}
+	}
+	if s.volumeRoot != "" && p.VolumeDir != "" && c.resources.Volume == "" {
+		if c.resources.BindFile != "" || c.autoRemove {
+			s.mu.Unlock()
+			failure(w, http.StatusBadRequest, "implicit image volume requires manual removal without bind mounts")
+			return
+		}
+		if s.volume != "" {
+			s.mu.Unlock()
+			failure(w, http.StatusConflict, "session volume already exists")
+			return
+		}
+		if err := s.allocateVolume(); err != nil {
+			s.mu.Unlock()
+			failure(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		c.mountVolume(s.volume)
+		c.anonymousVolume = true
 	}
 	s.containers = append(s.containers, c)
 	s.containerEvent(c, "create", nil)
@@ -426,6 +444,13 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.reportExit(c, state)
+	}
+	if c.anonymousVolume && q.Get("v") == "1" {
+		if err := s.deleteVolume(); err != nil {
+			s.mu.Unlock()
+			failure(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	s.destroy(c)
 	s.mu.Unlock()
