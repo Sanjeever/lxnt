@@ -120,6 +120,16 @@ func (t *Task) tgkill(pid, tid, sig int32) int64 {
 }
 
 func (t *Task) nextSignal(th *thread) int {
+	// 屏蔽期间可通过 signalfd 读取 SIGCHLD，解除屏蔽后默认处置为忽略。
+	const childBit = 1 << (sigChild - 1)
+	if th.blocked&childBit == 0 && t.actions[sigChild-1].handler == 0 {
+		if th.directed != nil {
+			th.directed.pending &^= childBit
+		}
+		if t.inbox != nil {
+			t.inbox.pending &^= childBit
+		}
+	}
 	if sig := t.pendingSignal(th.directed, th.blocked); sig != 0 {
 		return sig
 	}

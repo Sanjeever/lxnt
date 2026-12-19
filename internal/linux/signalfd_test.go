@@ -110,3 +110,23 @@ func TestSignalDescriptorAfterFork(t *testing.T) {
 		t.Fatal("reading signalfd reaped child")
 	}
 }
+func TestUnblockDefaultChildSignal(t *testing.T) {
+	task := NewTask(make(data, 128), io.Discard, io.Discard)
+	task.blocked = 1 << (sigChild - 1)
+	var child *Task
+	task.RunChild = func(c *Task) (uint8, error) { child = c; return 0, ErrChildRunning }
+	if pid, err := task.fork(); pid != 2 || err != nil {
+		t.Fatal(pid, err)
+	}
+	task.FinishChild(child, 0)
+	if _, sig := task.selectedSignal(task.blocked); sig != sigChild {
+		t.Fatal("missing blocked SIGCHLD")
+	}
+	task.blocked = 0
+	if id, _, err := task.PollThread(); id != 1 || err != nil {
+		t.Fatalf("unexpected default SIGCHLD delivery: %d %v", id, err)
+	}
+	if _, sig := task.selectedSignal(1 << (sigChild - 1)); sig != 0 || task.wait4(2, 0, 0, 0) != 2 {
+		t.Fatal("SIGCHLD pending or exit status lost")
+	}
+}
