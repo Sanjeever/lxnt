@@ -3,9 +3,14 @@ package oci
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/binary"
+	"io"
 	"slices"
 	"testing"
 
+	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/loader"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
@@ -115,7 +120,7 @@ func TestNamedImageUser(t *testing.T) {
 		return layer(t, entry{"etc/passwd", passwd, 0644}, entry{"etc/group", group, 0644})
 	}
 	img := image{config: v1.ImageConfig{User: "worker", WorkingDir: "/work", Cmd: []string{"./app"}},
-		layers: [][]byte{base, accounts("worker:x:0:0::/:/bin/sh\n", ""), accounts(account, "staff:x:77:other,worker\n")}}
+		layers: [][]byte{base, accounts("worker:x:0:0::/:/bin/sh\n", ""), accounts(account, "worker:x:101:worker\nstaff:x:77:other,worker\n")}}
 	if _, err := img.process(); err == nil {
 		t.Fatal("used named user without image-user")
 	}
@@ -126,6 +131,21 @@ func TestNamedImageUser(t *testing.T) {
 	}
 	if _, err := p.Identity.Executable(p.CWD, p.Files, "./helper"); err != nil {
 		t.Fatalf("supplementary group: %v", err)
+	}
+	mem := new(loader.Memory)
+	addr, ok := mem.MapAnonymous(0, 4096, true, true, false)
+	if !ok {
+		t.Fatal("map group list")
+	}
+	task := linux.NewTaskAs(mem, io.Discard, io.Discard, p.Identity)
+	regs := cpu.Registers{cpu.RAX: 115, cpu.RDI: 3, cpu.RSI: addr}
+	if _, _, err := task.Handle(&regs); err != nil || regs[cpu.RAX] != 3 {
+		t.Fatalf("getgroups = %d, %v", regs[cpu.RAX], err)
+	}
+	var ids [12]byte
+	if err := mem.Read(addr, ids[:]); err != nil || binary.LittleEndian.Uint32(ids[:]) != 77 ||
+		binary.LittleEndian.Uint32(ids[4:]) != 101 || binary.LittleEndian.Uint32(ids[8:]) != 101 {
+		t.Fatalf("expected primary group and both memberships: %v, %v", ids, err)
 	}
 	img.config.WorkingDir, img.config.Cmd = "/", []string{"/public"}
 	public := layer(t, entry{"public", "elf", 0755})

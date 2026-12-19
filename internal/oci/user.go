@@ -70,7 +70,8 @@ func (tree *layerTree) namedUser(name string) (linux.Owner, error) {
 	if !found {
 		return linux.Owner{}, fmt.Errorf("no matching user in /etc/passwd")
 	}
-	var groups []uint32
+	// Docker 28.0.4 先加入主组，再追加 /etc/group 中的显式成员关系，允许重复。
+	groups := []uint32{owner.GID}
 	err = tree.accountRecords("etc/group", 4, func(row []string) error {
 		if !slices.Contains(strings.Split(row[3], ","), name) {
 			return nil
