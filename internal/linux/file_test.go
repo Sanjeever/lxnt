@@ -428,6 +428,20 @@ func TestLargeGuestTree(t *testing.T) {
 	}
 }
 
+func TestWritableFileBudget(t *testing.T) {
+	task := NewTask(data("wal\x00"), io.Discard, io.Discard)
+	if task.open(0, 0x42, 0600) != 3 || task.fallocate(3, 0, 0, MaxWritten+1) != enospc {
+		t.Fatal("default quota")
+	}
+	if task.SetWritableMiB(33) == nil || task.SetWritableMiB(-1) == nil || task.SetWritableMiB(17) != nil {
+		t.Fatal("budget range")
+	}
+	if task.fallocate(3, 0, 0, 17<<20) != 0 || task.pwrite(3, 0, 1, 17<<20) != enospc ||
+		task.SetWritableMiB(16) == nil || task.written != 17<<20 {
+		t.Fatal("file limit or existing usage")
+	}
+}
+
 func TestFallocate(t *testing.T) {
 	task := NewTask(data("dev/shm/a\x00out\x00"), io.Discard, io.Discard)
 	task.LoadFiles([]File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}})

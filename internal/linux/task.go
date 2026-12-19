@@ -166,6 +166,7 @@ type guestRoot struct {
 	pending      int                      // 等待 accept 的连接总数
 	rootCreated  time.Time                // 本次运行的单调时钟原点
 	written      int                      // 已占用的可写文件字节配额
+	writeLimit   int                      // 来宾进程树共享的普通文件字节上限
 	shmSize      int                      // 私有 /dev/shm 的字节上限，零表示未挂载
 	shmWritten   int                      // /dev/shm 已占用的整页字节数
 	mappedFiles  map[uint16]bool          // 可能仍由共享映射引用的临时文件
@@ -210,7 +211,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},

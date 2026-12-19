@@ -18,8 +18,10 @@ const MaxInstructions = 100_000_000
 const MaxImageInstructions = 200_000_000
 const MaxForkBudget = linux.MaxForkBudget
 const MaxDynamicMiB = loader.MaxDynamicMiB
+const MaxWritableMiB = linux.MaxWritableMiB
 
 type Options struct {
+	WritableMiB         int                      // 来宾可写文件的总预算
 	DynamicMiB          int                      // 单个来宾地址空间的堆和映射预算
 	Forks               int32                    // 每次执行的累计 fork 上限，零使用默认值
 	IntelVendor         bool                     // 选择 Intel 厂商标识，独立于宿主 CPU
@@ -152,6 +154,9 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 		defer task.CloseDescriptors()
 	}
 	task.LoadFiles(files)
+	if err := task.SetWritableMiB(o.WritableMiB); err != nil {
+		return 0, nil, err
+	}
 	task.CWD = cwd
 	if o.ShmSize != 0 {
 		if err := task.MountSharedMemory(o.ShmSize); err != nil {

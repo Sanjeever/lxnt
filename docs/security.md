@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–32 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
+
 The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–224 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
 
 For pulled images, `--allow-env NAME` before `--volume-root` or `--allow-pull` lets a client add one `NAME=value` to the container environment. Existing image variables cannot be replaced. LXNT never reads the value from the host environment. Any client on the pipe can inspect the value. Use disposable test data.

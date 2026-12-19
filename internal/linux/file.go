@@ -13,6 +13,7 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
+const MaxWritableMiB = 32
 const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 12288
@@ -237,11 +238,34 @@ func (t *Task) inShm(name string) bool {
 	return t.shmSize != 0 && strings.HasPrefix(name, "dev/shm/")
 }
 
+// WritableBytes 让卷恢复和运行时写入使用同一上限。零沿用默认预算。
+func WritableBytes(mib int) (int, error) {
+	if mib == 0 {
+		return MaxWritten, nil
+	}
+	if mib < 0 || mib > MaxWritableMiB {
+		return 0, fmt.Errorf("invalid writable file budget: %d MiB", mib)
+	}
+	return mib << 20, nil
+}
+
+func (t *Task) SetWritableMiB(mib int) error {
+	limit, err := WritableBytes(mib)
+	if err != nil {
+		return err
+	}
+	if t.written > limit {
+		return fmt.Errorf("guest files exceed writable budget of %d bytes", limit)
+	}
+	t.writeLimit = limit
+	return nil
+}
+
 func (t *Task) quota(f *File) (int, *int) {
 	if f.shm {
 		return t.shmSize, &t.shmWritten
 	}
-	return MaxWritten, &t.written
+	return t.writeLimit, &t.written
 }
 
 func (f *File) charge() int {

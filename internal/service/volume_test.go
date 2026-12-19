@@ -10,6 +10,36 @@ import (
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
+func TestVolumeBudget(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 17)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, linux.MaxWritten+1)
+	data[len(data)-1] = 123
+	if err := v.Save([]linux.File{{Name: "data", Created: true, Data: data, Mode: 0600}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := OpenVolume(dir, nil, ""); err == nil {
+		t.Fatal("reopened volume beyond default budget")
+	}
+	again, files, err := openVolume(dir, nil, "", 17)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(files) != 1 || !bytes.Equal(files[0].Data, data) {
+		t.Fatal("did not restore extended volume")
+	}
+	if err := again.Save([]linux.File{{Name: "data", Created: true, Data: make([]byte, 17<<20+1)}}); err == nil {
+		t.Fatal("wrote volume beyond data limit")
+	}
+}
+
 func TestVolume(t *testing.T) {
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "volume")
@@ -136,7 +166,7 @@ func TestRejectInvalidVolumePaths(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "files.zip"), buf.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
-		v := Volume{dir: dir, target: "store"}
+		v := Volume{dir: dir, target: "store", limit: linux.MaxWritten}
 		if _, err := v.load([]linux.File{{Name: "store", Directory: true}}); err == nil {
 			t.Fatalf("accepted %q", name)
 		}

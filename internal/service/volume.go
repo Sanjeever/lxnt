@@ -15,13 +15,22 @@ import (
 
 // 卷内的名称始终属于来宾。宿主只打开固定名称的归档和锁文件。
 type Volume struct {
+	limit  int // 卷内文件的数据字节上限
 	dir    string
 	lock   *os.File
 	target string
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
-	err := os.Mkdir(dir, 0700)
+	return openVolume(dir, root, target, 0)
+}
+
+func openVolume(dir string, root []linux.File, target string, writableMiB int) (*Volume, []linux.File, error) {
+	limit, err := linux.WritableBytes(writableMiB)
+	if err != nil {
+		return nil, nil, err
+	}
+	err = os.Mkdir(dir, 0700)
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, nil, err
 	}
@@ -29,7 +38,7 @@ func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.
 	if err != nil {
 		return nil, nil, err
 	}
-	v := &Volume{dir: dir, lock: lock, target: target}
+	v := &Volume{dir: dir, lock: lock, target: target, limit: limit}
 	files, err := v.load(root)
 	if err != nil {
 		v.Close()
@@ -57,7 +66,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxVolumeArchive {
+	if !info.Mode().IsRegular() || info.Size() > v.archiveLimit() {
 		return nil, fmt.Errorf("invalid volume archive %q", path)
 	}
 	r, err := zip.OpenReader(path)
@@ -72,7 +81,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	for _, f := range root {
 		seen[f.Name] = true
 	}
-	remaining := uint64(linux.MaxWritten)
+	remaining := uint64(v.limit)
 	start := len(root)
 	directories := make(map[string]bool)
 	for _, item := range r.File {
@@ -147,7 +156,7 @@ func validVolumeName(name, target string) bool {
 	return true
 }
 
-const maxVolumeArchive = linux.MaxWritten + 1<<20
+func (v *Volume) archiveLimit() int64 { return int64(v.limit) + 1<<20 }
 
 func (v *Volume) Save(files []linux.File) error {
 	tmp, err := os.CreateTemp(v.dir, ".files-*")
@@ -159,7 +168,7 @@ func (v *Volume) Save(files []linux.File) error {
 	if err == nil {
 		var info os.FileInfo
 		info, err = tmp.Stat()
-		if err == nil && info.Size() > maxVolumeArchive {
+		if err == nil && info.Size() > v.archiveLimit() {
 			err = fmt.Errorf("volume archive exceeds size limit")
 		}
 	}
@@ -173,6 +182,7 @@ func (v *Volume) Save(files []linux.File) error {
 }
 
 func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
+	remaining := v.limit
 	w := zip.NewWriter(dst)
 	if err := w.SetComment(volumeFormat); err != nil {
 		return err
@@ -192,6 +202,10 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		if !validVolumeName(name, v.target) {
 			return fmt.Errorf("invalid volume entry %q", name)
 		}
+		if len(f.Data) > remaining {
+			return fmt.Errorf("volume files exceed writable budget of %d bytes", v.limit)
+		}
+		remaining -= len(f.Data)
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
 		mode := os.FileMode(f.Mode & 0777)
 		if f.Directory {

@@ -60,6 +60,7 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 }
 
 type Resources struct {
+	WritableMiB  int             // 容器可写文件的总预算
 	DynamicMiB   int             // 每个地址空间的动态内存上限
 	Forks        int32           // 运行器可创建的子进程总数
 	IntelVendor  bool            // 会话选定的虚拟 CPU 厂商
@@ -91,6 +92,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		opts.IntelVendor = resources.IntelVendor
 		opts.Forks = resources.Forks
 		opts.DynamicMiB = resources.DynamicMiB
+		opts.WritableMiB = resources.WritableMiB
 		if s.RestartAlways {
 			opts.Restart = e.restartPolicy(resources.RestartEvent)
 		}
@@ -164,7 +166,7 @@ func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io
 	if r.Volume == "" {
 		return opts.ExecImage(&p, r.Stdin, stdout, stderr)
 	}
-	v, files, err := OpenVolume(r.Volume, p.Files, p.VolumeDir)
+	v, files, err := openVolume(r.Volume, p.Files, p.VolumeDir, opts.WritableMiB)
 	if err != nil {
 		return 0, err
 	}
