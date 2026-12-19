@@ -38,6 +38,50 @@ func TestStatCurrentExecutable(t *testing.T) {
 	}
 }
 
+func TestOpenDirectoryNoFollow(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "dir", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "dir/child", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "alias", Link: "dir"},
+		{Name: "plain"},
+	})
+	for _, tc := range []struct {
+		path  string
+		flags uint64
+		want  int64
+	}{
+		{"/alias", 0x20000, -40}, {"/alias", 0x30900, enotdir},
+		{"/plain", 0x30900, enotdir}, {"/alias/child", 0x30900, 3},
+		{"/alias/", 0x30900, 4}, {"/plain", 0x100, 5},
+	} {
+		copy(mem, tc.path+"\x00")
+		r := cpu.Registers{cpu.RAX: 257, cpu.RDI: 0xffffff9c, cpu.RSI: 0, cpu.RDX: tc.flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("openat %+v = %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if got := task.fcntl(3, 3, 0); got != 0x38800 {
+		t.Fatalf("F_GETFL = %#x", got)
+	}
+	for _, tc := range []struct {
+		fd   uint64
+		want int64
+		cwd  string
+	}{{3, 0, "/dir/child"}, {5, enotdir, "/dir/child"}, {6, ebadf, "/dir/child"}, {4, 0, "/dir"}} {
+		r := cpu.Registers{cpu.RAX: 81, cpu.RDI: tc.fd}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want ||
+			task.getcwd(32, 96) != int64(len(tc.cwd)+1) || string(mem[32:32+len(tc.cwd)]) != tc.cwd {
+			t.Fatalf("fchdir %+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	task.Files[1].Mode = 0644
+	if task.fchdir(3) != eacces || task.CWD.node != 1 {
+		t.Fatal("entered directory without search permission")
+	}
+}
+
 func TestGuestRoot(t *testing.T) {
 	mem := make(data, 5000)
 	task := NewTask(mem, io.Discard, io.Discard)

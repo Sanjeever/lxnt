@@ -74,6 +74,7 @@ const (
 	eacces        = -13
 	enodev        = -19
 	eisdir        = -21
+	eloop         = -40
 	emfile        = -24
 	enotdir       = -20
 	enotty        = -25
@@ -95,15 +96,23 @@ func (t *Task) descriptor(fd uint32) descriptor {
 func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	const (
 		create    = 0x40
+		noCTTY    = 0x100
 		truncate  = 0x200
 		directory = 0x10000
+		noFollow  = 0x20000
 	)
-	if flags&^(3|create|truncate|appendFlag|nonblockFlag|largefileFlag|directory|cloexecFlag) != 0 ||
+	if flags&^(3|create|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directory|noFollow|cloexecFlag) != 0 ||
 		flags&3 == 3 || flags&create != 0 && flags&directory != 0 {
 		return einval
 	}
-	openFlags := flags&^(cloexecFlag|create|truncate) | largefileFlag
-	node, missing, errno := t.lookup(addr)
+	openFlags := flags&^(cloexecFlag|create|noCTTY|truncate) | largefileFlag
+	node, missing, errno := t.lookupPath(addr, flags&noFollow == 0)
+	if node != 0 && t.Files[node-1].Link != "" {
+		if flags&directory != 0 {
+			return enotdir
+		}
+		return eloop
+	}
 	// 路径解析已检查 /dev 和所有中间链接。已有镜像节点优先，缺失时按当前来宾描述符打开流。
 	if missing == "dev/stdout" || missing == "dev/stderr" {
 		fd := uint32(1)

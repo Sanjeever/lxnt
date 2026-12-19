@@ -69,7 +69,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `fcntl` | 72 | F_GETFD and F_SETFD access the per-descriptor FD_CLOEXEC bit. F_GETFL returns the access mode and status flags. F_SETFL changes O_NONBLOCK on shared pipe and socket descriptions. F_DUPFD and F_DUPFD_CLOEXEC duplicate at or above a requested minimum. |
 | [`fsync`, `fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74, 75 | Synchronize the [whole volume](architecture.md#local-oci-images) through its directory or a guest-created file inside it. Storage failures return EIO and leave edits pending. Files and directories outside the volume return ENOSYS. |
 | `getcwd` | 79 | Return the resolved guest working directory and its terminating NUL. A short buffer returns ERANGE. |
-| `chdir` | 80 | Enter a searchable guest directory. Children inherit the directory on fork and keep it across exec. |
+| `chdir`, [`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80, 81 | Enter a searchable guest directory by path or by open directory descriptor. Children inherit the directory on fork and keep it across exec. |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | Create a guest directory with umask 0022. Inherit a setgid parent's group and setgid bit. Image volumes persist nested directories. A guest-root volume supports direct files only. |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of temporary guest directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
@@ -90,7 +90,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 | `tgkill` | 234 | Signal a thread in the same guest process. A second pending real-time signal of the same number returns EAGAIN. A caught signal can interrupt a futex wait with EINTR. |
-| `openat`, `newfstatat` | 257, 262 | AT_FDCWD uses guest path resolution. The stat flags must be zero. After a guest execve, stat on `/proc/self/exe` reports the current guest executable's metadata, including setuid and setgid bits. |
+| `openat`, `newfstatat` | 257, 262 | AT_FDCWD uses guest path resolution. [Directory opens](../test/reference/probes/directory-fd.s) support O_NOFOLLOW and O_NOCTTY. O_NOFOLLOW rejects a final symlink. The stat flags must be zero. After a guest execve, stat on `/proc/self/exe` reports the current guest executable's metadata, including setuid and setgid bits. |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | Fill up to 32 KiB of writable guest memory from Go's `crypto/rand` per call. Accept flags 0 or GRND_NONBLOCK. GRND_RANDOM and GRND_INSECURE remain unsupported. |
 
 Check invalid descriptors and inaccessible buffers separately. An invalid descriptor should produce `-EBADF`. A nonempty write from a wholly unmapped range to a valid stream should produce `-EFAULT`. For an unknown syscall, return `-ENOSYS`. Keep a backend fault distinguishable from a guest error.

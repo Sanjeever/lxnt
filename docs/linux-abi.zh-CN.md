@@ -69,7 +69,7 @@
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。 |
 | [`fsync`、`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74、75 | 通过卷目录或来宾在其中创建的文件同步[整个卷](architecture.zh-CN.md#本地-oci-镜像)。存储失败返回 EIO 并保留待写更改。卷外文件和目录返回 ENOSYS。 |
 | `getcwd` | 79 | 返回解析链接后的来宾工作目录和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
-| `chdir` | 80 | 进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
+| `chdir`、[`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80、81 | 按路径或已打开的目录描述符进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾临时目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
@@ -90,7 +90,7 @@
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 | `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |
-| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析，stat 标志必须为零。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
+| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志必须为零。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 
 分开验证无效描述符和不可读缓冲区。无效描述符应返回 `-EBADF`。使用有效输出流，从完全未映射的地址范围写入非空数据时应返回 `-EFAULT`。未知系统调用返回 `-ENOSYS`。后端故障与来宾错误应能明确区分。

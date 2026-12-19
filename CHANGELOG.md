@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let GNU `mkdir -p` open a directory with O_NOFOLLOW and enter it with `fchdir`.
+
 - Preserve nested files and directories in image-declared volumes, including empty directories, guest ownership and permissions. Files and directories share the 256-entry limit.
 
 - Support finite x87 partial remainders and status reads used by awk in the PostgreSQL entrypoint.

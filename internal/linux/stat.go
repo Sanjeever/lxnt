@@ -84,7 +84,6 @@ func findNode(files []File, name string) uint16 {
 
 // 节点 0 表示来宾根目录。逐段查找，先解析符号链接再处理后续的 ".."。
 func (user Owner) resolve(files []File, dir uint16, path string, follow bool) (uint16, string, int64) {
-	const eloop = -40
 	if path == "" {
 		return 0, "", enoent
 	}
@@ -181,6 +180,22 @@ func (t *Task) chdir(addr uint64) int64 {
 		t.CWD = dir
 	}
 	return errno
+}
+
+func (t *Task) fchdir(fd uint32) int64 {
+	switch t.descriptor(fd) {
+	case closedFD:
+		return ebadf
+	case rootFD:
+		node := t.fds[fd].node
+		if node != 0 && t.Files[node-1].access(t.Identity())&1 == 0 {
+			return eacces
+		}
+		t.CWD = Directory{node}
+		return 0
+	default:
+		return enotdir
+	}
 }
 
 func (t *Task) getcwd(addr, size uint64) int64 {

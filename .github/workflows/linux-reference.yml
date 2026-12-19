@@ -62,12 +62,13 @@ jobs:
       - name: Run process, mapping and CPU probes on Linux
         if: matrix.suite == 'elf'
         run: |
-          mkdir .tmp/probes
-          for probe in vfork clone-process denywrite fxstate mmx baseline remainder; do
+          mkdir .tmp/probes .tmp/probe-root
+          cp .tmp/results/sample.bin .tmp/probe-root/
+          for probe in vfork clone-process denywrite fxstate mmx baseline remainder directory-fd; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
-            (cd .tmp/results && timeout 5s "../probes/$probe") > ".tmp/probes/$probe.stdout"
+            (cd .tmp/probe-root && timeout 5s "../probes/$probe") > ".tmp/probes/$probe.stdout"
           done
           test "$(wc -c < .tmp/probes/mmx.stdout)" -eq 416
           test "$(wc -c < .tmp/probes/baseline.stdout)" -eq 56
@@ -155,6 +156,8 @@ jobs:
           if ($LASTEXITCODE) { throw "vfork exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/clone-process
           if ($LASTEXITCODE) { throw "clone-process exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/directory-fd
+          if ($LASTEXITCODE) { throw "directory-fd exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/denywrite
           if ($LASTEXITCODE) { throw "denywrite exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/fxstate

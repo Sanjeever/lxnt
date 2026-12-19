@@ -62,6 +62,7 @@ const (
 	sysFdatasync     = 75
 	sysGetcwd        = 79
 	sysChdir         = 80
+	sysFchdir        = 81
 	sysRename        = 82
 	sysMkdir         = 83
 	sysChown         = 92
@@ -381,6 +382,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.getcwd(c.args[0], c.args[1]))
 	case sysChdir:
 		complete(r, t.chdir(c.args[0]))
+	case sysFchdir:
+		complete(r, t.fchdir(uint32(c.args[0])))
 	case sysMkdir:
 		complete(r, t.mkdir(c.args[0], uint32(c.args[1])))
 	case sysChown:
