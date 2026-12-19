@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 支持 PostgreSQL 引导阶段使用的 CBW 和带立即数位索引的 LOCK BTS 指令。
+- 支持 PostgreSQL 引导阶段使用的 CBW、CWDE 和带立即数位索引的 LOCK BTS 指令。
 
 - 支持单线程来宾进程等待其他进程写入管道或关闭最后一个写端。
 

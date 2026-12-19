@@ -6,7 +6,7 @@
 
 ### Added
 
-- Execute CBW and locked BTS with an immediate bit index during PostgreSQL bootstrap.
+- Execute CBW, CWDE and locked BTS with an immediate bit index during PostgreSQL bootstrap.
 
 - Let a single-threaded guest process wait for another process to write to a pipe or close the last writer.
 

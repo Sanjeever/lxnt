@@ -326,6 +326,8 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RDX] = uint64(int64(c.Regs[RAX]) >> 63)
 		case x86asm.CBW:
 			c.Regs[RAX] = c.Regs[RAX]&^0xffff | uint64(uint16(int16(int8(c.Regs[RAX]))))
+		case x86asm.CWDE:
+			c.Regs[RAX] = uint64(uint32(int32(int16(c.Regs[RAX]))))
 		case x86asm.CDQE:
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
 		case x86asm.DIV:

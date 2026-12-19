@@ -12,6 +12,18 @@ import (
 
 type code []byte
 
+func TestCWDE(t *testing.T) {
+	for _, tc := range []struct{ before, after uint64 }{
+		{0xffff0000, 0}, {0xdeadbeef7fff, 0x7fff}, {0x8000, 0xffff8000}, {0xffff, 0xffffffff},
+	} {
+		c := New(code{0x98, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.flags = tc.before, 0x247
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.after || c.flags != 0x247 {
+			t.Fatalf("cwde %#x: %#x, flags %#x, %v", tc.before, c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func TestCBW(t *testing.T) {
 	const upper = 0xabcd012345670000
 	for _, tc := range []struct{ before, after uint64 }{
