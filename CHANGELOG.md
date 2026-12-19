@@ -6,6 +6,8 @@
 
 ### Added
 
+- Stream Docker Hub layers into the guest tree. Pipe owners can enable a larger per-image byte budget with `api --pipe --large-images --allow-pull ...` for trusted manifests.
+
 - Connect up to three containers on one private network in a pull session. Guests can use service names from a startup snapshot of network aliases without opening host ports.
 
 - In a pipe session for pulled images, configure a per-container instruction limit and authorize one read-only bind mount with `--allow-bind`.

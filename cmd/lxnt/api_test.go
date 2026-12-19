@@ -5,10 +5,18 @@ import "testing"
 func TestPipePullOptions(t *testing.T) {
 	args := []string{"--pipe", "--instructions", "100000000", "--volume-root", "volumes", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"}
 	opt, ok := parseAPI(args)
+	if opt.pull.LargeImages {
+		t.Fatal("large image budget enabled by default")
+	}
 	if !ok || opt.pull.Instructions != 100000000 || opt.pull.VolumeRoot != "volumes" || opt.pull.BindFile != "page" || opt.pull.BindTarget != "/index.html" || len(opt.pull.Allowed) != 1 {
 		t.Fatalf("pipe options: %+v", opt)
 	}
+	if large, ok := parseAPI([]string{"--pipe", "--large-images", "--allow-pull", "pin"}); !ok || !large.pull.LargeImages {
+		t.Fatal("missing large image budget")
+	}
 	for _, bad := range [][]string{
+		{"--pipe", "--large-images"},
+		{"--listen", "0", "--large-images", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "100000001", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "0", "--allow-pull", "pin"},
 		{"--listen", "0", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"},

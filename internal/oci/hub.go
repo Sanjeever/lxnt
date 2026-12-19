@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
@@ -36,9 +37,9 @@ func (h HubImage) String() string {
 	return "docker.io/library/" + h.name + "@" + h.pin.String()
 }
 
-func (h HubImage) Pull(ctx context.Context) (*Process, error) {
+func (h HubImage) Pull(ctx context.Context, large bool) (*Process, error) {
 	client := &http.Client{Timeout: 45 * time.Second, CheckRedirect: hubRedirect}
-	return h.pull(ctx, client)
+	return h.pull(ctx, client, large)
 }
 
 func hubRedirect(req *http.Request, via []*http.Request) error {
@@ -51,7 +52,7 @@ func hubRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (h HubImage) pull(ctx context.Context, client *http.Client) (*Process, error) {
+func (h HubImage) pull(ctx context.Context, client *http.Client, large bool) (*Process, error) {
 	repo := "library/" + h.name
 	q := url.Values{"service": {"registry.docker.io"}, "scope": {"repository:" + repo + ":pull"}}
 	raw, err := hubGet(ctx, client, "https://auth.docker.io/token?"+q.Encode(), "", maxJSON)
@@ -75,11 +76,23 @@ func (h HubImage) pull(ctx context.Context, client *http.Client) (*Process, erro
 	read := blobReader(func(id digest.Digest, size int64) ([]byte, error) {
 		return hubGet(ctx, client, base+"/blobs/"+id.String(), auth.Token, size)
 	})
-	img, err := read.manifest(raw)
+	return read.pullManifest(raw, large)
+}
+
+func (read blobReader) pullManifest(raw []byte, large bool) (*Process, error) {
+	stored, expanded := int64(maxLayerBytes), int64(maxExpandedBytes)
+	if large {
+		stored, expanded = 192<<20, 512<<20
+	}
+	// 拉取期间的文件表仅在所有层和 DiffID 校验通过之后才能交给会话。
+	root := make(map[string]linux.File)
+	img, err := read.manifest(raw, stored, expanded, func(r io.Reader, remaining int64) error {
+		return apply(root, r, remaining, expanded)
+	})
 	if err != nil {
 		return nil, err
 	}
-	return img.processWith(Options{ImageUser: true})
+	return img.prepare(Options{ImageUser: true}, sortedFiles(root), img.layerBytes)
 }
 
 func hubGet(ctx context.Context, client *http.Client, endpoint, token string, limit int64) ([]byte, error) {

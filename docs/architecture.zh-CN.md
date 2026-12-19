@@ -66,6 +66,8 @@ Docker API 卷的挂载根目录沿用镜像声明的空目录的属主、属组
 
 `api --pipe --allow-pull` 启动时镜像列表为空。会话通过 [Docker Hub Registry API](https://docs.docker.com/reference/api/registry/latest/) 拉取已授权的单平台清单，复用本地布局的配置、镜像层及 DiffID 校验。每个镜像按配置选择来宾身份，校验及进程准备完成后才在内存中可见。会话退出时释放全部镜像。
 
+每个存储块通过校验后，拉取程序逐层解压到私有文件树，同时计算完整解压流的摘要，包含 tar 尾部填充。[PostgreSQL 对照](../test/reference/postgres-adminer.sh)的数据库镜像各层存储量为 179,136,157 字节，解压量为 509,630,464 字节。管道启动者可在 `--volume-root` 或 `--allow-pull` 前添加 `--large-images`，将每个授权镜像的存储和解压上限分别设为 192 MiB 和 512 MiB。默认预算仍为 32 MiB 和 48 MiB。两种模式均保留 4096 项上限。
+
 引擎负责解析镜像仓库引用、校验镜像层、准备独立可写存储，以及管理端口、挂载和任务生命周期。运行时接收进程配置和明确指定的资源。系统调用处理逻辑无需了解镜像格式和 HTTP 协议。
 
 ## 桌面与 IDE 集成

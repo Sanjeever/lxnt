@@ -45,6 +45,18 @@ func (img *image) process() (*Process, error) {
 }
 
 func (img *image) processWith(opts Options) (*Process, error) {
+	files, err := assemble(img.layers)
+	if err != nil {
+		return nil, err
+	}
+	var size int64
+	for _, layer := range img.layers {
+		size += int64(len(layer))
+	}
+	return img.prepare(opts, files, size)
+}
+
+func (img *image) prepare(opts Options, files []linux.File, size int64) (*Process, error) {
 	c := img.config
 	user := linux.DefaultUser()
 	switch {
@@ -60,10 +72,6 @@ func (img *image) processWith(opts Options) (*Process, error) {
 	argv := slices.Concat(c.Entrypoint, c.Cmd)
 	if len(argv) == 0 || argv[0] == "" {
 		return nil, fmt.Errorf("missing image command")
-	}
-	files, err := assemble(img.layers)
-	if err != nil {
-		return nil, err
 	}
 	cwd, err := user.WorkingDirectory(files, c.WorkingDir)
 	if err != nil {
@@ -101,9 +109,7 @@ func (img *image) processWith(opts Options) (*Process, error) {
 			return nil, fmt.Errorf("expected existing image volume directory %q", target)
 		}
 	}
-	for _, layer := range img.layers {
-		p.LayerBytes += int64(len(layer))
-	}
+	p.LayerBytes = size
 	return p, nil
 }
 

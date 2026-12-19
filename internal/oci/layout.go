@@ -24,10 +24,11 @@ const (
 )
 
 type image struct {
-	configID string
-	created  time.Time
-	config   v1.ImageConfig
-	layers   [][]byte
+	configID   string         // 镜像配置摘要
+	created    time.Time      // 镜像创建时间
+	config     v1.ImageConfig // 原始镜像配置
+	layers     [][]byte       // 本地布局的解压层
+	layerBytes int64          // 实际通过校验的解压字节总量
 }
 
 func resolve(dir, pin string) (*image, error) {
@@ -66,14 +67,24 @@ func resolve(dir, pin string) (*image, error) {
 		if err != nil {
 			return nil, err
 		}
-		return read.manifest(raw)
+		var layers [][]byte
+		img, err := read.manifest(raw, maxLayerBytes, maxExpandedBytes, func(r io.Reader, _ int64) error {
+			data, err := io.ReadAll(r)
+			layers = append(layers, data)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		img.layers = layers
+		return img, nil
 	}
 	return nil, fmt.Errorf("manifest %s not found in OCI index", id)
 }
 
 type blobReader func(digest.Digest, int64) ([]byte, error)
 
-func (read blobReader) manifest(raw []byte) (*image, error) {
+func (read blobReader) manifest(raw []byte, stored, maxExpanded int64, consume func(io.Reader, int64) error) (*image, error) {
 	var manifest v1.Manifest
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return nil, fmt.Errorf("decode manifest: %w", err)
@@ -100,7 +111,7 @@ func (read blobReader) manifest(raw []byte) (*image, error) {
 	if config.Created != nil {
 		img.created = *config.Created
 	}
-	stored, expanded := int64(maxLayerBytes), int64(maxExpandedBytes)
+	expanded := maxExpanded
 	for i, layer := range manifest.Layers {
 		if layer.MediaType != v1.MediaTypeImageLayer && layer.MediaType != v1.MediaTypeImageLayerGzip {
 			return nil, fmt.Errorf("unsupported layer %d type %q", i, layer.MediaType)
@@ -110,26 +121,39 @@ func (read blobReader) manifest(raw []byte) (*image, error) {
 			return nil, fmt.Errorf("layer %d: %w", i, err)
 		}
 		stored -= int64(len(data))
+		var src io.Reader = bytes.NewReader(data)
+		var z *gzip.Reader
 		if layer.MediaType == v1.MediaTypeImageLayerGzip {
-			z, err := gzip.NewReader(bytes.NewReader(data))
+			z, err = gzip.NewReader(src)
 			if err != nil {
 				return nil, fmt.Errorf("gzip layer %d: %w", i, err)
 			}
-			data, err = io.ReadAll(io.LimitReader(z, expanded+1))
+			src = z
+		}
+		// tar 读取器可在尾部填充之前结束。整个解压流都要计入额度并校验 DiffID。
+		hash := digest.SHA256.Digester()
+		limit := &io.LimitedReader{R: src, N: expanded + 1}
+		stream := io.TeeReader(limit, hash.Hash())
+		applyErr := consume(stream, expanded)
+		_, err = io.Copy(io.Discard, stream)
+		if z != nil {
 			z.Close()
-			if err != nil {
-				return nil, fmt.Errorf("decompress layer %d: %w", i, err)
-			}
 		}
-		expanded -= int64(len(data))
+		if err != nil {
+			return nil, fmt.Errorf("decompress layer %d: %w", i, err)
+		}
+		expanded = limit.N - 1
 		if expanded < 0 {
-			return nil, fmt.Errorf("expanded layers exceed %d bytes", maxExpandedBytes)
+			return nil, fmt.Errorf("expanded layers exceed %d bytes", maxExpanded)
 		}
-		if digest.FromBytes(data) != config.RootFS.DiffIDs[i] {
+		if hash.Digest() != config.RootFS.DiffIDs[i] {
 			return nil, fmt.Errorf("layer %d DiffID mismatch", i)
 		}
-		img.layers = append(img.layers, data)
+		if applyErr != nil {
+			return nil, fmt.Errorf("apply layer %d: %w", i, applyErr)
+		}
 	}
+	img.layerBytes = maxExpanded - expanded
 	return img, nil
 }
 

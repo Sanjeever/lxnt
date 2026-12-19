@@ -3,6 +3,7 @@ package oci
 import (
 	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -15,6 +16,55 @@ import (
 )
 
 type hubTransport func(*http.Request) (*http.Response, error)
+
+func TestPullLayerStream(t *testing.T) {
+	// tar 在补零区之前结束，尾部仍属于解压层。重复引用同一层也要累计计费。
+	layer := treeLayer(t, tar.Header{Name: "tool", Size: 3, Mode: 0755})
+	data := append(bytes.Clone(layer), make([]byte, 2<<20)...)
+	var buf bytes.Buffer
+	z := gzip.NewWriter(&buf)
+	if _, err := z.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	desc := v1.Descriptor{MediaType: v1.MediaTypeImageLayerGzip, Digest: digest.FromBytes(buf.Bytes()), Size: int64(buf.Len())}
+	config := v1.Image{
+		Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
+		Config:   v1.ImageConfig{Cmd: []string{"/tool"}},
+		RootFS:   v1.RootFS{Type: "layers"},
+	}
+	m := v1.Manifest{Versioned: specs.Versioned{SchemaVersion: 2}}
+	id := digest.FromBytes(data)
+	for range 24 {
+		m.Layers = append(m.Layers, desc)
+		config.RootFS.DiffIDs = append(config.RootFS.DiffIDs, id)
+	}
+	read := blobReader(func(key digest.Digest, _ int64) ([]byte, error) {
+		if key == desc.Digest {
+			return buf.Bytes(), nil
+		}
+		return encode(t, config), nil
+	})
+	manifest := func() []byte {
+		b := encode(t, config)
+		m.Config = v1.Descriptor{MediaType: v1.MediaTypeImageConfig, Digest: digest.FromBytes(b), Size: int64(len(b))}
+		return encode(t, m)
+	}
+	raw := manifest()
+	if p, err := read.pullManifest(raw, false); p != nil || err == nil || !strings.Contains(err.Error(), "expanded layers exceed") {
+		t.Fatalf("default budget: %v", err)
+	}
+	p, err := read.pullManifest(raw, true)
+	if err != nil || p.LayerBytes != int64(24*len(data)) || string(p.ELF) != "elf" {
+		t.Fatalf("large image: %+v %v", p, err)
+	}
+	config.RootFS.DiffIDs[0] = digest.FromBytes(layer)
+	if p, err := read.pullManifest(manifest(), true); p != nil || err == nil || !strings.Contains(err.Error(), "DiffID mismatch") {
+		t.Fatalf("unchecked tar padding: %v", err)
+	}
+}
 
 func (f hubTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
@@ -85,12 +135,12 @@ func TestHubImage(t *testing.T) {
 		resp.Body = io.NopCloser(bytes.NewReader(data))
 		return resp, nil
 	})}
-	p, err := h.pull(context.Background(), client)
+	p, err := h.pull(context.Background(), client, false)
 	if err != nil || string(p.ELF) != "elf" || p.ImageID != digest.FromBytes(config).String() {
 		t.Fatalf("pull: %+v %v", p, err)
 	}
 	for _, corrupt = range []string{"manifest", "layer"} {
-		if _, err := h.pull(context.Background(), client); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+		if _, err := h.pull(context.Background(), client, false); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
 			t.Fatalf("corrupt %s: %v", corrupt, err)
 		}
 	}

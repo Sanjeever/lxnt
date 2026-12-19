@@ -22,10 +22,14 @@ const (
 func assemble(layers [][]byte) ([]linux.File, error) {
 	root := make(map[string]linux.File)
 	for i, data := range layers {
-		if err := apply(root, data); err != nil {
+		if err := apply(root, bytes.NewReader(data), int64(len(data)), maxRootBytes); err != nil {
 			return nil, fmt.Errorf("apply layer %d: %w", i, err)
 		}
 	}
+	return sortedFiles(root), nil
+}
+
+func sortedFiles(root map[string]linux.File) []linux.File {
 	files := make([]linux.File, 0, len(root))
 	for _, f := range root {
 		files = append(files, f)
@@ -40,14 +44,14 @@ func assemble(layers [][]byte) ([]linux.File, error) {
 			link.Count++
 		}
 	}
-	return files, nil
+	return files
 }
 
-func apply(root map[string]linux.File, data []byte) error {
-	tr := tar.NewReader(bytes.NewReader(data))
+func apply(root map[string]linux.File, data io.Reader, remaining, maxRootBytes int64) error {
+	tr := tar.NewReader(data)
 	seen := make(map[string]bool)
 	add := make(map[string]linux.File)
-	remaining := int64(maxRootBytes)
+	remaining = min(remaining, maxRootBytes)
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -146,7 +150,7 @@ func apply(root map[string]linux.File, data []byte) error {
 		}
 		total += len(f.Data)
 	}
-	if len(root) > maxFiles || total > maxRootBytes {
+	if len(root) > maxFiles || int64(total) > maxRootBytes {
 		return fmt.Errorf("merged image exceeds guest root limits: %d/%d entries, %d/%d bytes", len(root), maxFiles, total, maxRootBytes)
 	}
 	return nil

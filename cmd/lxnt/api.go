@@ -52,6 +52,10 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.Instructions = n
 		args = args[2:]
 	}
+	if opt.pipe && len(args) >= 3 && args[0] == "--large-images" {
+		opt.pull.LargeImages = true
+		args = args[1:]
+	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--volume-root" && args[1] != "" {
 		opt.pull.VolumeRoot = args[1]
 		args = args[2:]
