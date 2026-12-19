@@ -82,6 +82,11 @@ func TestDirectoryMetadataAt(t *testing.T) {
 	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != eperm || task.Files[1].Mode != 0700 {
 		t.Fatalf("changed another user's directory %d %v", int64(r[cpu.RAX]), err)
 	}
+	task.uid = 999
+	r = cpu.Registers{cpu.RAX: 90, cpu.RDI: 0, cpu.RSI: 0750}
+	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != 0 || task.Files[1].Mode != 0750 {
+		t.Fatalf("chmod by directory owner: %d %v", int64(r[cpu.RAX]), err)
+	}
 }
 
 func TestGuestMkdir(t *testing.T) {

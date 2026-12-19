@@ -6,6 +6,53 @@ import (
 	"testing"
 )
 
+func TestReopenGuestPipe(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	files, err := MountPipeDescriptors([]File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.LoadFiles(files)
+	if task.pipe(80) != 0 || task.dup2(3, 17) != 17 || task.close(3) != 0 {
+		t.Fatal("setup pipe")
+	}
+	open := func(path string, flags uint32, want int64) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		if fd := task.open(0, flags, 0); fd != want {
+			t.Fatalf("open %q flags %#x = %d, want %d", path, flags, fd, want)
+		}
+	}
+	open("/dev/fd/0", 0, eacces)
+	open("/dev/fd/4", 0, eacces)
+	open("/dev/fd/17", 1, eacces)
+	open("/dev/fd/17", 0x20000, eloop)
+	open("/dev/fd/017", 0, enoent)
+	open("/dev/fd/18", 0, enoent)
+	task.uid++
+	open("/dev/fd/17", 0, eacces)
+	task.uid--
+	open("/dev/fd/17", cloexecFlag|nonblockFlag, 3)
+	if task.fcntl(3, 1, 0) != 1 || task.fcntl(17, 3, 0) != 0 || task.close(17) != 0 {
+		t.Fatal("reopened descriptor flags or lifetime")
+	}
+	open("/dev/fd/17", 0, enoent)
+	copy(mem[40:], "hello")
+	if n, err := task.write(4, 40, 5); n != 5 || err != nil {
+		t.Fatalf("pipe write %d: %v", n, err)
+	}
+	if task.close(4) != 0 {
+		t.Fatal("close writer")
+	}
+	if n, err := task.read(3, 48, 5); n != 5 || err != nil || string(mem[48:53]) != "hello" {
+		t.Fatalf("pipe read %d: %v", n, err)
+	}
+	if n, err := task.read(3, 48, 5); n != 0 || err != nil {
+		t.Fatalf("pipe EOF %d: %v", n, err)
+	}
+}
+
 func TestPollPipes(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)

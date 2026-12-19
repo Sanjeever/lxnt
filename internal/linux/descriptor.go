@@ -8,19 +8,20 @@ import (
 type descriptor uint8
 
 type File struct {
-	Name       string       // 相对来宾根目录的名称，解除链接后为空
-	Link       string       // 符号链接的来宾目标路径
-	HardLink   *HardLink    // 同一 inode 的硬链接共享元数据
-	Directory  bool         // 节点是否为目录
-	Owner      *Owner       // 显式所有者，未指定时使用运行实例的默认身份
-	Data       []byte       // 镜像快照或来宾文件内容
-	Source     ReadOnlyFile // 只读绑定挂载的实时数据源
-	Executable bool         // 文件可作为执行候选，仍需检查当前身份权限
-	Text       *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
-	Created    bool         // 来宾创建或持久卷恢复的普通文件或目录
-	Mode       uint32       // 来宾权限和特殊模式位
-	nullDevice bool         // 读到 EOF 并丢弃写入的空设备
-	shm        bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
+	Name          string       // 相对来宾根目录的名称，解除链接后为空
+	Link          string       // 符号链接的来宾目标路径
+	HardLink      *HardLink    // 同一 inode 的硬链接共享元数据
+	Directory     bool         // 节点是否为目录
+	Owner         *Owner       // 显式所有者，未指定时使用运行实例的默认身份
+	Data          []byte       // 镜像快照或来宾文件内容
+	Source        ReadOnlyFile // 只读绑定挂载的实时数据源
+	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限
+	Text          *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
+	Created       bool         // 来宾创建或持久卷恢复的普通文件或目录
+	Mode          uint32       // 来宾权限和特殊模式位
+	nullDevice    bool         // 读到 EOF 并丢弃写入的空设备
+	shm           bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
+	pipeDirectory bool         // /dev/fd 下的虚拟管道入口
 }
 
 type TextRange struct {
@@ -83,6 +84,8 @@ const (
 	nonblockFlag  = 0x800
 	asyncFlag     = 0x2000
 	largefileFlag = 0x8000
+	directoryFlag = 0x10000
+	noFollowFlag  = 0x20000
 	cloexecFlag   = 0x80000
 )
 
@@ -95,20 +98,23 @@ func (t *Task) descriptor(fd uint32) descriptor {
 
 func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	const (
-		create    = 0x40
-		noCTTY    = 0x100
-		truncate  = 0x200
-		directory = 0x10000
-		noFollow  = 0x20000
+		create   = 0x40
+		noCTTY   = 0x100
+		truncate = 0x200
 	)
-	if flags&^(3|create|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directory|noFollow|cloexecFlag) != 0 ||
-		flags&3 == 3 || flags&create != 0 && flags&directory != 0 {
+	if flags&^(3|create|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directoryFlag|noFollowFlag|cloexecFlag) != 0 ||
+		flags&3 == 3 || flags&create != 0 && flags&directoryFlag != 0 {
 		return einval
 	}
 	openFlags := flags&^(cloexecFlag|create|noCTTY|truncate) | largefileFlag
-	node, missing, errno := t.lookupPath(addr, flags&noFollow == 0)
+	node, missing, errno := t.lookupPath(addr, flags&noFollowFlag == 0)
+	if name, ok := strings.CutPrefix(missing, "dev/fd/"); ok && parent(missing) == "dev/fd" {
+		if dir := findNode(t.Files, "dev/fd"); dir != 0 && t.Files[dir-1].pipeDirectory {
+			return t.reopenPipe(name, flags)
+		}
+	}
 	if node != 0 && t.Files[node-1].Link != "" {
-		if flags&directory != 0 {
+		if flags&directoryFlag != 0 {
 			return enotdir
 		}
 		return eloop
@@ -123,7 +129,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if kind == closedFD {
 			return enoent
 		}
-		if flags&directory != 0 {
+		if flags&directoryFlag != 0 {
 			return enotdir
 		}
 		if flags&3 != 1 || kind != stdoutFD && kind != stderrFD {
@@ -149,7 +155,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		}
 		kind = fileFD
 	} else if node != 0 && !t.Files[node-1].Directory {
-		if flags&directory != 0 {
+		if flags&directoryFlag != 0 {
 			return enotdir
 		}
 		f := &t.Files[node-1]

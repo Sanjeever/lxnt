@@ -28,6 +28,8 @@ For OCI runs, an existing `/dev` directory gets a guest [null device](https://ma
 
 In that directory, `open` can reopen the current guest output streams for writing through `/dev/stdout` and `/dev/stderr`. Existing image entries take precedence. Closed descriptors return ENOENT. Streams redirected to other descriptor types and general `/proc/self/fd` lookup remain unsupported.
 
+When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permits read-only opens of `/dev/fd/N` for a pipe read end held by the calling process. The caller's guest UID must match the pipe creator. Reopening uses independent status flags and the same pipe buffer. Host descriptors are never consulted.
+
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
@@ -75,6 +77,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | Create a guest directory with umask 0022. Inherit a setgid parent's group and setgid bit. Image volumes persist nested directories. A guest-root volume supports direct files only. |
 | `readlink` | 89 | Return the stored guest symlink target, truncated to the supplied byte count without a terminator. Non-links return EINVAL. |
+| `chmod` | 90 | Update guest-created directory permissions with the same ownership checks as fchmodat. |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of guest-created directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |
 | [`getrlimit`, `setrlimit`, `prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97, 160, 302 | Query or change RLIMIT_NOFILE for the current process. Both limits start at 1024. Raising the hard limit returns EPERM. Fork inherits a private copy. |
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |

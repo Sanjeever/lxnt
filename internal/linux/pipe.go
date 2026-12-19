@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"strconv"
 )
 
 const pipeCapacity = 64 << 10
@@ -83,6 +85,7 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 }
 
 type pipe struct {
+	uid     uint32       // 建立管道的来宾用户，重新打开时校验
 	data    bytes.Buffer // 尚未被读端消费的数据
 	readers int          // 仍持有读端的引用数
 	writers int          // 仍持有写端的引用数
@@ -112,10 +115,40 @@ func (t *Task) pipe2(addr uint64, flags uint32) int64 {
 	if flags&^(nonblockFlag|cloexecFlag) != 0 {
 		return einval
 	}
-	p := new(pipe)
+	p := &pipe{uid: t.uid}
 	return t.installPair(addr, flags&cloexecFlag != 0,
 		&openFile{kind: pipeReadFD, pipe: p, flags: flags & nonblockFlag},
 		&openFile{kind: pipeWriteFD, flags: 1 | flags&nonblockFlag, pipe: p})
+}
+
+// MountPipeDescriptors 只在已有 /dev 且镜像未声明 /dev/fd 时提供来宾管道入口。
+func MountPipeDescriptors(files []File) ([]File, error) {
+	dev := findNode(files, "dev")
+	if dev == 0 || !files[dev-1].Directory || findNode(files, "dev/fd") != 0 {
+		return files, nil
+	}
+	if len(files) >= FileLimit(files) {
+		return nil, fmt.Errorf("no guest file slot for /dev/fd")
+	}
+	return append(files, File{Name: "dev/fd", Directory: true, Owner: &Owner{}, Mode: 0555, pipeDirectory: true}), nil
+}
+
+func (t *Task) reopenPipe(name string, flags uint32) int64 {
+	n, err := strconv.ParseUint(name, 10, 32)
+	if err != nil || strconv.FormatUint(n, 10) != name || t.descriptor(uint32(n)) == closedFD {
+		return enoent
+	}
+	if flags&directoryFlag != 0 {
+		return enotdir
+	}
+	if flags&noFollowFlag != 0 {
+		return eloop
+	}
+	entry := t.fds[n]
+	if entry.kind != pipeReadFD || entry.pipe.uid != t.uid || flags&^(cloexecFlag|nonblockFlag|largefileFlag) != 0 {
+		return eacces
+	}
+	return t.install(0, &openFile{kind: pipeReadFD, pipe: entry.pipe, flags: flags & nonblockFlag}, flags&cloexecFlag != 0)
 }
 
 func (t *Task) installPair(addr uint64, cloexec bool, first, second *openFile) int64 {

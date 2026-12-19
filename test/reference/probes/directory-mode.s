@@ -57,6 +57,18 @@ _start:
     syscall
     cmp $-22, %rax
     jne fail
+    mov $90, %eax
+    mov $0750, %esi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $4, %eax
+    lea info(%rip), %rsi
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $040750, 24(%rsi)
+    jne fail
     xor %edi, %edi
     jmp finish
 fail:

@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持镜像入口通过 `/dev/fd/N` 传递管道输入，初始化程序可用 `chmod` 设置来宾创建的目录权限。
+
 - 支持 glibc 通过 MAP_STACK 和共享地址空间的 clone 在独立栈上启动子进程。
 
 - 支持来宾通过 `access`、`readlink` 和带 AT_NO_AUTOMOUNT 的 `newfstatat` 检查路径。

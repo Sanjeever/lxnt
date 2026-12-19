@@ -28,6 +28,8 @@
 
 在该目录下，`open` 可通过 `/dev/stdout` 和 `/dev/stderr` 以只写方式重新打开当前来宾输出流。已有镜像条目优先。描述符已关闭时返回 ENOENT。暂不支持重定向到其他描述符类型的流和通用 `/proc/self/fd` 查找。
 
+镜像已有 `/dev` 且缺少 `/dev/fd` 时，运行器增加一个来宾目录。调用进程可通过 `/dev/fd/N` 只读打开自己持有的管道读端，来宾 UID 须与创建管道的用户一致。新描述符使用独立的状态标志，共享原管道缓冲区。查找过程不会访问宿主描述符。
+
 | 系统调用 | 编号 | 原型范围 |
 | --- | --- | --- |
 | `read` | 0 | 可读取普通文件或标准输入。标准输入每次最多 32 KiB。消费输入前检查可写范围。 |
@@ -75,6 +77,7 @@
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
 | `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
+| `chmod` | 90 | 修改来宾创建的目录权限，沿用 fchmodat 的属主检查。 |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾创建的目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |

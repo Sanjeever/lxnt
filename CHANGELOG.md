@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let image entrypoints pass pipe input through `/dev/fd/N` and let initializers set permissions on guest-created directories with `chmod`.
+
 - Support the MAP_STACK and shared-address-space clone sequence used by glibc to launch a subprocess on its own stack.
 
 - Support guest path checks with `access`, `readlink` and `newfstatat` with AT_NO_AUTOMOUNT.
