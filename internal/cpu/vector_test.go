@@ -260,13 +260,53 @@ func TestScalarComparison(t *testing.T) {
 		if err := c.Run(); err != nil || c.flags != tc.flags {
 			t.Errorf("%v: %x %v", tc, c.flags, err)
 		}
-		c = New(code{0x0f, 0x2e, 0x07, 0x0f, 5, 0, 0, 0, 0}, 0, 0, 2)
-		c.flags, c.Regs[RDI] = 0xad7, 5
-		binary.LittleEndian.PutUint32(c.xmm[0][:], math.Float32bits(float32(tc.v)))
-		c.xmm[0][7] = 0xff
-		before := c.xmm[0]
-		if err := c.Run(); err != nil || c.flags != tc.flags || c.xmm[0] != before {
-			t.Errorf("ucomiss %v: %x %v", tc, c.flags, err)
+		for _, op := range []byte{0x2e, 0x2f} {
+			c = New(code{0x0f, op, 0x07, 0x0f, 5, 0, 0, 0, 0}, 0, 0, 2)
+			c.flags, c.Regs[RDI] = 0xad7, 5
+			binary.LittleEndian.PutUint32(c.xmm[0][:], math.Float32bits(float32(tc.v)))
+			c.xmm[0][7] = 0xff
+			before := c.xmm[0]
+			if err := c.Run(); err != nil || c.flags != tc.flags || c.xmm[0] != before {
+				t.Errorf("single comparison %x %v: %x %v", op, tc, c.flags, err)
+			}
+		}
+	}
+}
+
+func TestTruncateSingleToInteger(t *testing.T) {
+	for _, tc := range []struct {
+		value          float32
+		want32, want64 uint64
+	}{
+		{-2.75, 0xfffffffe, 0xfffffffffffffffe},
+		{1 << 32, 1 << 31, 1 << 32},
+		{1 << 63, 1 << 31, 1 << 63},
+		{float32(math.NaN()), 1 << 31, 1 << 63},
+	} {
+		mem := code{0xf3, 0x48, 0x0f, 0x2c, 0xf9, 0xf3, 0x0f, 0x2c, 0x06, 0x0f, 5, 0, 0, 0, 0}
+		c := New(mem, 0, 0, 3)
+		c.Regs[RSI], c.Regs[RAX] = 11, ^uint64(0)
+		binary.LittleEndian.PutUint32(mem[11:], math.Float32bits(tc.value))
+		copy(c.xmm[1][:], mem[11:])
+		c.xmm[1][7] = 0xff
+		if err := c.Run(); err != nil || c.Regs[RDI] != tc.want64 || c.Regs[RAX] != tc.want32 || c.flags != 0x202 {
+			t.Fatalf("cvttss2si %g: %x %x %v", tc.value, c.Regs[RDI], c.Regs[RAX], err)
+		}
+	}
+}
+
+func TestConvertDoubleToSingle(t *testing.T) {
+	for _, modRM := range []byte{0xc0, 0x07} {
+		mem := code{0xf2, 0x0f, 0x5a, modRM, 0x0f, 5, 0, 0, 0, 0, 0, 0, 0, 0}
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = 6
+		binary.LittleEndian.PutUint64(mem[6:], math.Float64bits(-1.25))
+		copy(c.xmm[0][:], mem[6:])
+		c.xmm[0][15] = 0xfe
+		want := c.xmm[0]
+		binary.LittleEndian.PutUint32(want[:], math.Float32bits(-1.25))
+		if err := c.Run(); err != nil || c.xmm[0] != want || c.flags != 0x202 {
+			t.Fatalf("cvtsd2ss: %x %v", c.xmm[0], err)
 		}
 	}
 }

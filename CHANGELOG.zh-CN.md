@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 解释器支持 GNU find 使用的标量比较和转换指令 COMISS、CVTTSS2SI 和 CVTSD2SS。
+
 - 支持 GNU `mkdir -p` 使用 O_NOFOLLOW 打开目录，再通过 `fchdir` 进入该目录。
 
 - 镜像声明的卷支持保留嵌套文件和目录，包括空目录、来宾属主和权限。文件和目录共用 256 项上限。

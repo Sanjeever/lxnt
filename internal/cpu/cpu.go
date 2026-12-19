@@ -182,7 +182,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREPN {
 			switch inst.Op {
-			case x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI:
+			case x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.CVTSD2SS:
 				prefix++
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREP {
@@ -192,7 +192,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				inst.Op = x86asm.BSF
 				prefix++
 			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
-				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS:
+				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.CVTTSS2SI:
 				prefix++
 			}
 		}
@@ -263,10 +263,10 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
-			x86asm.MOVSS, x86asm.UCOMISS, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
+			x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.CVTSI2SS, x86asm.CVTTSS2SI, x86asm.DIVSS, x86asm.CVTSS2SD,
 			x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS,
 			x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
-			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
+			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PSHUFD, x86asm.SHUFPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,

@@ -17,7 +17,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS:
+	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.CVTTSS2SI:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -25,7 +25,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		width = 8
 	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD,
-		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
+		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
@@ -75,8 +75,12 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return nil
 		}
 		if reg, ok := c.register(dst); ok && width <= 8 {
-			if inst.Op == x86asm.CVTTSD2SI {
-				v := math.Trunc(math.Float64frombits(binary.LittleEndian.Uint64(value[:])))
+			if inst.Op == x86asm.CVTTSD2SI || inst.Op == x86asm.CVTTSS2SI {
+				v := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
+				if width == 4 {
+					v = float64(math.Float32frombits(binary.LittleEndian.Uint32(value[:])))
+				}
+				v = math.Trunc(v)
 				limit := uint64(1) << (inst.DataSize - 1)
 				if math.IsNaN(v) || v < -float64(limit) || v >= float64(limit) {
 					reg.write(limit)
@@ -116,7 +120,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		case x86asm.CVTSS2SD:
 			v := math.Float32frombits(binary.LittleEndian.Uint32(value[:]))
 			binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(v)))
-		case x86asm.UCOMISS, x86asm.UCOMISD, x86asm.COMISD:
+		case x86asm.CVTSD2SS:
+			v := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
+			binary.LittleEndian.PutUint32(reg[:], math.Float32bits(float32(v)))
+		case x86asm.UCOMISS, x86asm.COMISS, x86asm.UCOMISD, x86asm.COMISD:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
 			if width == 4 {

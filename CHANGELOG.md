@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support COMISS, CVTTSS2SI and CVTSD2SS in the interpreter for scalar comparisons and conversions in GNU find.
+
 - Let GNU `mkdir -p` open a directory with O_NOFOLLOW and enter it with `fchdir`.
 
 - Preserve nested files and directories in image-declared volumes, including empty directories, guest ownership and permissions. Files and directories share the 256-entry limit.
