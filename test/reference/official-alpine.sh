@@ -59,6 +59,10 @@ EOF
         < "$ref/$name.stdin" > "$actual/$name.stdout" 2> "$actual/$name.stderr" || status=$?
       echo "$status" > "$actual/$name.status"
       echo "$name exit $status"
+      if [[ ! -f "$actual/$name.diag" ]]; then
+        cat "$actual/$name.stderr" >&2
+        exit 1
+      fi
       cat "$actual/$name.diag" >&2
       if [[ -s "$actual/$name.diag" ]]; then failed=1; fi
       for field in status stdout stderr; do

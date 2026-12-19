@@ -3,10 +3,10 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"log"
 	"os"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -21,9 +21,9 @@ func init() {
 	if user.User.Sid.String() != os.Getenv("LXNT_CHECK_SID") {
 		log.Fatal("unexpected Windows account")
 	}
-	var elevation [4]byte
-	var size uint32
-	if err := windows.GetTokenInformation(token, windows.TokenElevation, &elevation[0], 4, &size); err != nil || size != 4 {
+	// TOKEN_ELEVATION 必须按 DWORD 对齐。
+	var elevation, size uint32
+	if err := windows.GetTokenInformation(token, windows.TokenElevation, (*byte)(unsafe.Pointer(&elevation)), 4, &size); err != nil || size != 4 {
 		log.Fatalf("TokenElevation returned %d bytes, error %v", size, err)
 	}
 	groups, err := token.GetTokenGroups()
@@ -37,7 +37,7 @@ func init() {
 			admins = admins || group.Sid.IsWellKnown(windows.WinBuiltinAdministratorsSid)
 		}
 	}
-	elevated := binary.LittleEndian.Uint32(elevation[:]) != 0
+	elevated := elevation != 0
 	record := fmt.Sprintf("lxnt pid=%d elevated=%t Users=%t Administrators=%t", os.Getpid(), elevated, users, admins)
 	if elevated || admins || !users {
 		log.Fatal(record)
