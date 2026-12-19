@@ -208,6 +208,47 @@ func TestGuestMkdir(t *testing.T) {
 	check("full", enospc)
 }
 
+func TestPositionedWriteVectors(t *testing.T) {
+	mem := make(data, 64)
+	copy(mem[48:], "abcd\x00")
+	for i, v := range []uint64{48, 2, ^uint64(0), 0, 50, 2} {
+		binary.LittleEndian.PutUint64(mem[i*8:], v)
+	}
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.open(48, 0x42, 0600) != 3 || task.dup2(3, 4) != 4 || task.open(48, 0x401, 0) != 5 || task.open(48, 0, 0) != 6 {
+		t.Fatal("open file")
+	}
+	write := func(fd, count, offset uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 296, cpu.RDI: fd, cpu.RDX: count, cpu.R10: offset}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("pwritev(%d, %d, %d) = %d, %v", fd, count, offset, int64(r[cpu.RAX]), err)
+		}
+	}
+	write(4, 3, 1, 4)
+	write(5, 1, 1, 2)
+	write(3, 3, 1<<32, enospc)
+	write(3, 3, ^uint64(0), einval)
+	write(3, 1025, 0, einval)
+	write(3, 5, 0, efault)
+	write(3, 0, 0, 0)
+	write(6, 1, 0, ebadf)
+	write(7, 1, 0, ebadf)
+	write(2, 1, 0, espipe)
+	binary.LittleEndian.PutUint64(mem[32:], 64)
+	write(3, 3, 7, 2)
+	if task.fds[3].cursor != 0 || task.fds[5].cursor != 0 || task.written != 9 || string(task.Files[0].Data) != "\x00abcdabab" {
+		t.Fatalf("pwritev data %q, quota %d", task.Files[0].Data, task.written)
+	}
+	binary.LittleEndian.PutUint64(mem[32:], 50)
+	task.written = MaxWritten - 3
+	write(4, 3, 9, 3)
+	write(4, 1, 12, enospc)
+	if task.written != MaxWritten || string(task.Files[0].Data[9:]) != "abc" || task.fds[3].cursor != 0 {
+		t.Fatal("partial vector write at quota")
+	}
+}
+
 func TestPositionedWrite(t *testing.T) {
 	mem := data("pid\x00abc")
 	task := NewTask(mem, io.Discard, io.Discard)

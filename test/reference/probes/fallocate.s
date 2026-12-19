@@ -1,5 +1,7 @@
 .section .rodata
 path: .asciz "allocated"
+.balign 8
+vectors: .quad path+1, 1, path, 1
 .bss
 buf: .skip 2
 .text
@@ -48,6 +50,28 @@ _start:
     cmp $2, %rax
     jne fail
     cmpw $97, buf(%rip)
+    jne fail
+    mov $296, %eax
+    lea vectors(%rip), %rsi
+    mov $2, %edx
+    mov $4095, %r10d
+    xor %r8d, %r8d
+    syscall
+    cmp $2, %rax
+    jne fail
+    mov $8, %eax
+    xor %esi, %esi
+    mov $1, %edx
+    syscall
+    cmp $4097, %rax
+    jne fail
+    mov $17, %eax
+    lea buf(%rip), %rsi
+    mov $2, %edx
+    syscall
+    cmp $2, %rax
+    jne fail
+    cmpw $0x616c, buf(%rip)
     jne fail
     xor %edi, %edi
     jmp finish

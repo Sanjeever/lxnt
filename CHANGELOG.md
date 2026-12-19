@@ -6,6 +6,8 @@
 
 ### Added
 
+- Write multiple guest buffers at a file offset with pwritev, as used for PostgreSQL write-ahead logs.
+
 - Reserve space with fallocate in guest-created files and share /dev/shm file mappings across processes.
 
 - Use process-owned byte-range locks on guest-created files, including the unlinked OPcache lock file.

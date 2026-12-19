@@ -522,10 +522,29 @@ func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
 	if errno != 0 {
 		return errno
 	}
+	return t.positionedWrite(entry, offset, []buffer{{addr, count}})
+}
+
+func (t *Task) pwritev(fd uint32, addr, count, offset uint64) int64 {
+	entry, errno := t.positionedFile(fd, offset)
+	if errno != 0 {
+		return errno
+	}
+	vectors, errno := t.iovecs(addr, count)
+	if errno != 0 {
+		return errno
+	}
+	return t.positionedWrite(entry, offset, vectors)
+}
+
+func (t *Task) positionedWrite(entry *openFile, offset uint64, vectors []buffer) int64 {
 	if entry.flags&3 == 0 {
 		return ebadf
 	}
-	if count == 0 {
+	for len(vectors) > 0 && vectors[0].size == 0 {
+		vectors = vectors[1:]
+	}
+	if len(vectors) == 0 {
 		return 0
 	}
 	if t.Files[entry.node-1].nullDevice {
@@ -537,7 +556,7 @@ func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
 		return enospc
 	}
 	local := openFile{node: entry.node, flags: entry.flags, cursor: offset}
-	return t.writeFile(&local, []buffer{{addr, count}})
+	return t.writeFile(&local, vectors)
 }
 
 func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {

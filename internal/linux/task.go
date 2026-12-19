@@ -112,6 +112,7 @@ const (
 	sysSignalfd4     = 289
 	sysEpollCreate1  = 291
 	sysPipe2         = 293
+	sysPwritev       = 296
 	sysPrlimit64     = 302
 	sysGetrandom     = 318
 
@@ -249,6 +250,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, result)
 	case sysPwrite64:
 		complete(r, t.pwrite(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
+	case sysPwritev:
+		complete(r, t.pwritev(uint32(c.args[0]), c.args[1], c.args[2], c.args[3]))
 	case sysReadv:
 		result, err := t.readv(uint32(c.args[0]), c.args[1], c.args[2])
 		if err != nil {

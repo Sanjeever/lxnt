@@ -47,6 +47,7 @@
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |
+| [`pwritev`](../test/reference/probes/fallocate.s) | 296 | 按相同的定位规则依次写入最多 1024 个缓冲区。后续缓冲区访问失败或文件达到配额时返回已写字节数。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件和流套接字的数据读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
 | `access` | 21 | 按来宾身份和文件运行时权限检查路径是否存在及能否读、写或执行。 |

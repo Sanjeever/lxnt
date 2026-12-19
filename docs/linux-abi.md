@@ -47,6 +47,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | Write to a writable guest file at a nonnegative offset without moving the shared cursor. O_APPEND forces a write at EOF. |
+| [`pwritev`](../test/reference/probes/fallocate.s) | 296 | Apply the same positioning rules to up to 1024 ordered buffers. Return the bytes already written if a later buffer faults or the file reaches its quota. |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | Read regular files and stream sockets into up to 1024 ordered buffers. Stop at EOF, a short read or an inaccessible destination. Preserve the shared offset and bytes already read. |
 | `writev` | 20 | Write up to 1024 ordered vectors in 32 KiB batches. Return the actual byte count on a short write. |
 | `access` | 21 | Check existence and read, write or execute permission using the guest identity and the file's runtime permissions. |
