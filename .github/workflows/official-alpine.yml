@@ -8,6 +8,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-alpine.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-alpine.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'test/reference/official-alpine.sh'
+      - 'test/ordinary-user.ps1'
       - '.gitattributes'
       - '.github/workflows/official-alpine.yml'
   workflow_dispatch:
@@ -60,9 +62,9 @@ jobs:
         with:
           name: official-alpine
           path: .tmp/official-alpine
-      - name: Compare both Windows runs with Linux
-        shell: bash
-        run: bash test/reference/official-alpine.sh lxnt
+      - name: Compare both guest identities as a standard Windows user
+        shell: pwsh
+        run: ./test/ordinary-user.ps1 -Command test/reference/official-alpine.sh,lxnt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() || failure()
         with:

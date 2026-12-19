@@ -43,6 +43,10 @@ Replace angle-bracket placeholders before running. The refresh directory must co
 
 ## Official Alpine on Windows
 
+The [Windows harness](../test/ordinary-user.ps1) creates a temporary local user on a disposable GitHub runner. The `lxntcheck` build checks its own process token before every command. It requires that account's SID, no elevation, enabled Users membership and no enabled Administrators membership. The job prints the results separately from guest streams. Normal builds omit the check.
+
+The Alpine script retains the default guest 1000:1000 run and repeats both inputs with `--image-user` for guest 0:0. Linux checks the pinned image's empty User setting.
+
 The [official Alpine comparison](../.github/workflows/official-alpine.yml) runs on pushes to main and pull requests that change Go code, module files, Git attributes, the comparison script or its workflow. Find the run with `gh run list --workflow official-alpine.yml --commit <sha>`. For a manual run use `gh workflow run official-alpine.yml --ref main`. Inspect both jobs and the first diagnostic. The Linux reference workflow also tests a separate minirootfs.
 
 The [script](../test/reference/official-alpine.sh) copies the pinned linux/amd64 manifest with Skopeo, verifies the digest and runs the original image twice on Linux. Windows consumes the same layout and stdin bytes with the default `run` budget. A diagnostic or any difference in stdout, stderr or exit status fails the comparison. The two artifacts retain the Linux inputs and results and the Windows observations for 14 days.

@@ -43,6 +43,10 @@ gh run download <run-id> -R <owner>/lxnt -D .tmp/linux-<run-id>
 
 ## 在 Windows 上验证官方 Alpine
 
+[Windows 验收脚本](../test/ordinary-user.ps1)在一次性 GitHub 运行器上创建临时本地用户。`lxntcheck` 构建在每条命令执行前检查自身进程令牌。用户 SID 必须匹配该账户，进程须未提权，Users 组已启用且 Administrators 组未启用。作业单独打印结果，与来宾输出分开。常规构建不包含此检查。
+
+Alpine 脚本保留默认来宾 1000:1000 的测试，再用 `--image-user` 以来宾 0:0 重跑两组输入。Linux 检查固定镜像的 User 设置为空。
+
 [官方 Alpine 对照工作流](../.github/workflows/official-alpine.yml)在推送到 main 或提交 PR 时检查 Go 代码、模块文件、Git 属性、对照脚本及其工作流的变更。用 `gh run list --workflow official-alpine.yml --commit <sha>` 匹配运行。手动触发时执行 `gh workflow run official-alpine.yml --ref main`。核对两个作业和首条诊断。Linux 参考工作流另有独立的 minirootfs 测试。
 
 [脚本](../test/reference/official-alpine.sh)用 Skopeo 复制固定的 linux/amd64 清单，校验摘要，在 Linux 上运行两次原镜像。Windows 使用同一份镜像布局和标准输入字节，采用 `run` 默认预算。出现运行时诊断或标准输出、标准错误、退出码任一差异时，对比失败。两份产物分别保留 Linux 输入和结果、Windows 实测记录，保存 14 天。
