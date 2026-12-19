@@ -95,7 +95,9 @@ const (
 	sysEpollCtl      = 233
 	sysTgkill        = 234
 	sysOpenat        = 257
+	sysFchownat      = 260
 	sysNewfstatat    = 262
+	sysFchmodat      = 268
 	sysEpollPwait    = 281
 	sysAccept4       = 288
 	sysEpollCreate1  = 291
@@ -346,17 +348,16 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysStat:
 		complete(r, t.stat(c.args[0], c.args[1]))
 	case sysNewfstatat:
-		if int32(c.args[0]) != -100 || c.args[3] != 0 {
+		const atSymlinkNoFollow = 0x100
+		if int32(c.args[0]) != -100 || c.args[3]&^atSymlinkNoFollow != 0 {
 			complete(r, enosys)
+		} else if c.args[3] == atSymlinkNoFollow {
+			complete(r, t.lstat(c.args[1], c.args[2]))
 		} else {
 			complete(r, t.stat(c.args[1], c.args[2]))
 		}
 	case sysLstat:
-		node, _, errno := t.lookupPath(c.args[0], false)
-		if errno == 0 {
-			errno = t.statNode(node, c.args[1])
-		}
-		complete(r, errno)
+		complete(r, t.lstat(c.args[0], c.args[1]))
 	case sysFstat:
 		fd := uint32(c.args[0])
 		switch t.descriptor(fd) {
@@ -399,6 +400,18 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.mkdir(c.args[0], uint32(c.args[1])))
 	case sysChown:
 		complete(r, t.chown(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
+	case sysFchownat:
+		if int32(c.args[0]) != -100 || c.args[4] != 0 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.chown(c.args[1], uint32(c.args[2]), uint32(c.args[3])))
+		}
+	case sysFchmodat:
+		if int32(c.args[0]) != -100 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.chmodDirectory(c.args[1], uint32(c.args[2])))
+		}
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))
 	case sysPoll:

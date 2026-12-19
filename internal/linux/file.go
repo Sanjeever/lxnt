@@ -131,6 +131,28 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 	return 0
 }
 
+func (t *Task) chmodDirectory(addr uint64, mode uint32) int64 {
+	node, _, errno := t.lookup(addr)
+	if errno != 0 {
+		return errno
+	}
+	if node == 0 || !t.Files[node-1].Directory || !t.Files[node-1].Created || mode&04000 != 0 {
+		return enosys
+	}
+	f := &t.Files[node-1]
+	if t.uid != 0 {
+		if t.uid != f.Owner.UID {
+			return eperm
+		}
+		if !t.Identity().inGroup(f.Owner.GID) {
+			mode &^= 02000
+		}
+	}
+	f.Mode = mode & 03777
+	t.FilesChanged = t.FilesChanged || t.inVolume(f.Name)
+	return 0
+}
+
 func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {

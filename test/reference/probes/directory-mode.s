@@ -1,0 +1,48 @@
+.section .rodata
+path: .asciz "work"
+.bss
+info: .skip 144
+.text
+.global _start
+_start:
+    mov $83, %eax
+    lea path(%rip), %rdi
+    mov $0755, %esi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $268, %eax
+    mov $-100, %edi
+    lea path(%rip), %rsi
+    mov $0700, %edx
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $102, %eax
+    syscall
+    mov %eax, %edx
+    mov %eax, %ebx
+    mov $-1, %r10d
+    xor %r8d, %r8d
+    mov $260, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $262, %eax
+    lea info(%rip), %rdx
+    mov $0x100, %r10d
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $040700, 24(%rdx)
+    jne fail
+    cmp %ebx, 28(%rdx)
+    jne fail
+    xor %edi, %edi
+    jmp finish
+fail:
+    mov $1, %edi
+finish:
+    mov $60, %eax
+    syscall
+.section .note.GNU-stack,"",@progbits

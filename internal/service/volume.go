@@ -83,7 +83,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 			if v.target == "" || !mode.IsDir() || item.UncompressedSize64 != 0 || item.Comment == "" {
 				return nil, fmt.Errorf("invalid volume directory %q", name)
 			}
-			allowed |= os.ModeDir | os.ModeSticky | os.ModeSetgid
+			allowed = 0777 | os.ModeDir | os.ModeSticky | os.ModeSetgid
 		}
 		if !validVolumeName(name, v.target) || mode&^allowed != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
 			return nil, fmt.Errorf("invalid or conflicting volume file %q", name)

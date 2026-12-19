@@ -90,7 +90,7 @@ func TestNestedVolume(t *testing.T) {
 		linux.File{Name: "store/19", Directory: true, Created: true, Owner: owner, Mode: 02755},
 		linux.File{Name: "store/19/data", Directory: true, Created: true, Owner: owner, Mode: 0700},
 		linux.File{Name: "store/19/data/item", Created: true, Owner: owner, Mode: 0600, Data: []byte("row")},
-		linux.File{Name: "store/empty", Directory: true, Created: true, Owner: owner, Mode: 01755},
+		linux.File{Name: "store/empty", Directory: true, Created: true, Owner: owner, Mode: 01777},
 	)
 	if err := v.Save(files); err != nil {
 		t.Fatal(err)

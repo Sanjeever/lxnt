@@ -6,6 +6,8 @@
 
 ### Added
 
+- Allow guest tools to inspect a final symlink and change ownership and permissions on directories created inside the container.
+
 - Load guest executables up to 32 MiB from existing image snapshots without copying the entire file again. The host ELF input limit stays at 16 MiB.
 
 - Support 64-bit seeks on regular guest files, including rewinding the image's account database.

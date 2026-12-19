@@ -38,6 +38,22 @@ func TestStatCurrentExecutable(t *testing.T) {
 	}
 }
 
+func TestStatAtNoFollow(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "link\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "link", Link: "dir"}, {Name: "dir", Directory: true, Mode: 0700, Owner: &Owner{}}})
+	for _, tc := range []struct {
+		flags uint64
+		kind  uint32
+	}{{0, 040000}, {0x100, 0120000}} {
+		r := cpu.Registers{cpu.RAX: 262, cpu.RDI: 0xffffff9c, cpu.RSI: 0, cpu.RDX: 64, cpu.R10: tc.flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != 0 || binary.LittleEndian.Uint32(mem[88:])&0170000 != tc.kind {
+			t.Fatalf("newfstatat flags %#x: %d %v", tc.flags, int64(r[cpu.RAX]), err)
+		}
+	}
+}
+
 func TestOpenDirectoryNoFollow(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

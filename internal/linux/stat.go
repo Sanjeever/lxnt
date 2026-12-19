@@ -226,6 +226,14 @@ func (t *Task) uname(out uint64) int64 {
 	return 0
 }
 
+func (t *Task) lstat(addr, out uint64) int64 {
+	node, _, errno := t.lookupPath(addr, false)
+	if errno != 0 {
+		return errno
+	}
+	return t.statNode(node, out)
+}
+
 func (t *Task) stat(addr, out uint64) int64 {
 	path, errno := t.pathname(addr)
 	if errno != 0 {

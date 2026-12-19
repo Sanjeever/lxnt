@@ -52,6 +52,38 @@ func TestGuestDirectoryChown(t *testing.T) {
 	}
 }
 
+func TestDirectoryMetadataAt(t *testing.T) {
+	mem := data("data\x00image\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{{Name: "image", Directory: true, Owner: &Owner{}, Mode: 0755}})
+	if task.mkdir(0, 0755) != 0 {
+		t.Fatal("mkdir")
+	}
+	for _, tc := range []struct {
+		nr, dir, path, id, group, flags uint64
+		want                            int64
+	}{
+		{268, 0xffffff9c, 0, 0700, 0, 0, 0},
+		{268, 0xffffff9c, 5, 0700, 0, 0, enosys},
+		{260, 0xffffff9c, 0, 999, 0xffffffff, 0x100, enosys},
+		{260, 0xffffff9c, 0, 999, 0xffffffff, 0, 0},
+		{268, 3, 0, 0777, 0, 0, enosys},
+	} {
+		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.dir, cpu.RSI: tc.path, cpu.RDX: tc.id, cpu.R10: tc.group, cpu.R8: tc.flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("%+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if task.Files[1].Mode != 0700 || task.Files[1].Owner.UID != 999 || task.Files[1].Owner.GID != 0 || task.Files[0].Mode != 0755 {
+		t.Fatalf("metadata: %+v", task.Files)
+	}
+	task.uid = 1000
+	r := cpu.Registers{cpu.RAX: 268, cpu.RDI: 0xffffff9c, cpu.RDX: 0777}
+	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != eperm || task.Files[1].Mode != 0700 {
+		t.Fatalf("changed another user's directory %d %v", int64(r[cpu.RAX]), err)
+	}
+}
+
 func TestGuestMkdir(t *testing.T) {
 	mem := make(data, 256)
 	task := NewTask(mem, io.Discard, io.Discard)
