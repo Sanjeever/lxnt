@@ -121,7 +121,7 @@ func TestForkBudget(t *testing.T) {
 func TestCPUID(t *testing.T) {
 	for _, tc := range []struct{ leaf, a, b, c, d uint64 }{
 		{0, 1, 0x544e584c, 0x726f7461, 0x6c756d45},
-		{1, 0x600, 0, 0, 0x8100}, {7, 0x600, 0, 0, 0x8100},
+		{1, 0x600, 0, 0, 0x01808100}, {7, 0x600, 0, 0, 0x01808100},
 		{0x80000000, 0x80000001, 0, 0, 0}, {0x80000001, 0, 0, 0, 1 << 29},
 	} {
 		c := New(code{0x0f, 0xa2}, 0, 0, 1)

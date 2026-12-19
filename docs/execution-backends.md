@@ -25,7 +25,9 @@ The interpreter supports 64-bit LEAVE and legacy MOVHLPS. A failed stack read le
 
 FXSAVE and FXRSTOR support aligned long-mode images of the interpreter's contiguous x87 stack and sixteen XMM registers, including the forms with 64-bit pointers. Restore requires the default MXCSR, a supported x87 control word and no pending floating-point status flags. The [state probe](../test/reference/probes/fxstate.s) also checks that software-owned bytes in the save area survive.
 
-The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. PAUSE consumes one instruction without changing flags, registers or the thread quantum. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It reports long mode, CX8 and CMOV independently of the host. CMPXCHG8B checks write access even on mismatch. All 16 integer move conditions work with 16-, 32- and 64-bit destinations.
+The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. PAUSE consumes one instruction without changing flags, registers or the thread quantum. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It reports long mode, CX8, CMOV, MMX and FXSR independently of the host. CMPXCHG8B checks write access even on mismatch. All 16 integer move conditions work with 16-, 32- and 64-bit destinations.
+
+MMX aliases the physical x87 registers. EMMS marks the stack empty. The [MMX probe](../test/reference/probes/mmx.s) compares packed arithmetic, saturation, comparison, multiplication, interleaving, packing, logic and shifts against native Linux.
 
 Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PSLLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 

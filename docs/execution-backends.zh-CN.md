@@ -25,7 +25,9 @@ BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 �
 
 FXSAVE 和 FXRSTOR 支持长模式下对齐的状态区，可保存和恢复解释器的连续 x87 栈及 16 个 XMM 寄存器，包含使用 64 位指针的形式。恢复要求使用默认 MXCSR、受支持的 x87 控制字且无待处理的浮点状态标志。[状态探针](../test/reference/probes/fxstate.s)还检查保存区中留给软件的字节保持原值。
 
-解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。长模式、CX8 和 CMOV 由解释器提供，与宿主无关。CMPXCHG8B 比较失败时仍检查写权限。整数条件传送的全部 16 种条件均支持 16、32 和 64 位目标。
+解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。长模式、CX8、CMOV、MMX 和 FXSR 由解释器提供，与宿主无关。CMPXCHG8B 比较失败时仍检查写权限。整数条件传送的全部 16 种条件均支持 16、32 和 64 位目标。
+
+MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/reference/probes/mmx.s)将打包算术、饱和、比较、乘法、交错、打包、逻辑和移位结果与原生 Linux 逐字节比较。
 
 打包整数运算支持 PAND、POR、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PSLLDQ、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 

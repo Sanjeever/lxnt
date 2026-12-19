@@ -197,7 +197,16 @@ func (c *CPU) runUntil(stop uint64) error {
 		if inst.Prefix[prefix] != 0 && (!inst.Prefix[prefix].IsREX() || inst.Prefix[prefix+1] != 0) {
 			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
 		}
+		if isMMX(inst.Args[0]) || isMMX(inst.Args[1]) {
+			if err := c.mmx(inst, next); err != nil {
+				return err
+			}
+			c.IP = next
+			continue
+		}
 		switch inst.Op {
+		case x86asm.EMMS:
+			c.depth = 0
 		case x86asm.FXSAVE, x86asm.FXSAVE64, x86asm.FXRSTOR, x86asm.FXRSTOR64:
 			if err := c.fxState(inst, next); err != nil {
 				return fmt.Errorf("%s at %#x: %w", inst.Op, c.IP, err)
@@ -465,7 +474,7 @@ func (c *CPU) cpuid() {
 	default:
 		// 叶 1 和超出范围的查询均返回最高基本叶。
 		eax = 6 << 8
-		edx = 1<<8 | 1<<15 // CX8、CMOV
+		edx = 1<<8 | 1<<15 | 1<<23 | 1<<24 // CX8、CMOV、MMX、FXSR
 	}
 	c.Regs[RAX], c.Regs[RBX], c.Regs[RCX], c.Regs[RDX] = uint64(eax), uint64(ebx), uint64(ecx), uint64(edx)
 }
