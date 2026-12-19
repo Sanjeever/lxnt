@@ -261,6 +261,33 @@ func (t *Task) MountVolume(target string, save func([]File) error, imageMetadata
 	return nil
 }
 
+func (t *Task) unlink(addr uint64) int64 {
+	node, _, errno := t.lookupPath(addr, false)
+	if errno != 0 {
+		return errno
+	}
+	if node == 0 || t.Files[node-1].Directory {
+		return eisdir
+	}
+	f := &t.Files[node-1]
+	if !f.Created {
+		return eacces
+	}
+	if errno := t.canCreate(f.Name); errno != 0 {
+		return errno
+	}
+	if dir := findNode(t.Files, parent(f.Name)); dir != 0 {
+		d := &t.Files[dir-1]
+		if d.Mode&01000 != 0 && t.uid != 0 && t.uid != f.Owner.UID && d.Owner != nil && t.uid != d.Owner.UID {
+			return eperm
+		}
+	}
+	f.Name = ""
+	t.releaseUnlinked(node)
+	t.FilesChanged = true
+	return 0
+}
+
 func (t *Task) rename(from, to uint64) int64 {
 	const ebusy = -16
 	src, _, errno := t.lookupPath(from, false)

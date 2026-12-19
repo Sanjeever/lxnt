@@ -67,6 +67,7 @@ const (
 	sysFchdir        = 81
 	sysRename        = 82
 	sysMkdir         = 83
+	sysUnlink        = 87
 	sysReadlink      = 89
 	sysChmod         = 90
 	sysChown         = 92
@@ -413,6 +414,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.fchdir(uint32(c.args[0])))
 	case sysMkdir:
 		complete(r, t.mkdir(c.args[0], uint32(c.args[1])))
+	case sysUnlink:
+		complete(r, t.unlink(c.args[0]))
 	case sysReadlink:
 		complete(r, t.readlink(c.args[0], c.args[1], int32(c.args[2])))
 	case sysChown:

@@ -12,6 +12,49 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestExclusiveCreate(t *testing.T) {
+	mem := data("lock\x00dangling\x00file\x00/\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "dangling", Link: "missing"}, {Name: "file", Data: []byte("image")}})
+	if got := task.open(0, 0x80c2, 0600); got != 3 {
+		t.Fatalf("exclusive open = %d", got)
+	}
+	if task.fcntl(3, 3, 0) != 0x8002 || task.pwrite(3, 0, 4, 0) != 4 {
+		t.Fatal("status flags or write")
+	}
+	for _, path := range []uint64{0, 5, 14, 19} {
+		if got := task.open(path, 0x2c2, 0600); got != eexist {
+			t.Fatalf("existing path %d = %d", path, got)
+		}
+	}
+	if len(task.Files) != 3 || string(task.Files[2].Data) != "lock" || string(task.Files[1].Data) != "image" {
+		t.Fatal("created a symlink target or truncated existing data")
+	}
+	if task.unlink(5) != eacces || task.unlink(14) != eacces || task.unlink(19) != eisdir {
+		t.Fatal("removed image data or directory")
+	}
+	r := cpu.Registers{cpu.RAX: 87, cpu.RDI: 0}
+	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != 0 || task.open(0, 0, 0) != enoent ||
+		task.open(0, 0xc2, 0600) != 4 || task.written != 4 {
+		t.Fatalf("unlink while open: %d %v", int64(r[cpu.RAX]), err)
+	}
+	if n, err := task.read(3, 0, 4); n != 4 || err != nil || string(mem[:4]) != "lock" || task.close(3) != 0 || task.written != 0 {
+		t.Fatal("unlinked descriptor lifetime or quota")
+	}
+}
+
+func TestUnlinkStickyDirectory(t *testing.T) {
+	task := NewTask(data("tmp/lock\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "tmp", Directory: true, Mode: 01777, Owner: &Owner{}}, {Name: "tmp/lock", Created: true, Owner: &Owner{UID: 42}}})
+	if task.unlink(0) != eperm || task.FilesChanged {
+		t.Fatal("removed another user's file")
+	}
+	task.uid = 42
+	if task.unlink(0) != 0 || task.unlink(0) != enoent {
+		t.Fatal("owner could not unlink file")
+	}
+}
+
 func TestGuestOwnerAccess(t *testing.T) {
 	task := NewTaskAs(data("cache/tmp\x00cache/file\x00"), io.Discard, io.Discard, Owner{})
 	task.LoadFiles([]File{

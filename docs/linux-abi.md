@@ -76,6 +76,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `chdir`, [`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80, 81 | Enter a searchable guest directory by path or by open directory descriptor. Children inherit the directory on fork and keep it across exec. |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | Rename or replace guest-created regular files. Open descriptors retain the replaced file until their last close. Imported files and bind mounts are protected. |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | Create a guest directory with umask 0022. Inherit a setgid parent's group and setgid bit. Image volumes persist nested directories. A guest-root volume supports direct files only. |
+| [`unlink`](../test/reference/probes/lockfile.s) | 87 | Remove guest-created regular files. O_CREAT with O_EXCL can immediately reuse the name. Open descriptors retain the previous file and its storage charge until the last close. |
 | `readlink` | 89 | Return the stored guest symlink target, truncated to the supplied byte count without a terminator. Non-links return EINVAL. |
 | `chmod` | 90 | Update guest-created directory permissions with the same ownership checks as fchmodat. |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | Change ownership of guest-created directories. Guest UID 0 can assign a new owner. An ID of -1 preserves that field. Image and mount metadata stay read-only. |

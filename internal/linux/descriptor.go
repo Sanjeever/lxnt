@@ -101,16 +101,22 @@ func (t *Task) descriptor(fd uint32) descriptor {
 
 func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 	const (
-		create   = 0x40
-		noCTTY   = 0x100
-		truncate = 0x200
+		create    = 0x40
+		exclusive = 0x80
+		noCTTY    = 0x100
+		truncate  = 0x200
 	)
-	if flags&^(3|create|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directoryFlag|noFollowFlag|cloexecFlag) != 0 ||
+	if flags&^(3|create|exclusive|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directoryFlag|noFollowFlag|cloexecFlag) != 0 ||
+		flags&exclusive != 0 && flags&create == 0 ||
 		flags&3 == 3 || flags&create != 0 && flags&directoryFlag != 0 {
 		return einval
 	}
-	openFlags := flags&^(cloexecFlag|create|noCTTY|truncate) | largefileFlag
-	node, missing, errno := t.lookupPath(addr, flags&noFollowFlag == 0)
+	openFlags := flags&^(cloexecFlag|create|exclusive|noCTTY|truncate) | largefileFlag
+	node, missing, errno := t.lookupPath(addr, flags&(noFollowFlag|exclusive) == 0)
+	// 独占创建不得跟随末尾的符号链接，即使目标尚不存在。
+	if flags&exclusive != 0 && errno == 0 {
+		return eexist
+	}
 	if name, ok := strings.CutPrefix(missing, "dev/fd/"); ok && parent(missing) == "dev/fd" {
 		if dir := findNode(t.Files, "dev/fd"); dir != 0 && t.Files[dir-1].pipeDirectory {
 			return t.reopenPipe(name, flags)
@@ -131,6 +137,9 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		kind := t.descriptor(fd)
 		if kind == closedFD {
 			return enoent
+		}
+		if flags&exclusive != 0 {
+			return eexist
 		}
 		if flags&directoryFlag != 0 {
 			return enotdir
