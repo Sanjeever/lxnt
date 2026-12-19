@@ -17,7 +17,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.CVTTSS2SI:
+	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -145,16 +145,24 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				b := math.Float64frombits(binary.LittleEndian.Uint64(value[i:]))
 				binary.LittleEndian.PutUint64(reg[i:], math.Float64bits(laneArithmetic(inst.Op, a, b)))
 			}
-		case x86asm.CMPSD_XMM:
+		case x86asm.CMPSD_XMM, x86asm.CMPSS:
 			a := math.Float64frombits(binary.LittleEndian.Uint64(reg[:]))
 			b := math.Float64frombits(binary.LittleEndian.Uint64(value[:]))
+			if width == 4 {
+				a = float64(math.Float32frombits(binary.LittleEndian.Uint32(reg[:])))
+				b = float64(math.Float32frombits(binary.LittleEndian.Uint32(value[:])))
+			}
 			predicate := byte(inst.Args[2].(x86asm.Imm)) & 7
 			tests := [4]bool{a == b, a < b, a <= b, math.IsNaN(a) || math.IsNaN(b)}
 			var mask uint64
 			if tests[predicate&3] != (predicate >= 4) {
 				mask = ^uint64(0)
 			}
-			binary.LittleEndian.PutUint64(reg[:], mask)
+			if width == 4 {
+				binary.LittleEndian.PutUint32(reg[:], uint32(mask))
+			} else {
+				binary.LittleEndian.PutUint64(reg[:], mask)
+			}
 		case x86asm.MOVSS, x86asm.MOVSD_XMM:
 			if _, memory := inst.Args[1].(x86asm.Mem); memory {
 				clear(reg[width:])
@@ -164,11 +172,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			control := byte(inst.Args[2].(x86asm.Imm))
 			copy(reg[:8], reg[(control&1)*8:])
 			copy(reg[8:], value[(control&2)*4:])
-		case x86asm.PSHUFD:
+		case x86asm.PSHUFD, x86asm.SHUFPS:
 			control := byte(inst.Args[2].(x86asm.Imm))
+			left := *reg
 			for i := 0; i < 16; i += 4 {
 				start := (control & 3) * 4
-				copy(reg[i:i+4], value[start:start+4])
+				if inst.Op == x86asm.SHUFPS && i < 8 {
+					copy(reg[i:i+4], left[start:start+4])
+				} else {
+					copy(reg[i:i+4], value[start:start+4])
+				}
 				control >>= 2
 			}
 		case x86asm.PUNPCKHBW, x86asm.PUNPCKLBW:
@@ -269,15 +282,15 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					reg[half*8+i] = byte(min(max(word, 0), 255))
 				}
 			}
-		case x86asm.ANDNPD, x86asm.PANDN:
+		case x86asm.ANDNPD, x86asm.ANDNPS, x86asm.PANDN:
 			for i, b := range value {
 				reg[i] = b &^ reg[i]
 			}
-		case x86asm.POR, x86asm.ORPD:
+		case x86asm.POR, x86asm.ORPD, x86asm.ORPS:
 			for i, b := range value {
 				reg[i] |= b
 			}
-		case x86asm.PAND, x86asm.ANDPD:
+		case x86asm.PAND, x86asm.ANDPD, x86asm.ANDPS:
 			for i, b := range value {
 				reg[i] &= b
 			}

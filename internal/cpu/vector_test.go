@@ -398,6 +398,50 @@ func TestScalarComparisonMask(t *testing.T) {
 			if err := c.Run(); err != nil || binary.LittleEndian.Uint64(c.xmm[0][:]) != want || c.xmm[0][15] != 0x42 || c.flags != 0x202 {
 				t.Errorf("cmpsd %v predicate %d: %x %v", tc.value, predicate, c.xmm[0], err)
 			}
+			c = New(code{0xf3, 0x0f, 0xc2, 0xc2, predicate, 0x0f, 5}, 0, 0, 2)
+			c.xmm[0][4], c.xmm[0][15] = 0x43, 0x42
+			binary.LittleEndian.PutUint32(c.xmm[0][:], math.Float32bits(float32(tc.value)))
+			if err := c.Run(); err != nil || binary.LittleEndian.Uint32(c.xmm[0][:]) != uint32(want) ||
+				c.xmm[0][4] != 0x43 || c.xmm[0][15] != 0x42 || c.flags != 0x202 {
+				t.Errorf("cmpss %v predicate %d: %x %v", tc.value, predicate, c.xmm[0], err)
+			}
+		}
+	}
+}
+
+func TestAndPackedSingles(t *testing.T) {
+	c := New(code{0x0f, 0x54, 0xc8, 0x0f, 5}, 0, 0, 2)
+	c.xmm[0] = [16]byte{0x0f, 0xff, 0x80, 15: 0x1f}
+	c.xmm[1] = [16]byte{0xf0, 0x4a, 0xff, 15: 0x81}
+	if err := c.Run(); err != nil || c.xmm[1] != [16]byte{0, 0x4a, 0x80, 15: 1} || c.flags != 0x202 {
+		t.Fatalf("andps: %x %v", c.xmm[1], err)
+	}
+}
+
+func TestSelectPackedSingles(t *testing.T) {
+	c := New(code{0x0f, 0x54, 0xc8, 0x0f, 0x55, 0xc2, 0x0f, 0x56, 0xc1, 0x0f, 5}, 0, 0, 4)
+	c.xmm[0] = [16]byte{0x0f, 0xff, 0x80, 15: 0x1f}
+	c.xmm[1] = [16]byte{0xf0, 0x4a, 0xff, 15: 0x81}
+	c.xmm[2] = [16]byte{0x5a, 0xff, 0x04, 15: 0xe0}
+	if err := c.Run(); err != nil || c.xmm[0] != [16]byte{0x50, 0x4a, 0x84, 15: 0xe1} || c.flags != 0x202 {
+		t.Fatalf("andps/andnps/orps: %x %v", c.xmm[0], err)
+	}
+}
+
+func TestShuffleSingles(t *testing.T) {
+	for _, tc := range []struct {
+		modRM, imm byte
+		want       string
+	}{
+		{0xc2, 0, "01230123abcdabcd"},
+		{0xc2, 0x1b, "CDEF89ABefghabcd"},
+		{0xc0, 0x01, "4567012301230123"},
+	} {
+		c := New(code{0x0f, 0xc6, tc.modRM, tc.imm, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[0][:], "0123456789ABCDEF")
+		copy(c.xmm[2][:], "abcdefghijklmnop")
+		if err := c.Run(); err != nil || string(c.xmm[0][:]) != tc.want || string(c.xmm[2][:]) != "abcdefghijklmnop" || c.flags != 0x202 {
+			t.Fatalf("shufps %+v: %q %v", tc, c.xmm[0], err)
 		}
 	}
 }

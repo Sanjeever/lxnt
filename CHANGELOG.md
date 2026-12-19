@@ -12,7 +12,7 @@
 
 - Let guest programs read wall time through `time` and `gettimeofday`.
 
-- Support COMISS, CVTTSS2SI and CVTSD2SS in the interpreter for scalar comparisons and conversions in GNU find.
+- Support single-precision comparison, conversion, selection and shuffle instructions used by GNU find and the Adminer image's loader.
 
 - Let GNU `mkdir -p` open a directory with O_NOFOLLOW and enter it with `fchdir`.
 

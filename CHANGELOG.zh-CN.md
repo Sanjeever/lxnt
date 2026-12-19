@@ -12,7 +12,7 @@
 
 - 支持来宾程序通过 `time` 和 `gettimeofday` 读取实时时钟。
 
-- 解释器支持 GNU find 使用的标量比较和转换指令 COMISS、CVTTSS2SI 和 CVTSD2SS。
+- 解释器支持 GNU find 和 Adminer 镜像加载器使用的单精度比较、转换、选择与重排指令。
 
 - 支持 GNU `mkdir -p` 使用 O_NOFOLLOW 打开目录，再通过 `fchdir` 进入该目录。
 

@@ -45,7 +45,7 @@ Runtime scheduling uses 32-bit unsigned MUL with the product in EDX:EAX and RCR 
 
 The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, FSTP to 64- or 80-bit memory or a register, and FXCH. Selected finite additions, subtractions, multiplications, comparisons and integer conversions use 64-bit significands. The supported control words are 0x037f and 0x0f7f. Unsupported arithmetic, invalid stack depth or an out-of-range result stops execution with a diagnostic. The [Linux fixture](../test/fixtures/float.s) checks integer precision beyond binary64 and two rounding modes.
 
-Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTSD2SS, CVTTSS2SI, CVTTSD2SI, COMISS, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result.
+Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTSD2SS, CVTTSS2SI, CVTTSD2SI, COMISS, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result. CMPSS writes a mask to the low 32 bits. Packed single-precision operations include ANDPS, ANDNPS, ORPS and SHUFPS.
 
 The [x87 remainder probe](../test/reference/probes/remainder.s) checks FPREM and FNSTSW against Linux. Finite operands use the extended significands directly, with quotient bits recorded in the status word. An exponent gap of at least 64 sets C2 and requires another step. Zero divisors and unsupported values stop execution.
 
