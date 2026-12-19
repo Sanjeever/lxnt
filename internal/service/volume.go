@@ -57,7 +57,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > linux.MaxWritten+1<<20 {
+	if !info.Mode().IsRegular() || info.Size() > maxVolumeArchive {
 		return nil, fmt.Errorf("invalid volume archive %q", path)
 	}
 	r, err := zip.OpenReader(path)
@@ -73,10 +73,19 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		seen[f.Name] = true
 	}
 	remaining := uint64(linux.MaxWritten)
+	start := len(root)
+	directories := make(map[string]bool)
 	for _, item := range r.File {
-		name, mode := item.Name, item.Mode()
-		if name == "" || name == "." || name == ".." || len(name) > 255 || strings.ContainsAny(name, "/\x00") ||
-			mode&^0o755 != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
+		name, dir := strings.CutSuffix(item.Name, "/")
+		mode := item.Mode()
+		allowed := os.FileMode(0755)
+		if dir {
+			if v.target == "" || !mode.IsDir() || item.UncompressedSize64 != 0 || item.Comment == "" {
+				return nil, fmt.Errorf("invalid volume directory %q", name)
+			}
+			allowed |= os.ModeDir | os.ModeSticky | os.ModeSetgid
+		}
+		if !validVolumeName(name, v.target) || mode&^allowed != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
 			return nil, fmt.Errorf("invalid or conflicting volume file %q", name)
 		}
 		if v.target != "" {
@@ -96,7 +105,16 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		if uint64(len(data)) != item.UncompressedSize64 {
 			return nil, fmt.Errorf("invalid volume file size for %q", name)
 		}
-		f := linux.File{Name: name, Data: data, Mode: uint32(mode), Created: true}
+		f := linux.File{Name: name, Data: data, Mode: uint32(mode.Perm()), Created: true, Directory: dir}
+		if dir {
+			directories[name] = true
+			if mode&os.ModeSetgid != 0 {
+				f.Mode |= 02000
+			}
+			if mode&os.ModeSticky != 0 {
+				f.Mode |= 01000
+			}
+		}
 		if item.Comment != "" {
 			var owner volumeOwner
 			if json.Unmarshal([]byte(item.Comment), &owner) != nil || owner.UID == nil || owner.GID == nil {
@@ -108,8 +126,28 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		seen[name] = true
 		remaining -= uint64(len(data))
 	}
+	// 来宾节点可复用，归档里的子节点可能早于父目录出现。
+	for _, f := range root[start:] {
+		if i := strings.LastIndexByte(f.Name, '/'); i >= 0 && f.Name[:i] != v.target && !directories[f.Name[:i]] {
+			return nil, fmt.Errorf("missing volume parent directory for %q", f.Name)
+		}
+	}
 	return root, nil
 }
+
+func validVolumeName(name, target string) bool {
+	if len(name) >= 4096 || strings.ContainsRune(name, 0) || target == "" && strings.Contains(name, "/") {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || part == ".." || len(part) > 255 {
+			return false
+		}
+	}
+	return true
+}
+
+const maxVolumeArchive = linux.MaxWritten + 1<<20
 
 func (v *Volume) Save(files []linux.File) error {
 	tmp, err := os.CreateTemp(v.dir, ".files-*")
@@ -118,6 +156,13 @@ func (v *Volume) Save(files []linux.File) error {
 	}
 	defer os.Remove(tmp.Name())
 	err = v.writeVolume(tmp, files)
+	if err == nil {
+		var info os.FileInfo
+		info, err = tmp.Stat()
+		if err == nil && info.Size() > maxVolumeArchive {
+			err = fmt.Errorf("volume archive exceeds size limit")
+		}
+	}
 	if err == nil {
 		err = tmp.Sync()
 	}
@@ -144,11 +189,25 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 				continue
 			}
 		}
-		if strings.Contains(name, "/") {
-			return fmt.Errorf("unsupported nested volume file %q", name)
+		if !validVolumeName(name, v.target) {
+			return fmt.Errorf("invalid volume entry %q", name)
 		}
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
-		h.SetMode(os.FileMode(f.Mode))
+		mode := os.FileMode(f.Mode & 0777)
+		if f.Directory {
+			if v.target == "" || f.Owner == nil || len(f.Data) != 0 {
+				return fmt.Errorf("invalid volume directory %q", name)
+			}
+			h.Name += "/"
+			mode |= os.ModeDir
+			if f.Mode&02000 != 0 {
+				mode |= os.ModeSetgid
+			}
+			if f.Mode&01000 != 0 {
+				mode |= os.ModeSticky
+			}
+		}
+		h.SetMode(mode)
 		if f.Owner != nil {
 			raw, err := json.Marshal(volumeOwner{UID: &f.Owner.UID, GID: &f.Owner.GID})
 			if err != nil {

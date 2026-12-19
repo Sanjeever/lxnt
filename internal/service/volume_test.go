@@ -78,6 +78,71 @@ func TestVolumeDirectory(t *testing.T) {
 	}
 }
 
+func TestNestedVolume(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	root := []linux.File{{Name: "store", Directory: true}}
+	v, files, err := OpenVolume(dir, root, "store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &linux.Owner{UID: 999, GID: 21}
+	files = append(files,
+		linux.File{Name: "store/19", Directory: true, Created: true, Owner: owner, Mode: 02755},
+		linux.File{Name: "store/19/data", Directory: true, Created: true, Owner: owner, Mode: 0700},
+		linux.File{Name: "store/19/data/item", Created: true, Owner: owner, Mode: 0600, Data: []byte("row")},
+		linux.File{Name: "store/empty", Directory: true, Created: true, Owner: owner, Mode: 01755},
+	)
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, got, err := OpenVolume(dir, root, "store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(got) != len(files) {
+		t.Fatalf("restored %d nodes", len(got))
+	}
+	for i, want := range files[1:] {
+		f := got[i+1]
+		if !f.Created || f.Directory != want.Directory || f.Name != want.Name || f.Mode != want.Mode ||
+			f.Owner == nil || *f.Owner != *owner || !bytes.Equal(f.Data, want.Data) {
+			t.Fatalf("restored %+v, want %+v", f, want)
+		}
+	}
+}
+
+func TestRejectInvalidVolumePaths(t *testing.T) {
+	for _, name := range []string{"../outside", "/root", "missing/item", "a/../b", "a//b", "./data", "regular/item"} {
+		dir := t.TempDir()
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		if err := w.SetComment(volumeFormat); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"regular", name} {
+			h := &zip.FileHeader{Name: path, Method: zip.Store}
+			h.SetMode(0600)
+			if _, err := w.CreateHeader(h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "files.zip"), buf.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+		v := Volume{dir: dir, target: "store"}
+		if _, err := v.load([]linux.File{{Name: "store", Directory: true}}); err == nil {
+			t.Fatalf("accepted %q", name)
+		}
+	}
+}
+
 func TestRejectIncompleteVolumeOwner(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
 	v, _, err := OpenVolume(dir, nil, "")

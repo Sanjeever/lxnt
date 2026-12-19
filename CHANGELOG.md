@@ -6,6 +6,8 @@
 
 ### Added
 
+- Preserve nested files and directories in image-declared volumes, including empty directories, guest ownership and permissions. Files and directories share the 256-entry limit.
+
 - Support finite x87 partial remainders and status reads used by awk in the PostgreSQL entrypoint.
 
 - With `--volume-root`, automatically allocate an image's declared anonymous volume, expose its name in inspect and volume listings, and remove it with `docker compose down -v`.

@@ -17,10 +17,9 @@ type File struct {
 	Source     ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable bool         // 文件可作为执行候选，仍需检查当前身份权限
 	Text       *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
-	Created    bool         // 来宾创建或持久卷恢复的可写普通文件
+	Created    bool         // 来宾创建或持久卷恢复的普通文件或目录
 	Mode       uint32       // 来宾权限和特殊模式位
 	nullDevice bool         // 读到 EOF 并丢弃写入的空设备
-	tempDir    bool         // 由本次运行创建、可变更归属的临时目录
 	shm        bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
 }
 
@@ -136,16 +135,8 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if node == 0 {
 			return enospc
 		}
-		if t.SyncVolume != nil && parent(missing) == t.VolumeDir {
-			count := 0
-			for _, f := range t.Files {
-				if f.Created && f.Name != "" && parent(f.Name) == t.VolumeDir {
-					count++
-				}
-			}
-			if count >= MaxVolumeFiles {
-				return enospc
-			}
+		if t.volumeFull(missing) {
+			return enospc
 		}
 		kind = fileFD
 	} else if node != 0 && !t.Files[node-1].Directory {

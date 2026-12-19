@@ -296,6 +296,40 @@ func TestImageVolumeAfterUserSwitch(t *testing.T) {
 	}
 }
 
+func TestMountedVolumeDirectories(t *testing.T) {
+	mem := data("vol/19\x00vol/19/data\x00vol/19/data/file\x00outside\x00vol/next\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{{Name: "vol", Directory: true, Mode: 01777, Owner: &Owner{UID: 999, GID: 999}}})
+	saves := 0
+	if err := task.MountVolume("vol", func([]File) error { saves++; return nil }, true); err != nil {
+		t.Fatal(err)
+	}
+	if task.mkdir(0, 0755) != 0 || task.mkdir(7, 0700) != 0 || !task.FilesChanged {
+		t.Fatal("failed to create volume subdirectories")
+	}
+	if task.open(7, 0, 0) != 3 || task.syncFile(3) != 0 || saves != 1 || task.FilesChanged {
+		t.Fatal("sync volume subdirectory")
+	}
+	if task.open(19, 0x42, 0600) != 4 || task.syncFile(4) != 0 || saves != 2 {
+		t.Fatal("sync nested file")
+	}
+	if task.rename(19, 36) != -18 || task.rename(19, 44) != 0 || task.rename(7, 36) != eacces {
+		t.Fatal("unexpected cross-mount or directory rename")
+	}
+	if task.syncFile(3) != 0 || task.chown(7, 999, 999) != 0 || !task.FilesChanged {
+		t.Fatal("directory ownership change not persisted")
+	}
+	if task.setID(&task.uid, 999) != 0 {
+		t.Fatal("switch to the new directory owner")
+	}
+	for i := 3; i < MaxVolumeFiles; i++ {
+		task.Files = append(task.Files, File{Name: "vol/19/" + strconv.Itoa(i), Created: true})
+	}
+	if task.mkdir(19, 0700) != enospc || task.open(19, 0x42, 0600) != enospc {
+		t.Fatal("nested entries exceeded volume limit")
+	}
+}
+
 func TestMountedVolume(t *testing.T) {
 	mem := data("work/item\x00outside\x00work\x00/\x00")
 	task := NewTask(mem, io.Discard, io.Discard)

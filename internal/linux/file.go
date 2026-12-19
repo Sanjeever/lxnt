@@ -52,6 +52,30 @@ func (t *Task) canCreate(name string) int64 {
 	return 0
 }
 
+func (t *Task) inVolume(name string) bool {
+	if t.SyncVolume == nil || name == "" {
+		return false
+	}
+	if t.VolumeDir == "" {
+		return parent(name) == ""
+	}
+	return strings.HasPrefix(name, t.VolumeDir+"/")
+}
+
+func (t *Task) volumeFull(name string) bool {
+	if !t.inVolume(name) {
+		return false
+	}
+	count := 0
+	for i := range t.Files {
+		f := &t.Files[i]
+		if f.Created && t.inVolume(f.Name) {
+			count++
+		}
+	}
+	return count >= MaxVolumeFiles
+}
+
 func (t *Task) freeNode() uint16 {
 	for i, f := range t.Files {
 		if f.Name == "" && t.fileRefs[i] == 0 {
@@ -84,14 +108,14 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 		return err
 	}
 	dir := parent(name)
-	if t.SyncVolume != nil && dir == t.VolumeDir {
+	if t.SyncVolume != nil && t.VolumeDir == "" {
 		return enosys
 	}
 	node := t.freeNode()
-	if node == 0 {
+	if node == 0 || t.volumeFull(name) {
 		return enospc
 	}
-	f := File{Name: name, Directory: true, tempDir: true, shm: t.inShm(name), Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
+	f := File{Name: name, Directory: true, Created: true, shm: t.inShm(name), Mode: mode & 0o1755, Owner: &Owner{UID: t.uid, GID: t.gid}}
 	if parentNode := findNode(t.Files, dir); parentNode != 0 {
 		d := t.Files[parentNode-1]
 		if d.Mode&0o2000 != 0 && d.Owner != nil {
@@ -103,6 +127,7 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 		t.Files = append(t.Files, File{})
 	}
 	t.Files[node-1] = f
+	t.FilesChanged = t.FilesChanged || t.inVolume(name)
 	return 0
 }
 
@@ -111,7 +136,7 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if node == 0 || !t.Files[node-1].tempDir {
+	if node == 0 || !t.Files[node-1].Directory || !t.Files[node-1].Created {
 		return enosys
 	}
 	f := &t.Files[node-1]
@@ -126,6 +151,7 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 		return eperm
 	}
 	f.Owner = &owner
+	t.FilesChanged = t.FilesChanged || t.inVolume(f.Name)
 	return 0
 }
 
@@ -226,13 +252,13 @@ func (t *Task) rename(from, to uint64) int64 {
 	if src == 0 || dst == 0 && name == "" {
 		return ebusy
 	}
-	if !t.Files[src-1].Created || dst != 0 && !t.Files[dst-1].Created {
+	if !t.Files[src-1].Created || t.Files[src-1].Directory || dst != 0 && (!t.Files[dst-1].Created || t.Files[dst-1].Directory) {
 		return eacces
 	}
 	if dst != 0 {
 		name = t.Files[dst-1].Name
 	}
-	if t.Files[src-1].shm != t.inShm(name) || t.VolumeDir != "" && (parent(t.Files[src-1].Name) == t.VolumeDir) != (parent(name) == t.VolumeDir) {
+	if t.Files[src-1].shm != t.inShm(name) || t.inVolume(t.Files[src-1].Name) != t.inVolume(name) {
 		const exdev = -18
 		return exdev
 	}
@@ -269,12 +295,12 @@ func (t *Task) syncFile(fd uint32) int64 {
 		return ebadf
 	case fileFD:
 		f := t.Files[t.fds[fd].node-1]
-		if !f.Created || parent(f.Name) != t.VolumeDir {
+		if !f.Created || !t.inVolume(f.Name) {
 			return enosys
 		}
 	case rootFD:
 		node := t.fds[fd].node
-		if node == 0 && t.VolumeDir != "" || node != 0 && t.Files[node-1].Name != t.VolumeDir {
+		if node == 0 && t.VolumeDir != "" || node != 0 && t.Files[node-1].Name != t.VolumeDir && !t.inVolume(t.Files[node-1].Name) {
 			return enosys
 		}
 	default:
