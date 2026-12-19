@@ -187,6 +187,38 @@ func TestAddressPrefixCall(t *testing.T) {
 	}
 }
 
+func TestNotrackIndirectBranch(t *testing.T) {
+	for _, tc := range []struct {
+		inst code
+		call bool
+	}{
+		{code{0x3e, 0xff, 0xe0}, false},      // jmp rax
+		{code{0x3e, 0x41, 0xff, 0xd0}, true}, // call r8
+		{code{0x3e, 0xff, 0x27}, false},      // jmp [rdi]
+		{code{0x3e, 0xff, 0x17}, true},       // call [rdi]
+	} {
+		mem := make(code, 48)
+		copy(mem, tc.inst)
+		copy(mem[8:], code{0x0f, 5})
+		binary.LittleEndian.PutUint64(mem[16:], 8)
+		c := New(mem, 0, 48, 2)
+		c.Regs[RAX], c.Regs[R8], c.Regs[RDI] = 8, 8, 16
+		if err := c.Run(); err != nil || c.IP != 10 || c.flags != 0x202 {
+			t.Fatalf("branch %x: ip=%x %v", tc.inst, c.IP, err)
+		}
+		if tc.call && (c.Regs[RSP] != 40 || binary.LittleEndian.Uint64(mem[40:]) != uint64(len(tc.inst))) ||
+			!tc.call && c.Regs[RSP] != 48 {
+			t.Fatalf("stack after %x: %x", tc.inst, c.Regs[RSP])
+		}
+	}
+	for _, b := range []code{{0x3e, 0x8b, 0x01}, {0x3e, 0xeb, 0}, {0x3e, 0xff, 0x01}} {
+		c := New(b, 0, 0, 1)
+		if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+			t.Fatalf("unexpected DS prefix %x: %v", b, err)
+		}
+	}
+}
+
 func TestCallStack(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{

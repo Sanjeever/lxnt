@@ -21,7 +21,7 @@
 
 BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 位 IDIV。解释器将 RDX:RAX 作为有符号被除数，除数为零或商溢出时保留两个寄存器的原值。
 
-解释器支持 64 位 LEAVE 和传统编码的 MOVHLPS。栈读取失败时保留 RSP 和 RBP 原值。MOVHLPS 将源寄存器高 64 位复制到目标寄存器低半部，允许源和目标使用同一寄存器。
+解释器支持 64 位 LEAVE 和传统编码的 MOVHLPS。栈读取失败时保留 RSP 和 RBP 原值。MOVHLPS 将源寄存器高 64 位复制到目标寄存器低半部，允许源和目标使用同一寄存器。未启用间接分支跟踪时，近间接 JMP 和 CALL 支持 NOTRACK 前缀。
 
 FXSAVE 和 FXRSTOR 支持长模式下对齐的状态区，可保存和恢复解释器的连续 x87 栈及 16 个 XMM 寄存器，包含使用 64 位指针的形式。恢复要求使用默认 MXCSR、受支持的 x87 控制字且无待处理的浮点状态标志。[状态探针](../test/reference/probes/fxstate.s)还检查保存区中留给软件的字节保持原值。
 

@@ -141,6 +141,13 @@ func (c *CPU) runUntil(stop uint64) error {
 			continue
 		}
 		prefix := 0
+		// 未启用 CET 间接分支跟踪。NOTRACK 只作用于近间接跳转和调用。
+		if inst.Prefix[0]&0xff == x86asm.PrefixDS && (inst.Op == x86asm.JMP || inst.Op == x86asm.CALL) {
+			switch inst.Args[0].(type) {
+			case x86asm.Reg, x86asm.Mem:
+				prefix++
+			}
+		}
 		// 链接器可用 67 E8 rel32 替换六字节的 GOT 间接调用，返回地址仍是 64 位。
 		if inst.Op == x86asm.CALL && inst.Prefix[0]&0xff == x86asm.PrefixAddrSize {
 			if _, ok := inst.Args[0].(x86asm.Rel); ok {

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Run near indirect jumps and calls with the NOTRACK prefix used by Bash.
+
 - Load read-only executable code pages from verified Docker Hub shared libraries that lack file execute bits.
 
 - Save and restore the interpreter's x87 and XMM state with FXSAVE and FXRSTOR when using the default MXCSR.

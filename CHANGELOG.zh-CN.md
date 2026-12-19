@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持 Bash 使用的带 NOTRACK 前缀的近间接跳转和调用。
+
 - 支持从已校验且无文件执行位的 Docker Hub 共享库加载只读可执行代码页。
 
 - 使用默认 MXCSR 时，可通过 FXSAVE 和 FXRSTOR 保存和恢复解释器的 x87 与 XMM 状态。
