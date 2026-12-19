@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `restart: always` for pulled images without stdin or automatic removal. Guest exits trigger a restart with the same writable files, logs and remaining instruction budget. Manual stop, runtime errors and resource limits end the loop.
+
 - Authorize one additional guest environment variable by name with `api --pipe --allow-env NAME --allow-pull ...`. Docker clients supply the value at container creation.
 
 - Resolve named guest users from the image's own account files for Docker Hub pulls and `run --image-user`.

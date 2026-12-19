@@ -37,6 +37,7 @@ type session struct {
 }
 
 type managed struct {
+	next            *exitNotice       // 等待下一次来宾退出的订阅者，跨自动重启分代
 	env             []string          // 此容器的来宾环境，创建后只读
 	resources       service.Resources // 启动时传给服务的独立资源
 	autoRemove      bool              // 退出时移除，保留已订阅的等待结果
@@ -139,9 +140,13 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	port, host, ok := req.publishedPort(len(s.allowed) != 0)
-	if !req.supported() || !ok {
-		if policy := req.HostConfig.RestartPolicy.Name; policy != "" && policy != "no" {
-			failure(w, http.StatusBadRequest, "unsupported container restart policy: "+policy)
+	if !req.supported(len(s.allowed) != 0) || !ok {
+		if req.HostConfig.ShmSize != 0 {
+			failure(w, http.StatusBadRequest, "unsupported container shared memory size")
+			return
+		}
+		if !ok {
+			failure(w, http.StatusBadRequest, "unsupported container port binding")
 			return
 		}
 		failure(w, http.StatusBadRequest, "unsupported container options")
@@ -162,8 +167,9 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		autoRemove: req.HostConfig.AutoRemove, openStdin: req.OpenStdin,
 		name: name, process: p, env: env, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
-			Instructions: s.instructions,
-			ID:           hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
+			RestartAlways: req.HostConfig.RestartPolicy.Name == "always",
+			Instructions:  s.instructions,
+			ID:            hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
 			Command: p.Argv, Labels: labels, Status: "created", GuestPort: port, MountKinds: []string{},
 		},
 		aliases: req.NetworkingConfig.EndpointsConfig[req.HostConfig.NetworkMode].Aliases,
@@ -278,6 +284,18 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resources := c.resources
+	if c.state.RestartAlways {
+		resources.RestartEvent = func(code *uint8) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if code == nil {
+				s.containerEvent(c, "start", nil)
+				return
+			}
+			s.containerEvent(c, "die", code)
+			c.notifyExit(service.State{Status: "exited", ExitCode: code})
+		}
+	}
 	if resources.Endpoint != nil {
 		var hosts strings.Builder
 		hosts.WriteString("127.0.0.1 localhost\n")

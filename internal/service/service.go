@@ -20,6 +20,11 @@ import (
 )
 
 type State struct {
+	RestartAlways bool      `json:"-"` // 管道会话是否在来宾退出后重启
+	Restarting    bool      `json:"-"` // 正在等待下一次启动
+	RestartCount  int       `json:"-"` // 已执行的自动重启次数
+	StartedAt     time.Time `json:"-"` // 当前或最近一次会话执行的启动时间
+
 	Command      []string          `json:"command"`
 	Labels       map[string]string `json:"labels,omitempty"`
 	MountKinds   []string          `json:"mount_kinds"`

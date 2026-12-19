@@ -9,6 +9,19 @@ import (
 	"github.com/Sanjeever/lxnt/internal/service"
 )
 
+type exitNotice struct {
+	done  chan struct{} // 所有订阅者通过关闭同一通道收到通知
+	state service.State // 通道关闭前固定的退出结果
+}
+
+func (c *managed) notifyExit(state service.State) {
+	if c.next != nil {
+		c.next.state = state
+		close(c.next.done)
+		c.next = nil
+	}
+}
+
 func (s *session) waitContainer(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	condition := q.Get("condition")
@@ -26,15 +39,22 @@ func (s *session) waitContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	state := c.snapshot()
 	exited := c.exited
+	var next *exitNotice
+	if condition == "next-exit" && (state.Status == "created" || state.Status == "running") {
+		if c.next == nil {
+			c.next = &exitNotice{done: make(chan struct{})}
+		}
+		next = c.next
+	}
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch condition {
 	case "removed":
 		exited = nil
 	case "next-exit":
-		// 会话不支持重启，已退出实例下一次状态变化只能是移除。
-		if state.Status != "created" && state.Status != "running" {
-			exited = nil
+		exited = nil
+		if next != nil {
+			exited = next.done
 		}
 	default:
 		if state.Status != "running" {
@@ -56,6 +76,14 @@ func (s *session) waitContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	if ctrl.SetWriteDeadline(time.Now().Add(10*time.Second)) != nil {
 		return
+	}
+	if next != nil {
+		select {
+		case <-next.done:
+			writeWait(w, next.state)
+			return
+		default:
+		}
 	}
 	writeWait(w, c.snapshot())
 }

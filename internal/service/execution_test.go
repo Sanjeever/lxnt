@@ -1,16 +1,43 @@
 package service
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
 	"io"
+	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
+
+func TestRestartBudget(t *testing.T) {
+	z, err := zip.OpenReader("../../test/reference/elf.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	elf, err := fs.ReadFile(z, "exit-group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 每次退出执行三条指令。第二次启动必须沿用剩下的一条。
+	p := &oci.Process{Argv: []string{"exit-group"}, ELF: elf}
+	run := Start(State{RestartAlways: true, Instructions: 4}, p, Resources{})
+	defer run.Stop()
+	select {
+	case <-run.done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("restart renewed the instruction budget")
+	}
+	if got := run.Inspect(); got.Status != "failed" || got.RestartCount != 1 || !strings.Contains(got.Error, "instruction limit") {
+		t.Fatalf("restart result: %+v", got)
+	}
+}
 
 func TestExecutionSignals(t *testing.T) {
 	e := &Execution{state: State{Status: "running"}, signals: make(chan int, 2)}

@@ -103,7 +103,7 @@ type endpointDefaults struct {
 	GwPriority, IPPrefixLen, GlobalIPv6PrefixLen                                          int
 }
 
-func (r *createRequest) supported() bool {
+func (r *createRequest) supported(pulled bool) bool {
 	h := r.HostConfig
 	endpoints := r.NetworkingConfig.EndpointsConfig
 	ep, ok := endpoints[h.NetworkMode]
@@ -113,7 +113,7 @@ func (r *createRequest) supported() bool {
 	if h.PidsLimit != nil && *h.PidsLimit == 0 {
 		h.PidsLimit = nil
 	}
-	if h.RestartPolicy.Name == "no" {
+	if h.RestartPolicy.Name == "no" || h.RestartPolicy.Name == "always" && pulled && !h.AutoRemove && !r.OpenStdin {
 		h.RestartPolicy.Name = ""
 	}
 	if h.NetworkMode != "" && len(endpoints) == 0 {

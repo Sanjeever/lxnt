@@ -74,6 +74,9 @@ func (c *CPU) Fork(mem Memory) *CPU {
 	return &child
 }
 
+// Remaining 返回整个来宾进程树共享的剩余指令数。
+func (c *CPU) Remaining() uint64 { return *c.left }
+
 func (c *CPU) Flags() uint64 {
 	flags := c.flags
 	if c.backward {

@@ -73,6 +73,7 @@ func (s *session) reportExit(c *managed, state service.State) {
 	}
 	_, code := outcome(state)
 	s.containerEvent(c, "die", code)
+	c.notifyExit(state)
 	close(c.exited)
 	c.exited = nil
 }

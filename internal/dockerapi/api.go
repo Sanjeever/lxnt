@@ -127,6 +127,9 @@ func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
 	if code != nil {
 		state["ExitCode"] = *code
 	}
+	if !s.StartedAt.IsZero() {
+		state["StartedAt"] = s.StartedAt
+	}
 	ports := make(map[string]any)
 	if s.Status == "running" && s.Address != "" {
 		host, port, err := net.SplitHostPort(s.Address)
@@ -141,6 +144,14 @@ func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
 		"HostConfig":      map[string]any{},
 		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels, "Env": v.env},
 		"NetworkSettings": map[string]any{"Ports": ports, "Networks": v.networks},
+	}
+	if s.RestartAlways {
+		state["Restarting"] = s.Restarting
+		if s.Restarting {
+			state["Status"] = "restarting"
+		}
+		response["RestartCount"] = s.RestartCount
+		response["HostConfig"] = map[string]any{"RestartPolicy": map[string]string{"Name": "always"}}
 	}
 	addMounts(response, s)
 	w.Header().Set("Content-Type", "application/json")

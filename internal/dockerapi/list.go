@@ -69,6 +69,9 @@ func (c containerView) summary() (map[string]any, error) {
 	if code != nil {
 		description = fmt.Sprintf("Exited (%d)", *code)
 	}
+	if s.Restarting {
+		status, description = "restarting", "Restarting"
+	}
 	ports := []map[string]any{}
 	if status == "running" && s.Address != "" {
 		addr, err := netip.ParseAddrPort(s.Address)

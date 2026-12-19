@@ -22,6 +22,7 @@ type Options struct {
 	Publish             *PortMapping             // 用户授权的端口映射
 	Stop                <-chan struct{}          // 取消本次运行的宿主通知
 	Signals             <-chan int               // 发给来宾初始进程的信号
+	Restart             func(uint8) error        // 正常完成一次来宾执行后，等待下一次启动或返回取消错误
 	Save                func([]linux.File) error // 写入持久卷的回调
 	ImageVolumeMetadata bool                     // 卷根保留镜像目录的属主和权限
 	volumeDir           string                   // 当前镜像内的卷根目录
@@ -74,8 +75,20 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 		return 0, err
 	}
 	o.volumeDir = p.VolumeDir
-	status, _, err := o.start(img, p.Argv, p.Env, files, p.CWD, p.Identity, stdin, stdout, stderr)
-	return status, err
+	for {
+		status, root, err := o.start(img, p.Argv, p.Env, files, p.CWD, p.Identity, stdin, stdout, stderr)
+		if err != nil || o.Restart == nil {
+			return status, err
+		}
+		if o.Instructions == 0 {
+			return 0, cpu.ErrLimit
+		}
+		if err := o.Restart(status); err != nil {
+			return 0, err
+		}
+		// 同一容器重新建立地址空间和描述符，沿用文件表、挂载和剩余预算。
+		files = root
+	}
 }
 
 func (o Options) Budget() uint64 {
@@ -85,7 +98,7 @@ func (o Options) Budget() uint64 {
 	return o.Instructions
 }
 
-func (o Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func (o *Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	limit := o.Budget()
 	if limit > MaxInstructions {
 		return 0, nil, fmt.Errorf("instruction budget exceeds %d", MaxInstructions)
@@ -113,6 +126,7 @@ func (o Options) start(img *loader.Image, argv, env []string, files []linux.File
 	}
 	task.Stdin = stdin
 	status, err := run(c, task)
+	o.Instructions = c.Remaining()
 	if err == nil && task.FilesChanged && o.Save != nil {
 		err = o.Save(task.Files)
 	}

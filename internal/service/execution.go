@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
@@ -59,13 +60,14 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 }
 
 type Resources struct {
-	Endpoint   *linux.Endpoint // 所属私有网络中的来宾接口
-	Hosts      string          // 启动时同网络容器的名称和地址
-	BindFile   string          // 启动 API 时用户指定的宿主文件
-	BindTarget string          // 只读覆盖的镜像文件路径
-	Stdin      io.Reader       // 已连接的客户端输入
-	HostPort   uint16          // IPv4 回环端口，零表示自动分配
-	Volume     string          // 会话管理的独占卷目录
+	RestartEvent func(*uint8)    // 自动重启时报告退出码，重新启动时传入 nil
+	Endpoint     *linux.Endpoint // 所属私有网络中的来宾接口
+	Hosts        string          // 启动时同网络容器的名称和地址
+	BindFile     string          // 启动 API 时用户指定的宿主文件
+	BindTarget   string          // 只读覆盖的镜像文件路径
+	Stdin        io.Reader       // 已连接的客户端输入
+	HostPort     uint16          // IPv4 回环端口，零表示自动分配
+	Volume       string          // 会话管理的独占卷目录
 }
 
 func Start(s State, p *oci.Process, resources Resources) *Execution {
@@ -73,6 +75,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		resources.Stdin = bytes.NewReader(nil)
 	}
 	s.Status = "running"
+	s.StartedAt = time.Now().UTC()
 	if s.Instructions == 0 {
 		s.Instructions = 20_000_000
 	}
@@ -82,16 +85,56 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		defer close(e.done)
 		remaining := s.LogLimit
 		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop, Signals: e.signals}
+		if s.RestartAlways {
+			opts.Restart = e.restartPolicy(resources.RestartEvent)
+		}
 		if s.GuestPort != 0 {
 			opts.Publish = &runner.PortMapping{Host: resources.HostPort, Guest: s.GuestPort, Ready: liveAddress{e}}
 		}
 		code, err := resources.execute(opts, *p,
 			logStream{&e.stdout, &remaining}, logStream{&e.stderr, &remaining})
 		e.mu.Lock()
+		e.state.Restarting = false
+		e.state.ExitCode = nil
 		finish(&e.state, code, err)
 		e.mu.Unlock()
 	}()
 	return e
+}
+
+// 沿用 Docker 的退避间隔。等待期间地址已释放，停止请求立即取消重启。
+func (e *Execution) restartPolicy(event func(*uint8)) func(uint8) error {
+	var delay time.Duration
+	return func(code uint8) error {
+		e.mu.Lock()
+		if delay == 0 || time.Since(e.state.StartedAt) >= 10*time.Second {
+			delay = 100 * time.Millisecond
+		} else {
+			delay = min(2*delay, time.Minute)
+		}
+		e.state.Restarting, e.state.ExitCode, e.state.Address = true, &code, ""
+		e.mu.Unlock()
+		if event != nil {
+			event(&code)
+		}
+		select {
+		case <-e.stop:
+			return linux.ErrStopped
+		case <-time.After(delay):
+		}
+		e.mu.Lock()
+		for len(e.signals) > 0 {
+			<-e.signals
+		}
+		e.state.Restarting, e.state.ExitCode = false, nil
+		e.state.RestartCount++
+		e.state.StartedAt = time.Now().UTC()
+		e.mu.Unlock()
+		if event != nil {
+			event(nil)
+		}
+		return nil
+	}
 }
 
 func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io.Writer) (uint8, error) {
@@ -143,7 +186,7 @@ func (e *Execution) Inspect() State {
 func (e *Execution) Signal(sig int) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.state.Status != "running" || sig != 1 && sig != 3 {
+	if e.state.Status != "running" || e.state.Restarting || sig != 1 && sig != 3 {
 		return false
 	}
 	select {
