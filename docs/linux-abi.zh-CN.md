@@ -79,7 +79,7 @@
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
 | [`unlink`](../test/reference/probes/lockfile.s) | 87 | 删除来宾创建的普通文件。O_CREAT 配合 O_EXCL 可立即复用文件名。已打开的描述符保留原文件及其占用的存储配额，直到最后一次关闭。 |
 | `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
-| `chmod` | 90 | 修改来宾创建的目录权限，沿用 fchmodat 的属主检查。 |
+| [`chmod`](../test/reference/probes/directory-mode.s) | 90 | 来宾 root 或属主可修改来宾创建的目录和普通文件权限。普通文件权限限于 0755 的子集，仍禁止执行。 |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾创建的目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
@@ -103,7 +103,7 @@
 | [`fallocate`](../test/reference/probes/fallocate.s) | 285 | 模式 0 在来宾创建的可写文件中预留空间。扩展部分填零，文件偏移保持不变。/dev/shm 按整页单独计费。其他模式返回 EOPNOTSUPP。 |
 | [`signalfd4`](../test/reference/probes/signalfd.s) | 289 | 创建非阻塞描述符或替换信号掩码。poll 和水平触发的 epoll 可报告匹配的来宾待处理信号。读取时从调用者队列中取出信号，每条记录 128 字节。无法选择 SIGKILL 和 SIGSTOP。 |
 | `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
-| [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 设置来宾创建的目录的属主和权限。修改属主时要求标志为零。权限可包含 sticky 和 setgid 位。导入目录保持只读。 |
+| [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 修改目录属主或对文件和目录执行 chmod。修改属主时要求标志为零。目录权限可包含 sticky 和 setgid 位。导入的元数据保持只读。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 
 分开验证无效描述符和不可读缓冲区。无效描述符应返回 `-EBADF`。使用有效输出流，从完全未映射的地址范围写入非空数据时应返回 `-EFAULT`。未知系统调用返回 `-ENOSYS`。后端故障与来宾错误应能明确区分。

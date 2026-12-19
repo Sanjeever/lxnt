@@ -435,7 +435,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysChown:
 		complete(r, t.chown(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysChmod:
-		complete(r, t.chmodDirectory(c.args[0], uint32(c.args[1])))
+		complete(r, t.chmod(c.args[0], uint32(c.args[1])))
 	case sysFchownat:
 		if int32(c.args[0]) != -100 || c.args[4] != 0 {
 			complete(r, enosys)
@@ -446,7 +446,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if int32(c.args[0]) != -100 {
 			complete(r, enosys)
 		} else {
-			complete(r, t.chmodDirectory(c.args[1], uint32(c.args[2])))
+			complete(r, t.chmod(c.args[1], uint32(c.args[2])))
 		}
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))

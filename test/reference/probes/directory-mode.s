@@ -1,5 +1,6 @@
 .section .rodata
 path: .asciz "work"
+config: .asciz "work/config"
 .bss
 info: .skip 144
 .text
@@ -68,6 +69,31 @@ _start:
     test %rax, %rax
     jne fail
     cmpl $040750, 24(%rsi)
+    jne fail
+    mov $2, %eax
+    lea config(%rip), %rdi
+    mov $0xc1, %esi
+    mov $0644, %edx
+    syscall
+    test %rax, %rax
+    js fail
+    mov %eax, %edi
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $90, %eax
+    lea config(%rip), %rdi
+    mov $0600, %esi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $4, %eax
+    lea info(%rip), %rsi
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $0100600, 24(%rsi)
     jne fail
     xor %edi, %edi
     jmp finish

@@ -95,6 +95,46 @@ func TestGuestDirectoryChown(t *testing.T) {
 	}
 }
 
+func TestChmodRegularFile(t *testing.T) {
+	mem := data("config\x00import\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "import", Mode: 0644, Owner: &Owner{}}})
+	if task.open(0, 0x42, 0644) != 3 || task.close(3) != 0 {
+		t.Fatal("create config")
+	}
+	task.SyncVolume = func([]File) error { return nil }
+	task.FilesChanged = false
+	change := func(path, mode uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 90, cpu.RDI: path, cpu.RSI: mode}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want {
+			t.Fatalf("chmod(%d, %o) = %d, %v", path, mode, int64(r[cpu.RAX]), err)
+		}
+	}
+	change(7, 0600, enosys)
+	change(0, 04755, enosys)
+	change(0, 0666, enosys)
+	task.uid++
+	change(0, 0600, eperm)
+	if task.FilesChanged || task.Files[1].Mode != 0644 {
+		t.Fatal("failed chmod changed volume")
+	}
+	task.uid--
+	change(0, 0600, 0)
+	if !task.FilesChanged || task.Files[1].Mode != 0600 {
+		t.Fatal("missing volume change")
+	}
+	task.uid++
+	if task.open(0, 0, 0) != eacces {
+		t.Fatal("non-owner could read private file")
+	}
+	task.uid = 0
+	change(0, 0755, 0)
+	if task.Files[1].canExecute(task.Identity()) {
+		t.Fatal("chmod granted executable import status")
+	}
+}
+
 func TestDirectoryMetadataAt(t *testing.T) {
 	mem := data("data\x00image\x00")
 	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})

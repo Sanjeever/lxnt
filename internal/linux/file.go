@@ -132,15 +132,19 @@ func (t *Task) mkdir(addr uint64, mode uint32) int64 {
 	return 0
 }
 
-func (t *Task) chmodDirectory(addr uint64, mode uint32) int64 {
+func (t *Task) chmod(addr uint64, mode uint32) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {
 		return errno
 	}
-	if node == 0 || !t.Files[node-1].Directory || !t.Files[node-1].Created || mode&04000 != 0 {
+	if node == 0 || !t.Files[node-1].Created || mode&04000 != 0 {
 		return enosys
 	}
 	f := &t.Files[node-1]
+	// 普通文件的权限范围与卷归档一致。执行授权仍取决于导入时的元数据。
+	if !f.Directory && mode&03022 != 0 {
+		return enosys
+	}
 	if t.uid != 0 {
 		if t.uid != f.Owner.UID {
 			return eperm
