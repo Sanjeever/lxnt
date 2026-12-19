@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -20,6 +21,50 @@ import (
 
 type hubTransport func(*http.Request) (*http.Response, error)
 
+func pullLayers(t *testing.T, large bool, cmd string, layers ...[]byte) (*Process, error) {
+	t.Helper()
+	blobs := make(map[digest.Digest][]byte)
+	add := func(media string, data []byte) v1.Descriptor {
+		id := digest.FromBytes(data)
+		blobs[id] = data
+		return v1.Descriptor{MediaType: media, Digest: id, Size: int64(len(data))}
+	}
+	config := v1.Image{
+		Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
+		Config:   v1.ImageConfig{Cmd: []string{cmd}, Env: []string{"PATH=/"}},
+		RootFS:   v1.RootFS{Type: "layers"},
+	}
+	m := v1.Manifest{Versioned: specs.Versioned{SchemaVersion: 2}}
+	for _, data := range layers {
+		desc := add(v1.MediaTypeImageLayer, data)
+		m.Layers = append(m.Layers, desc)
+		config.RootFS.DiffIDs = append(config.RootFS.DiffIDs, desc.Digest)
+	}
+	m.Config = add(v1.MediaTypeImageConfig, encode(t, config))
+	read := blobReader(func(id digest.Digest, _ int64) ([]byte, error) { return blobs[id], nil })
+	return read.pullManifest(encode(t, m), large)
+}
+
+func TestHubEntryBudget(t *testing.T) {
+	entries := make([]entry, 12288)
+	for i := range entries {
+		entries[i] = entry{fmt.Sprintf("file%05d", i), "", 0444}
+	}
+	entries[len(entries)-1] = entry{"tool", "elf", 0755}
+	base := layer(t, entries...)
+	if _, err := pullLayers(t, false, "/tool", base); err == nil || !strings.Contains(err.Error(), "layer exceeds guest root limits") {
+		t.Fatalf("default entry budget: %v", err)
+	}
+	p, err := pullLayers(t, true, "/tool", base)
+	if err != nil || len(p.Files) != len(entries) || string(p.ELF) != "elf" {
+		t.Fatalf("large image at entry limit: %v", err)
+	}
+	extra := layer(t, entry{"extra", "", 0444})
+	if _, err := pullLayers(t, true, "/tool", base, extra); err == nil || !strings.Contains(err.Error(), "12289/12288 entries") {
+		t.Fatalf("merged entry budget: %v", err)
+	}
+}
+
 func TestHubSetIDFiles(t *testing.T) {
 	base := treeLayer(t,
 		tar.Header{Name: "tool", Mode: 0755, Size: 3},
@@ -30,24 +75,7 @@ func TestHubSetIDFiles(t *testing.T) {
 	)
 	script := layer(t, entry{"start", "#!/alias\n", 0755})
 	pull := func(cmd string) (*Process, error) {
-		blobs := make(map[digest.Digest][]byte)
-		add := func(media string, data []byte) v1.Descriptor {
-			id := digest.FromBytes(data)
-			blobs[id] = data
-			return v1.Descriptor{MediaType: media, Digest: id, Size: int64(len(data))}
-		}
-		config := encode(t, v1.Image{
-			Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
-			Config:   v1.ImageConfig{Cmd: []string{cmd}, Env: []string{"PATH=/"}},
-			RootFS:   v1.RootFS{Type: "layers", DiffIDs: []digest.Digest{digest.FromBytes(base), digest.FromBytes(script)}},
-		})
-		raw := encode(t, v1.Manifest{
-			Versioned: specs.Versioned{SchemaVersion: 2},
-			Config:    add(v1.MediaTypeImageConfig, config),
-			Layers:    []v1.Descriptor{add(v1.MediaTypeImageLayer, base), add(v1.MediaTypeImageLayer, script)},
-		})
-		read := blobReader(func(id digest.Digest, _ int64) ([]byte, error) { return blobs[id], nil })
-		return read.pullManifest(raw, true)
+		return pullLayers(t, true, cmd, base, script)
 	}
 	p, err := pull("/tool")
 	if err != nil {

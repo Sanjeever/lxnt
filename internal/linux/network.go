@@ -27,7 +27,7 @@ func MountHosts(files []File, hosts string) ([]File, error) {
 		root[node-1] = f
 		return root, nil
 	}
-	if len(root) >= MaxFiles {
+	if len(root) >= FileLimit(root) {
 		return nil, errors.New("no guest file slot for /etc/hosts")
 	}
 	return append(root, f), nil

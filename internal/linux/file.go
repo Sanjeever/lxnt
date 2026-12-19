@@ -14,7 +14,16 @@ type ReadOnlyFile interface {
 
 const MaxWritten = 16 << 20
 const MaxFiles = 4096
+const MaxLargeFiles = 12288
 const MaxVolumeFiles = 256
+
+// 只有显式授权的大镜像才能导入超过默认上限的文件表。挂载和来宾创建不能跨越这个边界。
+func FileLimit(files []File) int {
+	if len(files) > MaxFiles {
+		return MaxLargeFiles
+	}
+	return MaxFiles
+}
 
 // 仅在镜像已有 /dev 目录且挂载点空缺时提供来宾设备，保留原有节点和链接。
 func MountNull(files []File) ([]File, error) {
@@ -22,7 +31,7 @@ func MountNull(files []File) ([]File, error) {
 	if dev == 0 || !files[dev-1].Directory || findNode(files, "dev/null") != 0 {
 		return files, nil
 	}
-	if len(files) >= MaxFiles {
+	if len(files) >= FileLimit(files) {
 		return nil, fmt.Errorf("no guest file slot for /dev/null")
 	}
 	return append(files, File{Name: "dev/null", Mode: 0666, Owner: &Owner{}, nullDevice: true}), nil
@@ -48,7 +57,7 @@ func (t *Task) freeNode() uint16 {
 			return uint16(i + 1)
 		}
 	}
-	if len(t.Files) >= MaxFiles {
+	if len(t.Files) >= FileLimit(t.Files) {
 		return 0
 	}
 	return uint16(len(t.Files) + 1)

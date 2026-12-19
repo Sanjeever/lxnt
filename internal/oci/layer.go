@@ -13,11 +13,6 @@ import (
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
 
-const (
-	maxFiles     = linux.MaxFiles
-	maxRootBytes = maxExpandedBytes
-)
-
 type layerTree struct {
 	entries     map[string]linux.File // 来宾根目录下的合并文件表
 	owner       *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
@@ -26,7 +21,7 @@ type layerTree struct {
 
 func (tree *layerTree) assemble(layers [][]byte) error {
 	for i, data := range layers {
-		if err := tree.apply(bytes.NewReader(data), int64(len(data)), maxRootBytes); err != nil {
+		if err := tree.apply(bytes.NewReader(data), int64(len(data)), maxExpandedBytes, linux.MaxFiles); err != nil {
 			return fmt.Errorf("apply layer %d: %w", i, err)
 		}
 	}
@@ -51,7 +46,7 @@ func (tree *layerTree) sortedFiles() []linux.File {
 	return files
 }
 
-func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64) error {
+func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxFiles int) error {
 	if tree.entries == nil {
 		tree.entries = make(map[string]linux.File)
 	}

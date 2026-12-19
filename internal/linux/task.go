@@ -133,7 +133,7 @@ type guestRoot struct {
 	processes    map[int32]*Task         // 同一次运行内可接收信号的进程
 	forks        int32                   // 所有后代已消耗的 fork 次数
 	Files        []File                  // 进程树共享的文件表
-	fileRefs     [MaxFiles]uint16        // 各节点尚未关闭的文件描述符数量
+	fileRefs     [MaxLargeFiles]uint16   // 各节点尚未关闭的文件描述符数量，整棵进程树共享
 	FilesChanged bool                    // 有待提交的文件更改
 	SyncVolume   func([]File) error      // 提交持久卷当前内容的回调
 	VolumeDir    string                  // 持久卷在来宾文件表中的挂载目录

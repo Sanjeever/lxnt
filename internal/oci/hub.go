@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
@@ -80,13 +81,15 @@ func (h HubImage) pull(ctx context.Context, client *http.Client, large bool) (*P
 
 func (read blobReader) pullManifest(raw []byte, large bool) (*Process, error) {
 	stored, expanded := int64(maxLayerBytes), int64(maxExpandedBytes)
+	maxFiles := linux.MaxFiles
 	if large {
 		stored, expanded = 192<<20, 512<<20
+		maxFiles = linux.MaxLargeFiles
 	}
 	// 拉取期间的文件表仅在所有层和 DiffID 校验通过之后才能交给会话。
 	tree := layerTree{retainSetID: true}
 	img, err := read.manifest(raw, stored, expanded, func(r io.Reader, remaining int64) error {
-		return tree.apply(r, remaining, expanded)
+		return tree.apply(r, remaining, expanded, maxFiles)
 	})
 	if err != nil {
 		return nil, err

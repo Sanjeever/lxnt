@@ -65,7 +65,7 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if r.Comment != volumeFormat || len(r.File) > linux.MaxVolumeFiles || len(root)+len(r.File) > linux.MaxFiles {
+	if r.Comment != volumeFormat || len(r.File) > linux.MaxVolumeFiles || len(root)+len(r.File) > linux.FileLimit(root) {
 		return nil, fmt.Errorf("invalid volume format or too many files in %q", path)
 	}
 	seen := make(map[string]bool)

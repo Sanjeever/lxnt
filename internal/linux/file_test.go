@@ -212,6 +212,34 @@ func TestNullMountBoundaries(t *testing.T) {
 	}
 }
 
+func TestLargeGuestTree(t *testing.T) {
+	files := make([]File, MaxLargeFiles-3)
+	for i := range files {
+		files[i].Name = strconv.Itoa(i)
+	}
+	files[0] = File{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}
+	files[1] = File{Name: "etc", Directory: true, Owner: &Owner{}, Mode: 0755}
+	files, err := MountHosts(files, "127.0.0.1 localhost\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err = MountNull(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := NewTask(data("dev/null\x00last\x00extra\x00"), io.Discard, io.Discard)
+	task.LoadFiles(files)
+	if task.open(0, 0, 0) != 3 || task.close(3) != 0 {
+		t.Fatal("open and close device beyond default limit")
+	}
+	if task.open(9, 0x42, 0600) != 3 || task.close(3) != 0 || len(task.Files) != MaxLargeFiles {
+		t.Fatal("create and close last file")
+	}
+	if got := task.open(14, 0x42, 0600); got != enospc {
+		t.Fatalf("create over limit = %d", got)
+	}
+}
+
 func TestImageVolumeAfterUserSwitch(t *testing.T) {
 	for _, imageMetadata := range []bool{true, false} {
 		task := NewTaskAs(data("store/item\x00"), io.Discard, io.Discard, Owner{})
