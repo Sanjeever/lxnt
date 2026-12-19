@@ -120,6 +120,8 @@ $root = '.tmp/guests/alpine'
 
 ## Docker CLI
 
+[Windows 脚本](../test/reference/official-docker.sh)在同一个临时普通账户下运行管道服务、Docker CLI、Compose 和 Redis 客户端。服务启动时核验自身的 Windows 进程令牌。
+
 执行 `gh workflow run docker-pull.yml --ref main` 触发[官方镜像工作流](../.github/workflows/docker-pull.yml)。Windows 使用 Docker CLI 27.5.1、Compose 2.40.1 和新的 LXNT 管道，每容器一亿条指令。Windows 从 Linux 作业下载输入和对照结果，无需下载 OCI 布局。API 启动者授权三个清单引用、一个卷目录和只读测试页面。
 
 1. 确认初始镜像列表为空。从 Docker Hub 拉取三个镜像，逐一按摘要检查。

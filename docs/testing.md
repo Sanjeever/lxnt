@@ -120,6 +120,8 @@ A local Windows runner probe wrapped the real volume save callback and closed th
 
 ## Docker CLI
 
+The [Windows script](../test/reference/official-docker.sh) runs the pipe server, Docker CLI, Compose and the Redis client under the same temporary standard account. The server checks its own Windows token at startup.
+
 Run `gh workflow run docker-pull.yml --ref main` for the [official image workflow](../.github/workflows/docker-pull.yml). Windows uses Docker CLI 27.5.1, Compose 2.40.1 and a new LXNT pipe with 100 million instructions per container. It downloads the Linux inputs and results without the OCI layouts. The API owner authorizes the three manifest references, one volume directory and the read-only test page.
 
 1. Check the empty image list. Pull all three images from Docker Hub and inspect each by digest.
