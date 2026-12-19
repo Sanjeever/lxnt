@@ -51,6 +51,7 @@ const (
 	sysGetsockopt    = 55
 	sysClone         = 56
 	sysFork          = 57
+	sysVfork         = 58
 	sysExecve        = 59
 	sysExit          = 60
 	sysWait4         = 61
@@ -153,6 +154,7 @@ type Task struct {
 	threads      []*thread                              // 本进程可调度和等待中的线程
 	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
 	parent       int32                                  // 来宾父进程号
+	vforkChild   *Task                                  // 借用本进程地址空间的子进程
 	children     []childExit                            // 未回收的直接子进程及其状态
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
 	inbox        *signalQueue                           // 本进程的待处理信号
@@ -253,8 +255,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if t.waiting {
 			t.waitRegs = r
 		}
-	case sysFork:
-		pid, err := t.fork()
+	case sysFork, sysVfork:
+		pid, err := t.startChild(c.number == sysVfork)
 		if err != nil {
 			return 0, false, err
 		}

@@ -9,6 +9,53 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestVforkParentWaitsForRelease(t *testing.T) {
+	for _, exec := range []bool{false, true} {
+		mem := data("tool\x00-")
+		parent := NewTask(mem, io.Discard, io.Discard)
+		parent.LoadFiles([]File{{Name: "tool", Executable: true}})
+		var child *Task
+		parent.RunChild = func(task *Task) (uint8, error) {
+			child = task
+			return 0, ErrChildRunning
+		}
+		r := cpu.Registers{cpu.RAX: 58}
+		if _, _, err := parent.Handle(&r); err != nil || r[cpu.RAX] != 2 || child == nil {
+			t.Fatalf("vfork = %d %v", int64(r[cpu.RAX]), err)
+		}
+		if err := child.Memory.Write(5, []byte{'+'}); err != nil || mem[5] != '+' {
+			t.Fatalf("missing shared write: %v", err)
+		}
+		poll := func(want int32) {
+			t.Helper()
+			if id, _, err := parent.PollThread(); id != want || err != nil {
+				t.Fatalf("parent thread = %d %v, want %d", id, err, want)
+			}
+		}
+		poll(0)
+		child.ReplaceImage = func([]byte, []string, []string) error { return io.EOF }
+		if got := child.execve(0, 0, 0); got != enoexec {
+			t.Fatalf("failed exec = %d", got)
+		}
+		poll(0)
+		if exec {
+			child.ReplaceImage = func([]byte, []string, []string) error {
+				child.Memory = data("private")
+				return nil
+			}
+			if got := child.execve(0, 0, 0); got != 0 {
+				t.Fatalf("exec = %d", got)
+			}
+			poll(1)
+		}
+		parent.FinishChild(child, 37)
+		poll(1)
+		if parent.wait4(2, 0, 0, 0) != 2 {
+			t.Fatal("vfork child could not be reaped")
+		}
+	}
+}
+
 func TestChildDropsGuestIdentity(t *testing.T) {
 	mem := data("private\x00new\x00")
 	root := NewTaskAs(mem, io.Discard, io.Discard, Owner{})

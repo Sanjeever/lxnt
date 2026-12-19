@@ -216,9 +216,11 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 	var contexts map[int32]*cpu.CPU
 	task.RunChild = func(child *linux.Task) (uint8, error) {
-		mem := task.Memory.(*loader.Memory).Fork()
-		child.Memory = mem
-		childCPU := c.Fork(mem)
+		// vfork 已指定共享地址空间，普通 fork 才复制页表。
+		if child.Memory == nil {
+			child.Memory = task.Memory.(*loader.Memory).Fork()
+		}
+		childCPU := c.Fork(child.Memory.(*loader.Memory))
 		childCPU.Regs[cpu.RAX] = 0
 		startProcess(processes, childCPU, child, task)
 		return 0, linux.ErrChildRunning

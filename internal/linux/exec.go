@@ -65,6 +65,9 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	if err := t.ReplaceImage(t.Files[node-1].Data, argv, envp); err != nil {
 		return enoexec
 	}
+	if parent := t.processes[t.parent]; parent != nil && parent.vforkChild == t {
+		parent.vforkChild = nil
+	}
 	// 新映像就绪后才能丢弃旧进程状态。关闭管道端点也必须更新引用计数。
 	t.clearChildTID = 0
 	t.threads = nil

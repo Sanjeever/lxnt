@@ -98,6 +98,9 @@ func (t *Task) trackWait() {
 // PollThread 不阻塞宿主。返回 0 表示本进程暂时没有可运行的线程。
 func (t *Task) PollThread() (int32, time.Time, error) {
 	var until time.Time
+	if t.vforkChild != nil {
+		return 0, until, nil
+	}
 	if len(t.threads) == 0 && !t.waiting {
 		return t.tid, until, t.checkSignals()
 	}

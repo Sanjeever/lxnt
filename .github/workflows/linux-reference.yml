@@ -59,6 +59,20 @@ jobs:
             inputs=(test/reference/guests.json)
           fi
           sha256sum "test/reference/$SUITE.sh" "${inputs[@]}" > .tmp/results/inputs.sha256
+      - name: Check vfork shared memory and wait status
+        if: matrix.suite == 'elf'
+        run: |
+          as --64 test/reference/probes/vfork.s -o .tmp/vfork.o
+          ld -m elf_x86_64 -static -no-pie -e _start .tmp/vfork.o -o .tmp/vfork
+          sha256sum .tmp/vfork
+          timeout 5s .tmp/vfork
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.suite == 'elf'
+        with:
+          name: vfork
+          path: .tmp/vfork
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.suite }}
@@ -127,6 +141,12 @@ jobs:
           go version
           $measure = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
           ./verify.ps1 -Full -Portable -CompareReference .tmp/linux -BuildKitLayouts .tmp/linux/buildkit -Verbose -Benchmark:$measure
+      - name: Run the same vfork probe in LXNT
+        shell: pwsh
+        run: |
+          Get-FileHash .tmp/linux/vfork/vfork -Algorithm SHA256
+          ./.tmp/lxnt.exe exec .tmp/linux/vfork/vfork
+          if ($LASTEXITCODE) { throw "vfork exited $LASTEXITCODE" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable-test

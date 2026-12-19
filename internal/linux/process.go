@@ -27,6 +27,9 @@ type childWait struct {
 }
 
 func (t *Task) FinishChild(child *Task, status uint8) {
+	if t.vforkChild == child {
+		t.vforkChild = nil
+	}
 	child.CloseDescriptors()
 	delete(t.processes, child.pid)
 	for i := range t.children {
@@ -42,6 +45,10 @@ func (t *Task) FinishChild(child *Task, status uint8) {
 
 // 所有后代共享进程编号和 fork 配额。各父进程独立回收直接子进程。
 func (t *Task) fork() (int64, error) {
+	return t.startChild(false)
+}
+
+func (t *Task) startChild(vfork bool) (int64, error) {
 	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
 	}
@@ -66,11 +73,16 @@ func (t *Task) fork() (int64, error) {
 		t.processes = map[int32]*Task{t.pid: t}
 	}
 	t.processes[child.pid] = child
+	if vfork {
+		t.vforkChild = child
+		child.Memory = t.Memory
+	}
 	status, err := t.RunChild(child)
 	if err == ErrChildRunning {
 		t.children = append(t.children, childExit{pid: child.pid, running: true})
 		return int64(child.pid), nil
 	}
+	t.vforkChild = nil
 	child.CloseDescriptors()
 	delete(t.processes, child.pid)
 	if err != nil {
