@@ -64,13 +64,19 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 }
 
 func (s *session) lookupImage(key string) *localImage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.imageLocked(key)
+}
+
+func (s *session) imageLocked(key string) *localImage {
 	if len(s.allowed) != 0 {
 		if h, err := oci.ParseHubImage(key); err == nil {
 			key = h.String()
+		} else if ref, ok := s.latest[strings.TrimSuffix(strings.TrimPrefix(key, "docker.io/library/"), ":latest")]; ok {
+			key = ref
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i := range s.images {
 		img := &s.images[i]
 		if img.reference == key || img.process.ImageID == key {
@@ -78,6 +84,42 @@ func (s *session) lookupImage(key string) *localImage {
 		}
 	}
 	return nil
+}
+
+func (s *session) tagsLocked(ref string) []string {
+	repo, _, _ := strings.Cut(strings.TrimPrefix(ref, "docker.io/library/"), "@")
+	if target, ok := s.latest[repo]; ok && target == ref {
+		return []string{repo + ":latest"}
+	}
+	return []string{}
+}
+
+func (s *session) tagImage(w http.ResponseWriter, r *http.Request) {
+	source, ok := strings.CutSuffix(r.PathValue("path"), "/tag")
+	if !ok {
+		failure(w, http.StatusNotFound, "unsupported LXNT API request: "+r.Method+" "+r.URL.Path)
+		return
+	}
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	ref, parseErr := oci.ParseHubImage(source)
+	repo := q.Get("repo")
+	if err != nil || parseErr != nil || r.ContentLength != 0 || len(q) != 2 || len(q["repo"]) != 1 ||
+		len(q["tag"]) != 1 || q.Get("tag") != "latest" || !strings.HasPrefix(ref.String(), "docker.io/library/"+repo+"@") {
+		failure(w, http.StatusBadRequest, "expected a manifest digest and the same repository's latest tag")
+		return
+	}
+	s.mu.Lock()
+	if s.imageLocked(ref.String()) == nil {
+		s.mu.Unlock()
+		failure(w, http.StatusNotFound, "No such image: "+source)
+		return
+	}
+	if s.latest == nil {
+		s.latest = make(map[string]string)
+	}
+	s.latest[repo] = ref.String()
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusCreated)
 }
 
 func (s *session) pullImage(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +219,7 @@ func (s *session) listImages(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			items = append(items, map[string]any{
-				"Id": p.ImageID, "ParentId": "", "RepoTags": []string{}, "RepoDigests": []string{img.reference},
+				"Id": p.ImageID, "ParentId": "", "RepoTags": s.tagsLocked(img.reference), "RepoDigests": []string{img.reference},
 				"Created": p.Created.Unix(), "Size": p.LayerBytes, "SharedSize": -1, "Labels": p.Labels, "Containers": count,
 			})
 		}
@@ -189,11 +231,15 @@ func (s *session) listImages(w http.ResponseWriter, r *http.Request) {
 
 func (s *session) inspectImage(w http.ResponseWriter, r *http.Request) {
 	key, ok := strings.CutSuffix(r.PathValue("path"), "/json")
-	img := s.lookupImage(key)
+	s.mu.Lock()
+	img := s.imageLocked(key)
 	if !ok || img == nil {
+		s.mu.Unlock()
 		failure(w, http.StatusNotFound, "No such image: "+key)
 		return
 	}
+	tags := s.tagsLocked(img.reference)
+	s.mu.Unlock()
 	if r.URL.RawQuery != "" {
 		failure(w, http.StatusBadRequest, "unsupported image inspect options")
 		return
@@ -201,7 +247,7 @@ func (s *session) inspectImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	p := img.process
 	item := map[string]any{
-		"Id": p.ImageID, "RepoDigests": []string{img.reference}, "Config": p.ImageConfig,
+		"Id": p.ImageID, "RepoTags": tags, "RepoDigests": []string{img.reference}, "Config": p.ImageConfig,
 		"Architecture": "amd64", "Os": "linux", "Size": p.LayerBytes,
 	}
 	if !p.Created.IsZero() {

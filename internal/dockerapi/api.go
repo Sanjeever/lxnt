@@ -45,6 +45,7 @@ func routes(selected container, s *session) http.Handler {
 		mux.HandleFunc("GET "+prefix+"/images/json", s.listImages)
 		if s != nil && len(s.allowed) != 0 {
 			mux.HandleFunc("POST "+prefix+"/images/create", s.pullImage)
+			mux.HandleFunc("POST "+prefix+"/images/{path...}", s.tagImage)
 			if s.volumeRoot != "" {
 				mux.HandleFunc("POST "+prefix+"/volumes/create", s.createVolume)
 				mux.HandleFunc("DELETE "+prefix+"/volumes/{id}", s.removeVolume)

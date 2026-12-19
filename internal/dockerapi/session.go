@@ -29,6 +29,7 @@ type session struct {
 	pulling      sync.Mutex                 // 限制同时进行的下载
 	allowed      map[oci.HubImage]imagePull // 已授权的清单
 	images       []localImage               // 已校验的镜像
+	latest       map[string]string          // 官方仓库短名到本地已验证清单的映射
 	current      *network                   // 会话网络
 	containers   []*managed                 // 已创建的容器
 	history      eventLog                   // 会话事件

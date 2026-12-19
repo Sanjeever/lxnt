@@ -110,3 +110,47 @@ func TestListImages(t *testing.T) {
 		}
 	}
 }
+
+func TestTagPulledImage(t *testing.T) {
+	pin := "sha256:" + strings.Repeat("a", 64)
+	ref, err := oci.ParseHubImage("demo@" + pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{allowed: map[oci.HubImage]imagePull{ref: nil}, images: []localImage{{ref.String(), &oci.Process{ImageID: "config"}}}}
+	h := routes(container{}, s)
+	request := func(method, path, body string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/v1.47/"+path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Fatalf("%s %s = %d %s, want %d", method, path, w.Code, w.Body, status)
+		}
+		return w.Body.String()
+	}
+	path := "images/" + ref.String() + "/tag?"
+	const query = "repo=demo&tag=latest"
+	request("GET", "images/demo/json", "", 404)
+	request("POST", "images/missing@"+pin+"/tag?repo=missing&tag=latest", "", 404)
+	for _, q := range []string{"repo=other&tag=latest", "repo=demo&tag=next", query + "&tag=latest", query + "&extra=1"} {
+		request("POST", path+q, "", 400)
+	}
+	request("POST", path+query, "unexpected", 400)
+	request("GET", "images/demo:latest/json", "", 404)
+	for range 2 {
+		request("POST", path+query, "", 201)
+	}
+	for _, key := range []string{"demo", "demo:latest", "docker.io/library/demo:latest", ref.String(), "config"} {
+		got := request("GET", "images/"+key+"/json", "", 200)
+		if !strings.Contains(got, `"Id":"config"`) || !strings.Contains(got, ref.String()) || !strings.Contains(got, `"RepoTags":["demo:latest"]`) {
+			t.Fatalf("inspect %s: %s", key, got)
+		}
+	}
+	if got := request("GET", "images/json", "", 200); strings.Count(got, "demo:latest") != 1 || strings.Count(got, ref.String()) != 1 {
+		t.Fatalf("list: %s", got)
+	}
+	request("POST", "containers/create?name=tagged", `{"Image":"demo","HostConfig":{"NetworkMode":"default"}}`, 201)
+	if got := request("GET", "containers/tagged/json", "", 200); !strings.Contains(got, `"Image":"config"`) {
+		t.Fatalf("wrong container image: %s", got)
+	}
+}

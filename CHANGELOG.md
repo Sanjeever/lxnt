@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `docker tag <name>@sha256:<digest> <name>` after a pull to select that repository's local `latest` image for inspection and container creation in the same pipe session.
+
 - Pull Docker Hub images containing setuid or setgid regular files. They retain their guest metadata and remain unavailable for execution, executable mappings and mount replacement.
 
 - Accept OCI layers that declare the guest root as `.` or `./` with mode 0755 and the starting guest's UID and GID.
