@@ -31,7 +31,7 @@ CPUID 默认报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶
 
 MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/reference/probes/mmx.s)将打包算术、饱和、比较、乘法、交错、打包、逻辑和移位结果与原生 Linux 逐字节比较。
 
-打包整数运算支持 PAND、POR、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PSLLDQ、PMINUB、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
+打包整数运算支持 PAND、PANDN、POR、PADDB、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PSLLDQ、PMINUB、PMAXUB、PCMPGTB、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 
 PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd) 和 [MOVHPD](https://www.felixcloutier.com/x86/movhpd)。解释器在内存与 XMM 寄存器指定的半部之间传送 8 字节，加载时保留另一半。PSUBB 逐字节独立相减，结果按 8 位回绕。
 

@@ -95,6 +95,26 @@ func TestPackedByteSubtract(t *testing.T) {
 	}
 }
 
+func TestPackedByteAdd(t *testing.T) {
+	c := New(code{0x66, 0x44, 0x0f, 0xfc, 0xc1, 0x0f, 5}, 0, 0, 2)
+	c.xmm[1] = [16]byte{1, 2, 0xff, 7: 1, 15: 0x80}
+	c.xmm[8] = [16]byte{0xff, 3, 1, 7: 0xff, 15: 0x7f}
+	want := [16]byte{1: 5, 15: 0xff}
+	if err := c.Run(); err != nil || c.xmm[8] != want || c.flags != 0x202 {
+		t.Fatalf("paddb: xmm8=%x err=%v", c.xmm[8], err)
+	}
+}
+
+func TestPackedSignedByteCompare(t *testing.T) {
+	c := New(code{0x66, 0x44, 0x0f, 0x64, 0xc6, 0x0f, 5}, 0, 0, 2)
+	c.xmm[6] = [16]byte{0xff, 0x7f, 0xff, 7: 0x80, 15: 0x81}
+	c.xmm[8] = [16]byte{0, 0x80, 0xff, 7: 0x7f, 15: 0x82}
+	want := [16]byte{0xff, 7: 0xff, 15: 0xff}
+	if err := c.Run(); err != nil || c.xmm[8] != want || c.flags != 0x202 {
+		t.Fatalf("pcmpgtb: xmm8=%x err=%v", c.xmm[8], err)
+	}
+}
+
 func TestBaselineFloatArithmetic(t *testing.T) {
 	for op, want := range map[byte]float64{0x58: 4.5, 0x5c: 1.5, 0x59: 4.5, 0x5e: 2} {
 		for _, prefix := range []code{nil, {0xf3}, {0x66}} {
@@ -124,19 +144,32 @@ func TestBaselineFloatArithmetic(t *testing.T) {
 	}
 }
 
-func TestPackedUnsignedByteMinimum(t *testing.T) {
-	for _, modRM := range []byte{0xc1, 0x07} {
-		mem := make(code, 32)
-		copy(mem, code{0x66, 0x0f, 0xda, modRM, 0x0f, 5})
-		c := New(mem, 0, 0, 2)
-		c.Regs[RDI], c.flags = 16, 0x247
-		c.xmm[0] = [16]byte{0xff, 0, 0x80, 42, 15: 0xfe}
-		c.xmm[1] = [16]byte{0x7f, 0xff, 0x81, 42, 15: 1}
-		copy(mem[16:], c.xmm[1][:])
-		want := [16]byte{0x7f, 0, 0x80, 42, 15: 1}
-		if err := c.Run(); err != nil || c.xmm[0] != want || !bytes.Equal(mem[16:], c.xmm[1][:]) || c.flags != 0x247 {
-			t.Fatalf("pminub: %x %v", c.xmm[0], err)
+func TestPackedUnsignedByteExtrema(t *testing.T) {
+	for op, want := range map[byte][16]byte{
+		0xda: {0x7f, 0, 0x80, 42, 15: 1},
+		0xde: {0xff, 0xff, 0x81, 42, 15: 0xfe},
+	} {
+		for _, modRM := range []byte{0xc1, 0x07} {
+			mem := make(code, 32)
+			copy(mem, code{0x66, 0x0f, op, modRM, 0x0f, 5})
+			c := New(mem, 0, 0, 2)
+			c.Regs[RDI], c.flags = 16, 0x247
+			c.xmm[0] = [16]byte{0xff, 0, 0x80, 42, 15: 0xfe}
+			c.xmm[1] = [16]byte{0x7f, 0xff, 0x81, 42, 15: 1}
+			copy(mem[16:], c.xmm[1][:])
+			if err := c.Run(); err != nil || c.xmm[0] != want || !bytes.Equal(mem[16:], c.xmm[1][:]) || c.flags != 0x247 {
+				t.Fatalf("opcode %x: %x %v", op, c.xmm[0], err)
+			}
 		}
+	}
+}
+
+func TestPackedAndNot(t *testing.T) {
+	c := New(code{0x66, 0x44, 0x0f, 0xdf, 0xc7, 0x0f, 5}, 0, 0, 2)
+	c.xmm[8] = [16]byte{0xf0, 0xff, 15: 0x0f}
+	c.xmm[7] = [16]byte{0x5a, 0xff, 15: 0x81}
+	if err := c.Run(); err != nil || c.xmm[8] != [16]byte{0x0a, 15: 0x80} || c.flags != 0x202 {
+		t.Fatalf("pandn: xmm8=%x err=%v", c.xmm[8], err)
 	}
 }
 

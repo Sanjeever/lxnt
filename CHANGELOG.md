@@ -16,7 +16,7 @@
 
 - Support single-threaded `vfork` so guest shells can launch commands while the parent waits for exec or exit.
 
-- Support the MOVLPD, MOVHPD, PSLLDQ, PSUBB, LEAVE, MOVHLPS and PMINUB instructions used by the PostgreSQL image's dynamic loader and libc.
+- Support additional instructions used by the PostgreSQL image's dynamic loader and libc, including MOVLPD, MOVHPD, LEAVE and XMM byte arithmetic, comparisons and logic.
 
 - Use `--forward image_ref host_port:guest_port` on a pull session to authorize one host loopback forward to a pinned service on a private Compose network.
 

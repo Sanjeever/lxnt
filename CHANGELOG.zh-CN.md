@@ -16,7 +16,7 @@
 
 - 支持单线程来宾调用 `vfork`。Shell 可启动子进程，父进程等待子进程成功执行 exec 或退出。
 
-- 解释器支持 PostgreSQL 镜像动态加载器和 libc 使用的 MOVLPD、MOVHPD、PSLLDQ、PSUBB、LEAVE、MOVHLPS 和 PMINUB 指令。
+- 解释器新增对 PostgreSQL 镜像动态加载器和 libc 所用指令的支持，包括 MOVLPD、MOVHPD、LEAVE 和 XMM 字节算术、比较与逻辑运算。
 
 - 拉取会话支持 `--forward 镜像引用 宿主端口:来宾端口`，由启动者授权从宿主回环端口转发到私有 Compose 网络中固定镜像的指定服务。
 

@@ -197,13 +197,21 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			for i, b := range value {
 				reg[i] = min(reg[i], b)
 			}
+		case x86asm.PMAXUB:
+			for i, b := range value {
+				reg[i] = max(reg[i], b)
+			}
+		case x86asm.PADDB:
+			for i, b := range value {
+				reg[i] += b
+			}
 		case x86asm.PSUBB:
 			for i := range reg {
 				reg[i] -= value[i]
 			}
-		case x86asm.PCMPEQB:
+		case x86asm.PCMPEQB, x86asm.PCMPGTB:
 			for i, b := range value {
-				if reg[i] == b {
+				if inst.Op == x86asm.PCMPEQB && reg[i] == b || inst.Op == x86asm.PCMPGTB && int8(reg[i]) > int8(b) {
 					reg[i] = 0xff
 				} else {
 					reg[i] = 0
@@ -254,7 +262,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					reg[half*8+i] = byte(min(max(word, 0), 255))
 				}
 			}
-		case x86asm.ANDNPD:
+		case x86asm.ANDNPD, x86asm.PANDN:
 			for i, b := range value {
 				reg[i] = b &^ reg[i]
 			}
