@@ -174,6 +174,38 @@ func TestForkAndWait(t *testing.T) {
 	}
 }
 
+func TestForkBudgetAndLiveLimit(t *testing.T) {
+	root := NewTask(make(data, 8), io.Discard, io.Discard)
+	if root.SetForkBudget(33) == nil || root.SetForkBudget(0) == nil || root.SetForkBudget(32) != nil {
+		t.Fatal("invalid fork budget")
+	}
+	var children []*Task
+	root.RunChild = func(child *Task) (uint8, error) {
+		children = append(children, child)
+		return 0, ErrChildRunning
+	}
+	for range 2 {
+		for range 16 {
+			if pid, err := root.fork(); err != nil || pid <= 1 {
+				t.Fatalf("fork %d %v", pid, err)
+			}
+		}
+		if pid, err := root.fork(); err != nil || pid != eagain {
+			t.Fatalf("too many live children: %d %v", pid, err)
+		}
+		for _, child := range children {
+			root.FinishChild(child, 0)
+			if root.wait4(child.pid, 0, 0, 0) != int64(child.pid) {
+				t.Fatal("reap")
+			}
+		}
+		children = nil
+	}
+	if pid, err := root.fork(); err != nil || pid != eagain {
+		t.Fatalf("exceeded cumulative budget: %d %v", pid, err)
+	}
+}
+
 func TestNestedForkAccounting(t *testing.T) {
 	root := NewTask(make(data, 8), io.Discard, io.Discard)
 	root.forks = maxForks - 2

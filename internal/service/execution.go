@@ -60,6 +60,7 @@ func (c *capture) send(w io.Writer, pos *int, follow bool) (<-chan struct{}, err
 }
 
 type Resources struct {
+	Forks        int32           // 运行器可创建的子进程总数
 	IntelVendor  bool            // 会话选定的虚拟 CPU 厂商
 	RestartEvent func(*uint8)    // 自动重启时报告退出码，重新启动时传入 nil
 	Endpoint     *linux.Endpoint // 所属私有网络中的来宾接口
@@ -87,6 +88,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		remaining := s.LogLimit
 		opts := runner.Options{Instructions: s.Instructions, Stop: e.stop, Signals: e.signals, ShmSize: s.ShmSize}
 		opts.IntelVendor = resources.IntelVendor
+		opts.Forks = resources.Forks
 		if s.RestartAlways {
 			opts.Restart = e.restartPolicy(resources.RestartEvent)
 		}

@@ -15,8 +15,10 @@ import (
 
 const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
+const MaxForkBudget = linux.MaxForkBudget
 
 type Options struct {
+	Forks               int32                    // 每次执行的累计 fork 上限，零使用默认值
 	IntelVendor         bool                     // 选择 Intel 厂商标识，独立于宿主 CPU
 	ShmSize             int                      // 来宾 /dev/shm 的独立字节预算
 	Endpoint            *linux.Endpoint          // 私有网络接口
@@ -112,6 +114,11 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	c.IntelVendor = o.IntelVendor
 	task := linux.NewTaskAs(m, stdout, stderr, user)
+	if o.Forks != 0 {
+		if err := task.SetForkBudget(o.Forks); err != nil {
+			return 0, nil, err
+		}
+	}
 	task.Stop = o.Stop
 	task.Signals = o.Signals
 	if o.Endpoint != nil {

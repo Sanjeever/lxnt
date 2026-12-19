@@ -10,6 +10,15 @@ import (
 )
 
 const maxForks = 16
+const MaxForkBudget = 32
+
+func (t *Task) SetForkBudget(count int32) error {
+	if count < 1 || count > MaxForkBudget {
+		return fmt.Errorf("fork budget must be between 1 and %d", MaxForkBudget)
+	}
+	t.forkBudget = count
+	return nil
+}
 
 // 运行器接管子进程，退出时由 FinishChild 记录状态并释放描述符。
 var ErrChildRunning = errors.New("guest child scheduled")
@@ -52,7 +61,8 @@ func (t *Task) startChild(vfork bool, flags, tidAddr uint64) (int64, error) {
 	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
 	}
-	if t.forks >= maxForks {
+	// 允许顺序执行更多工具，同时存活的子进程数仍受原始上限约束。
+	if t.forks >= t.forkBudget || len(t.processes) >= maxForks+1 {
 		return eagain, nil
 	}
 	if flags&childSetTID != 0 && (tidAddr == 0 || t.Memory.WritablePrefix(tidAddr, 4) != 4) {

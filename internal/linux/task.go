@@ -139,6 +139,7 @@ type guestRoot struct {
 	lastID       int32                   // 最近分配的来宾 PID 或 TID
 	processes    map[int32]*Task         // 同一次运行内可接收信号的进程
 	forks        int32                   // 所有后代已消耗的 fork 次数
+	forkBudget   int32                   // 本次执行的累计 fork 上限
 	Files        []File                  // 进程树共享的文件表
 	fileRefs     [MaxLargeFiles]uint16   // 各节点尚未关闭的文件描述符数量，整棵进程树共享
 	FilesChanged bool                    // 有待提交的文件更改
@@ -188,7 +189,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},

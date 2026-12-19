@@ -53,6 +53,14 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.Instructions = n
 		args = args[2:]
 	}
+	if opt.pipe && len(args) >= 4 && args[0] == "--forks" {
+		n, err := strconv.ParseUint(args[1], 10, 32)
+		if err != nil || n == 0 || n > runner.MaxForkBudget {
+			return opt, false
+		}
+		opt.pull.Forks = int32(n)
+		args = args[2:]
+	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--cpu-vendor" && args[1] == "intel" {
 		opt.pull.IntelVendor = true
 		args = args[2:]
