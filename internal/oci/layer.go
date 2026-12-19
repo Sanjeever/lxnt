@@ -186,11 +186,16 @@ func libraryText(data []byte) *linux.TextRange {
 	}
 	var text *linux.TextRange
 	dynamic := false
+	interpreter := false
 	size := uint64(len(data))
 	for _, p := range f.Progs {
 		switch p.Type {
 		case elf.PT_INTERP:
-			return nil
+			if interpreter || p.Filesz < 2 || p.Filesz > 4096 || p.Off > size || p.Filesz > size-p.Off ||
+				bytes.IndexByte(data[p.Off:p.Off+p.Filesz], 0) != int(p.Filesz)-1 {
+				return nil
+			}
+			interpreter = true
 		case elf.PT_DYNAMIC:
 			dynamic = p.Filesz > 0 && p.Off <= size && p.Filesz <= size-p.Off
 		case elf.PT_LOAD:
@@ -208,6 +213,22 @@ func libraryText(data []byte) *linux.TextRange {
 	}
 	if !dynamic || text == nil {
 		return nil
+	}
+	// 共享库也可能带 PT_INTERP。要求它显式声明 SONAME，排除标为 PIE 的可执行程序。
+	if interpreter {
+		names, err := f.DynString(elf.DT_SONAME)
+		if err != nil || len(names) != 1 || names[0] == "" {
+			return nil
+		}
+		flags, err := f.DynValue(elf.DT_FLAGS_1)
+		if err != nil {
+			return nil
+		}
+		for _, v := range flags {
+			if v&uint64(elf.DF_1_PIE) != 0 {
+				return nil
+			}
+		}
 	}
 	for _, p := range f.Progs {
 		if p.Type == elf.PT_LOAD && p.Flags&elf.PF_W != 0 && p.Filesz != 0 &&

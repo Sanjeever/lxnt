@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"debug/elf"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"io/fs"
@@ -45,6 +47,51 @@ func pullLayers(t *testing.T, large bool, cmd string, layers ...[]byte) (*Proces
 	m.Config = add(v1.MediaTypeImageConfig, encode(t, config))
 	read := blobReader(func(id digest.Digest, _ int64) ([]byte, error) { return blobs[id], nil })
 	return read.pullManifest(encode(t, m), large)
+}
+
+func TestLibraryWithInterpreter(t *testing.T) {
+	z, err := zip.OpenReader("../../test/reference/elf.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	data, err := fs.ReadFile(z, "interpreter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := elf.NewFile(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 给现有 ET_DYN 用例增加解释器和 SONAME，代码段保持原样。
+	var h elf.Header64
+	if _, err := binary.Decode(data, f.ByteOrder, &h); err != nil {
+		t.Fatal(err)
+	}
+	interp := elf.Prog64{Type: uint32(elf.PT_INTERP), Flags: uint32(elf.PF_R), Off: uint64(len(data)), Filesz: 4, Memsz: 4, Align: 1}
+	data = append(data, "/ld\x00"...)
+	if _, err := binary.Encode(data[h.Phoff+uint64(h.Phnum-1)*uint64(h.Phentsize):], f.ByteOrder, interp); err != nil {
+		t.Fatal(err)
+	}
+	if libraryText(data) != nil {
+		t.Fatal("accepted interpreter without a shared object name")
+	}
+	dyn := f.SectionByType(elf.SHT_DYNAMIC)
+	if dyn == nil {
+		t.Fatal("missing dynamic section")
+	}
+	if _, err := binary.Encode(data[dyn.Offset:], f.ByteOrder, elf.Dyn64{Tag: int64(elf.DT_SONAME), Val: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if text := libraryText(data); text == nil || text.Start != 4096 || text.End != 8192 {
+		t.Fatalf("missing shared object text: %+v", text)
+	}
+	if _, err := binary.Encode(data[dyn.Offset+dyn.Entsize:], f.ByteOrder, elf.Dyn64{Tag: int64(elf.DT_FLAGS_1), Val: uint64(elf.DF_1_PIE)}); err != nil {
+		t.Fatal(err)
+	}
+	if libraryText(data) != nil {
+		t.Fatal("accepted a position-independent executable")
+	}
 }
 
 func TestSharedObjectMapping(t *testing.T) {

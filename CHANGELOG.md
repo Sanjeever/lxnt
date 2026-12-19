@@ -32,7 +32,7 @@
 
 - Run near indirect jumps and calls with the NOTRACK prefix used by Bash.
 
-- Load read-only executable code pages from verified Docker Hub shared libraries that lack file execute bits.
+- Load read-only executable code pages from verified Docker Hub shared libraries that lack file execute bits, including named libraries with an interpreter such as libcap.
 
 - Save and restore the interpreter's x87 and XMM state with FXSAVE and FXRSTOR when using the default MXCSR.
 
