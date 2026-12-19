@@ -2,6 +2,7 @@ package linux
 
 import (
 	"encoding/binary"
+	"slices"
 	"strings"
 )
 
@@ -224,6 +225,8 @@ func (t *Task) setFD(fd uint32, entry fdEntry) {
 	if old := t.fds[fd].openFile; old != nil {
 		old.ref(-1)
 		if old.kind == fileFD {
+			// 传统 POSIX 记录锁属于进程。关闭同一文件的任一描述符都释放该进程的锁。
+			t.locks = slices.DeleteFunc(t.locks, func(l recordLock) bool { return l.node == old.node && l.pid == t.pid })
 			t.fileRefs[old.node-1]--
 			t.releaseUnlinked(old.node)
 		}
@@ -310,6 +313,8 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		if mutable&asyncFlag != 0 {
 			entry.stream.rx.async = entry.flags&asyncFlag != 0
 		}
+	case 6, 7: // F_SETLK, F_SETLKW
+		return t.setLock(t.fds[fd].openFile, cmd, arg)
 	case 8, 9: // F_SETOWN, F_GETOWN
 		s := t.fds[fd].stream
 		if s == nil || !s.localPair {

@@ -1,5 +1,11 @@
 .section .rodata
 path: .asciz "lock"
+.data
+.balign 8
+record:
+    .short 1, 0
+    .long 0
+    .quad 0, 1, 0
 .text
 .global _start
 _start:
@@ -11,6 +17,22 @@ _start:
     test %rax, %rax
     js fail
     mov %eax, %ebx
+    mov %eax, %edi
+    mov $72, %eax
+    mov $7, %esi
+    lea record(%rip), %rdx
+    syscall
+    test %rax, %rax
+    jne fail
+    movw $2, record(%rip)
+    mov $72, %eax
+    mov $6, %esi
+    syscall
+    test %rax, %rax
+    jne fail
+    lea path(%rip), %rdi
+    mov $0xc2, %esi
+    mov $0600, %edx
     mov $2, %eax
     syscall
     cmp $-17, %rax

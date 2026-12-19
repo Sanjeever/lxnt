@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use process-owned byte-range locks on guest-created files, including the unlinked OPcache lock file.
+
 - Share small System V memory segments between processes in the same guest invocation, including the control segment used by PostgreSQL.
 
 - Set the per-address-space heap and mapping budget in pull sessions with `--dynamic-mib`. It defaults to 64 MiB and allows up to 192 MiB.

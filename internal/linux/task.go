@@ -154,6 +154,7 @@ type guestRoot struct {
 	forkBudget   int32                    // 本次执行的累计 fork 上限
 	Files        []File                   // 进程树共享的文件表
 	fileRefs     [MaxLargeFiles]uint16    // 各节点尚未关闭的文件描述符数量，整棵进程树共享
+	locks        []recordLock             // 进程树内按普通文件节点和来宾 PID 记录的字节范围锁
 	FilesChanged bool                     // 有待提交的文件更改
 	SyncVolume   func([]File) error       // 提交持久卷当前内容的回调
 	VolumeDir    string                   // 持久卷在来宾文件表中的挂载目录
