@@ -23,9 +23,9 @@ The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit 
 
 The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. PAUSE consumes one instruction without changing flags, registers or the thread quantum. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It identifies long mode without advertising optional host extensions.
 
-Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
+Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PSLLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
-The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd). The interpreter transfers eight bytes between memory and the low half of an XMM register, preserving the high half on loads.
+The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd) and [MOVHPD](https://www.felixcloutier.com/x86/movhpd). The interpreter transfers eight bytes between memory and the selected half of an XMM register, preserving the other half on loads. PSUBB subtracts each byte independently with wraparound.
 
 Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, PCMPGTD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.
 

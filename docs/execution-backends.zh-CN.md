@@ -23,9 +23,9 @@ BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 �
 
 解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。来宾可查询长模式，无法看到宿主可选扩展。
 
-打包整数运算支持 PAND、POR、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
+打包整数运算支持 PAND、POR、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PSLLDQ、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 
-PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd)。解释器在内存与 XMM 寄存器低半部之间传送 8 字节，加载时保留寄存器高半部。
+PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd) 和 [MOVHPD](https://www.felixcloutier.com/x86/movhpd)。解释器在内存与 XMM 寄存器指定的半部之间传送 8 字节，加载时保留另一半。PSUBB 逐字节独立相减，结果按 8 位回绕。
 
 Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带 LOCK 的内存算术、STD、CLD 和 REP MOVSD。串操作遵循方向标志。PREFETCHT0 作为预取提示处理。XMM 支持 MOVHPS、MOVAPD、MOVSD、SHUFPD、XORPD、PADDQ、PCMPEQD、PCMPGTD、CVTSI2SD 和 DIVSD。标量双精度运算使用默认舍入方式，尚不支持 MXCSR 控制和异常报告。
 

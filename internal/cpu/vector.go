@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.DIVSS, x86asm.CVTSS2SD:
 		width = 4
-	case x86asm.MOVLPD:
+	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
 			return unsupported(c.IP, inst)
 		}
@@ -31,7 +31,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	switch src := inst.Args[1].(type) {
 	case x86asm.Imm:
 		switch inst.Op {
-		case x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLDQ:
+		case x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLDQ, x86asm.PSLLDQ:
 			value[0] = byte(src)
 		default:
 			return unsupported(c.IP, inst)
@@ -39,7 +39,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	case x86asm.Reg:
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			offset := 0
-			if inst.Op == x86asm.MOVHPS {
+			if inst.Op == x86asm.MOVHPS || inst.Op == x86asm.MOVHPD {
 				offset = 8
 			}
 			copy(value[:width], c.xmm[src-x86asm.X0][offset:])
@@ -92,7 +92,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
-		case x86asm.MOVHPS:
+		case x86asm.MOVHPS, x86asm.MOVHPD:
 			copy(reg[8:], value[:8])
 		case x86asm.MOVLPD:
 			copy(reg[:8], value[:8])
@@ -197,6 +197,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
 			}
+		case x86asm.PSUBB:
+			for i := range reg {
+				reg[i] -= value[i]
+			}
 		case x86asm.PCMPEQB:
 			for i, b := range value {
 				if reg[i] == b {
@@ -228,6 +232,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		case x86asm.PSRLDQ:
 			n := copy(reg[:], reg[min(value[0], 16):])
 			clear(reg[n:])
+		case x86asm.PSLLDQ:
+			count := min(value[0], 16)
+			copy(reg[count:], reg[:])
+			clear(reg[:count])
 		case x86asm.PSRLD, x86asm.PSLLD:
 			count := binary.LittleEndian.Uint64(value[:8])
 			for i := 0; i < 16; i += 4 {

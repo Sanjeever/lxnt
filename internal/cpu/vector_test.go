@@ -36,6 +36,50 @@ func TestMoveLowPackedDouble(t *testing.T) {
 	}
 }
 
+func TestMoveHighPackedDouble(t *testing.T) {
+	mem := make(code, 33)
+	copy(mem, code{0x66, 0x0f, 0x16, 0x4f, 8, 0x66, 0x0f, 0x17, 0x0f, 0x0f, 5})
+	copy(mem[25:], "abcdefgh")
+	c := New(mem, 0, 0, 3)
+	c.Regs[RDI] = 17
+	copy(c.xmm[1][:], "0123456789ABCDEF")
+	if err := c.Run(); err != nil || string(c.xmm[1][:]) != "01234567abcdefgh" ||
+		string(mem[17:]) != "abcdefghabcdefgh" || c.flags != 0x202 {
+		t.Fatalf("movhpd: xmm1=%x memory=%x err=%v", c.xmm[1], mem, err)
+	}
+}
+
+func TestShiftLeftBytes(t *testing.T) {
+	for _, count := range []byte{0, 1, 4, 15, 16, 17, 255} {
+		c := New(code{0x66, 0x0f, 0x73, 0xfa, count, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[2][:], "0123456789abcdef")
+		c.flags = 0x247
+		var want [16]byte
+		for i := int(count); i < len(want); i++ {
+			want[i] = c.xmm[2][i-int(count)]
+		}
+		if err := c.Run(); err != nil || c.xmm[2] != want || c.flags != 0x247 {
+			t.Fatalf("pslldq %d: %x flags=%x err=%v", count, c.xmm[2], c.flags, err)
+		}
+	}
+}
+
+func TestPackedByteSubtract(t *testing.T) {
+	for _, modRM := range []byte{0xd0, 0x17} {
+		mem := make(code, 32)
+		copy(mem, code{0x66, 0x0f, 0xf8, modRM, 0x0f, 5})
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI], c.flags = 16, 0x247
+		c.xmm[0] = [16]byte{1, 2, 0xff, 15: 0x80}
+		c.xmm[2] = [16]byte{0, 3, 1, 15: 0x7f}
+		copy(mem[16:], c.xmm[0][:])
+		want := [16]byte{0xff, 1, 2, 15: 0xff}
+		if err := c.Run(); err != nil || c.xmm[2] != want || !bytes.Equal(mem[16:], c.xmm[0][:]) || c.flags != 0x247 {
+			t.Fatalf("psubb: xmm2=%x flags=%x err=%v", c.xmm[2], c.flags, err)
+		}
+	}
+}
+
 func TestPackedByteMask(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x74, 0xc8, 0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 3)
 	copy(c.xmm[0][:], "abcdefghijklmnop")
