@@ -15,7 +15,7 @@ import (
 
 const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
-const MaxImageInstructions = 160_000_000
+const MaxImageInstructions = 200_000_000
 const MaxForkBudget = linux.MaxForkBudget
 const MaxDynamicMiB = loader.MaxDynamicMiB
 

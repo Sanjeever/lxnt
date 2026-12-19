@@ -7,13 +7,13 @@ import (
 
 func TestDynamicMemoryBudget(t *testing.T) {
 	m := &Memory{heapBase: pageSize, brk: pageSize}
-	if m.DynamicMiB() != 64 || m.SetDynamicMiB(-1) || m.SetDynamicMiB(193) {
+	if m.DynamicMiB() != 64 || m.SetDynamicMiB(-1) || m.SetDynamicMiB(225) {
 		t.Fatal("initial budget")
 	}
 	if _, ok := m.MapAnonymous(0, 128<<20, true, true, false); ok {
 		t.Fatal("exceeded default budget")
 	}
-	if !m.SetDynamicMiB(192) {
+	if !m.SetDynamicMiB(224) {
 		t.Fatal("set budget")
 	}
 	base, ok := m.MapAnonymous(0, 128<<20, true, true, false)
@@ -21,10 +21,10 @@ func TestDynamicMemoryBudget(t *testing.T) {
 		t.Fatal("large mapping or live budget change")
 	}
 	child := m.Fork()
-	if child.DynamicMiB() != 192 || !child.Unmap(base, 128<<20) || m.dynamicPages != 128<<20/pageSize {
+	if child.DynamicMiB() != 224 || !child.Unmap(base, 128<<20) || m.dynamicPages != 128<<20/pageSize {
 		t.Fatal("fork isolation")
 	}
-	if _, ok := m.MapAnonymous(0, 64<<20, true, true, false); !ok {
+	if _, ok := m.MapAnonymous(0, 96<<20, true, true, false); !ok {
 		t.Fatal("exact limit")
 	}
 	if _, ok := m.MapAnonymous(0, 1, true, true, false); ok || m.Brk(2*pageSize) != pageSize {

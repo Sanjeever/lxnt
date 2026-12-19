@@ -3,9 +3,9 @@ package main
 import "testing"
 
 func TestPipePullOptions(t *testing.T) {
-	extended, valid := parseAPI([]string{"--pipe", "--instructions", "160000000", "--allow-pull", "pin"})
-	if !valid || extended.pull.Instructions != 160000000 {
-		t.Fatal("explicit image instruction limit")
+	extended, valid := parseAPI([]string{"--pipe", "--instructions", "200000000", "--dynamic-mib", "224", "--allow-pull", "pin"})
+	if !valid || extended.pull.Instructions != 200000000 || extended.pull.DynamicMiB != 224 {
+		t.Fatal("explicit image limits")
 	}
 	args := []string{"--pipe", "--instructions", "100000000", "--volume-root", "volumes", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"}
 	opt, ok := parseAPI(args)
@@ -39,7 +39,7 @@ func TestPipePullOptions(t *testing.T) {
 	}
 	for _, bad := range [][]string{
 		{"--pipe", "--dynamic-mib", "0", "--allow-pull", "pin"},
-		{"--pipe", "--dynamic-mib", "193", "--allow-pull", "pin"},
+		{"--pipe", "--dynamic-mib", "225", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "192"},
 		{"--pipe", "--forks", "33", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "0", "--allow-pull", "pin"},
@@ -54,7 +54,7 @@ func TestPipePullOptions(t *testing.T) {
 		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},
 		{"--listen", "0", "--large-images", "--allow-pull", "pin"},
-		{"--pipe", "--instructions", "160000001", "--allow-pull", "pin"},
+		{"--pipe", "--instructions", "200000001", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "0", "--allow-pull", "pin"},
 		{"--listen", "0", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"},
 		{"--pipe", "--allow-bind", "page", "/index.html"},

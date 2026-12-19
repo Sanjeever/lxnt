@@ -12,7 +12,7 @@
 
 - Share small System V memory segments between processes in the same guest invocation, including the control segment used by PostgreSQL.
 
-- Set the per-address-space heap and mapping budget in pull sessions with `--dynamic-mib`. It defaults to 64 MiB and allows up to 192 MiB.
+- Set the per-address-space heap and mapping budget in pull sessions with `--dynamic-mib`. It defaults to 64 MiB and allows up to 224 MiB.
 
 - Create guest files exclusively and unlink them while open, including temporary lock files for PostgreSQL and PHP OPcache.
 
@@ -86,7 +86,7 @@
 
 - Connect up to three containers on one private network in a pull session. Guests can use service names from a startup snapshot of network aliases without opening host ports.
 
-- In a pipe session for pulled images, set a per-container budget of up to 160 million instructions and authorize one read-only bind mount with `--allow-bind`.
+- In a pipe session for pulled images, set a per-container budget of up to 200 million instructions and authorize one read-only bind mount with `--allow-bind`.
 
 - Send HUP or QUIT to guest PID 1 through a pipe session with `docker kill --signal HUP <container>` or `docker kill --signal QUIT <container>`.
 
