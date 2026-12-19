@@ -134,7 +134,7 @@ func (t *Task) LoadFiles(files []File) {
 	}
 }
 
-// Docker 从镜像挂载点复制目录元数据。本地 CLI 的私有卷由启动用户独占。
+// Docker 和 --image-user 保留镜像挂载点的目录元数据，默认私有卷由启动用户独占。
 func (t *Task) MountVolume(target string, save func([]File) error, imageMetadata bool) error {
 	if target != "" && save != nil {
 		node := findNode(t.Files, target)

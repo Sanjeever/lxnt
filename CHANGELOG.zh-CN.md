@@ -108,6 +108,8 @@
 
 ### 修复
 
+- `run --image-user --volume` 现在保留镜像声明挂载点的来宾属主、属组和权限。此前该目录归启动用户所有，权限为 0700，导致官方 Redis 入口脚本启动失败。
+
 - 仅读取卷时保留原归档，避免其他读取者打开文件期间 Windows 拒绝替换导致运行失败。
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

@@ -212,6 +212,29 @@ func TestNullMountBoundaries(t *testing.T) {
 	}
 }
 
+func TestImageVolumeAfterUserSwitch(t *testing.T) {
+	for _, imageMetadata := range []bool{true, false} {
+		task := NewTaskAs(data("store/item\x00"), io.Discard, io.Discard, Owner{})
+		task.LoadFiles([]File{{Name: "store", Directory: true, Mode: 0700, Owner: &Owner{UID: 42, GID: 7}}})
+		if err := task.MountVolume("store", func([]File) error { return nil }, imageMetadata); err != nil {
+			t.Fatal(err)
+		}
+		if task.setID(&task.gid, 8) != 0 || task.setID(&task.uid, 42) != 0 {
+			t.Fatal("could not drop guest privileges")
+		}
+		fd := task.open(0, 0x41, 0600)
+		if !imageMetadata {
+			if fd != eacces {
+				t.Fatalf("unexpected access to private root volume: %d", fd)
+			}
+			continue
+		}
+		if fd != 3 || task.Files[1].Owner.UID != 42 || task.Files[1].Owner.GID != 8 {
+			t.Fatalf("volume file after user switch: fd=%d files=%+v", fd, task.Files)
+		}
+	}
+}
+
 func TestMountedVolume(t *testing.T) {
 	mem := data("work/item\x00outside\x00work\x00/\x00")
 	task := NewTask(mem, io.Discard, io.Discard)

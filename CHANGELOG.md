@@ -108,6 +108,8 @@
 
 ### Fixed
 
+- `run --image-user --volume` now preserves the declared mount point's guest owner, group and permissions. Previously it assigned the directory to the startup user with mode 0700, which prevented the official Redis entrypoint from starting.
+
 - Read-only volume runs leave the archive in place, avoiding a Windows sharing error when another reader has it open.
 
 [Unreleased]: https://github.com/Sanjeever/lxnt/commits/main/

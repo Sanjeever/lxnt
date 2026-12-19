@@ -231,6 +231,7 @@ options:
 			}
 			defer v.Close()
 			p.Files, program.Save = root, v.Save
+			program.ImageVolumeMetadata = imageOptions.ImageUser
 		}
 		var status uint8
 		if state != "" {
