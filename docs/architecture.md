@@ -66,6 +66,8 @@ In pull sessions, a named network can connect three containers without host port
 
 `api --pipe --allow-pull` starts empty. It uses the [Docker Hub Registry API](https://docs.docker.com/reference/api/registry/latest/) for approved direct manifests and shares the local layout's config, layer and DiffID checks. Each image uses the configured guest identity and becomes visible in memory after verification and process preparation. The session releases all images at exit.
 
+Hub pulls retain setuid and setgid regular files as read-only data. LXNT preserves their mode and ownership but excludes them and their hard links from executable lookup, including interpreters, `execve` and executable file mappings. Mounts cannot replace them. Local OCI layouts still reject these files at import.
+
 The puller verifies each stored blob, then streams decompression into a private tree while hashing the full layer, including tar padding. The [PostgreSQL comparison](../test/reference/postgres-adminer.sh) needs 179,136,157 stored and 509,630,464 expanded bytes for its database image. The pipe owner can pass `--large-images` before `--volume-root` or `--allow-pull` to allow 192 MiB stored and 512 MiB expanded per authorized image. The default budgets remain 32 and 48 MiB. Both modes limit the tree to 4096 entries.
 
 The engine will resolve registry references, check image layers, prepare private writable storage and manage ports, mounts and task lifetimes. The runtime receives a process configuration and explicit resources. Keep image formats and HTTP details out of syscall handlers.

@@ -10,12 +10,92 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/loader"
 	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 type hubTransport func(*http.Request) (*http.Response, error)
+
+func TestHubSetIDFiles(t *testing.T) {
+	base := treeLayer(t,
+		tar.Header{Name: "tool", Mode: 0755, Size: 3},
+		tar.Header{Name: "group", Mode: 02755, Gid: 42, Size: 3},
+		tar.Header{Name: "alias", Typeflag: tar.TypeLink, Linkname: "group", Mode: 0755},
+		tar.Header{Name: "owner", Mode: 04755, Size: 3},
+		tar.Header{Name: "link", Typeflag: tar.TypeSymlink, Linkname: "owner"},
+	)
+	script := layer(t, entry{"start", "#!/alias\n", 0755})
+	pull := func(cmd string) (*Process, error) {
+		blobs := make(map[digest.Digest][]byte)
+		add := func(media string, data []byte) v1.Descriptor {
+			id := digest.FromBytes(data)
+			blobs[id] = data
+			return v1.Descriptor{MediaType: media, Digest: id, Size: int64(len(data))}
+		}
+		config := encode(t, v1.Image{
+			Platform: v1.Platform{OS: "linux", Architecture: "amd64"},
+			Config:   v1.ImageConfig{Cmd: []string{cmd}, Env: []string{"PATH=/"}},
+			RootFS:   v1.RootFS{Type: "layers", DiffIDs: []digest.Digest{digest.FromBytes(base), digest.FromBytes(script)}},
+		})
+		raw := encode(t, v1.Manifest{
+			Versioned: specs.Versioned{SchemaVersion: 2},
+			Config:    add(v1.MediaTypeImageConfig, config),
+			Layers:    []v1.Descriptor{add(v1.MediaTypeImageLayer, base), add(v1.MediaTypeImageLayer, script)},
+		})
+		read := blobReader(func(id digest.Digest, _ int64) ([]byte, error) { return blobs[id], nil })
+		return read.pullManifest(raw, true)
+	}
+	p, err := pull("/tool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := p.Files[0]; f.Name != "alias" || f.HardLink == nil || f.Mode != 02755 || f.Owner.GID != 42 || string(f.Data) != "elf" {
+		t.Fatalf("lost setgid metadata: %+v", f)
+	}
+	mem := new(loader.Memory)
+	addr, ok := mem.MapAnonymous(0, 4096, true, true, false)
+	if !ok {
+		t.Fatal("map path")
+	}
+	task := linux.NewTaskAs(mem, io.Discard, io.Discard, p.Identity)
+	task.LoadFiles(p.Files)
+	task.ReplaceImage = func([]byte, []string, []string) error {
+		t.Fatal("executed set-ID file")
+		return nil
+	}
+	call := func(regs cpu.Registers) int64 {
+		t.Helper()
+		if _, exit, err := task.Handle(&regs); err != nil || exit {
+			t.Fatalf("syscall: exit=%t err=%v", exit, err)
+		}
+		return int64(regs[cpu.RAX])
+	}
+	for _, path := range []string{"/group", "/alias", "/owner", "/link", "owner", "/start"} {
+		if _, err := pull(path); err == nil {
+			t.Fatalf("accepted entrypoint %s", path)
+		}
+		if err := mem.Write(addr, []byte(path+"\x00")); err != nil {
+			t.Fatal(err)
+		}
+		if got := call(cpu.Registers{cpu.RAX: 59, cpu.RDI: addr}); got != -13 {
+			t.Fatalf("execve %s = %d, want EACCES", path, got)
+		}
+		if path == "/start" {
+			continue // 脚本自身可执行，拒绝的是解释器。
+		}
+		fd := call(cpu.Registers{cpu.RAX: 2, cpu.RDI: addr})
+		if fd < 0 {
+			t.Fatalf("open %s = %d", path, fd)
+		}
+		if got := call(cpu.Registers{cpu.RAX: 9, cpu.RSI: 4096, cpu.RDX: 5, cpu.R10: 2, cpu.R8: uint64(fd)}); got != -13 {
+			t.Fatalf("executable mmap %s = %d, want EACCES", path, got)
+		}
+	}
+}
 
 func TestPullLayerStream(t *testing.T) {
 	// tar 在补零区之前结束，尾部仍属于解压层。重复引用同一层也要累计计费。

@@ -19,8 +19,9 @@ func TestBindAtImageFile(t *testing.T) {
 		{Name: "web/index.html", Data: []byte("image")},
 		{Name: "link", Link: "web/index.html"},
 		{Name: "app", Executable: true},
+		{Name: "restricted", Mode: 02755},
 	}
-	for _, target := range []string{"web/index.html", "/", "/web/", "/web/../app", "/missing", "/link", "/app", "/web"} {
+	for _, target := range []string{"web/index.html", "/", "/web/", "/web/../app", "/missing", "/link", "/app", "/web", "/restricted"} {
 		if _, h, err := BindAt(path, target, root); err == nil {
 			h.Close()
 			t.Fatalf("accepted %q", target)

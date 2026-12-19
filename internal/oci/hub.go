@@ -84,7 +84,7 @@ func (read blobReader) pullManifest(raw []byte, large bool) (*Process, error) {
 		stored, expanded = 192<<20, 512<<20
 	}
 	// 拉取期间的文件表仅在所有层和 DiffID 校验通过之后才能交给会话。
-	var tree layerTree
+	tree := layerTree{retainSetID: true}
 	img, err := read.manifest(raw, stored, expanded, func(r io.Reader, remaining int64) error {
 		return tree.apply(r, remaining, expanded)
 	})

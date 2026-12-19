@@ -6,6 +6,8 @@
 
 ### Added
 
+- Pull Docker Hub images containing setuid or setgid regular files. They retain their guest metadata and remain unavailable for execution, executable mappings and mount replacement.
+
 - Accept OCI layers that declare the guest root as `.` or `./` with mode 0755 and the starting guest's UID and GID.
 
 - Stream Docker Hub layers into the guest tree. Pipe owners can enable a larger per-image byte budget with `api --pipe --large-images --allow-pull ...` for trusted manifests.

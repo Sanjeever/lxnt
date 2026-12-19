@@ -19,8 +19,9 @@ const (
 )
 
 type layerTree struct {
-	entries map[string]linux.File // 来宾根目录下的合并文件表
-	owner   *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
+	entries     map[string]linux.File // 来宾根目录下的合并文件表
+	owner       *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
+	retainSetID bool                  // Hub 拉取保留 set-ID 普通文件，禁止作为执行候选
 }
 
 func (tree *layerTree) assemble(layers [][]byte) error {
@@ -107,6 +108,8 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64) erro
 		allowed := int64(0o1777)
 		if h.Typeflag == tar.TypeDir {
 			allowed |= 0o2000
+		} else if tree.retainSetID && h.Typeflag == tar.TypeReg {
+			allowed |= 0o6000
 		}
 		if h.Mode&^allowed != 0 || h.Uid < 0 || h.Uid > math.MaxUint32 || h.Gid < 0 || h.Gid > math.MaxUint32 {
 			return fmt.Errorf("unsupported metadata for %q: mode %o, uid %d, gid %d", name, h.Mode, h.Uid, h.Gid)
@@ -114,7 +117,8 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64) erro
 		f := linux.File{Name: name, Mode: uint32(h.Mode), Owner: &linux.Owner{UID: uint32(h.Uid), GID: uint32(h.Gid)}}
 		switch h.Typeflag {
 		case tar.TypeReg:
-			f.Executable = f.Mode&0o111 != 0
+			// LXNT 不模拟 set-ID 执行时的身份切换。硬链接也沿用原文件的执行限制。
+			f.Executable = f.Mode&0o111 != 0 && f.Mode&0o6000 == 0
 			f.Data = make([]byte, h.Size)
 			if _, err := io.ReadFull(tr, f.Data); err != nil {
 				return fmt.Errorf("read %q: %w", name, err)

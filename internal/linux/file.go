@@ -258,6 +258,11 @@ func (f *File) canExecute(user Owner) bool {
 	return f.Executable && f.access(user)&1 != 0
 }
 
+// 镜像中的 set-ID 文件即使禁止执行，也不能用挂载替换。
+func (f *File) CanMountOver() bool {
+	return !f.Directory && f.Link == "" && f.HardLink == nil && !f.Executable && f.Mode&0o6000 == 0 && f.Source == nil && !f.Created
+}
+
 func (t *Task) positionedFile(fd uint32, offset uint64) (*openFile, int64) {
 	const espipe = -29
 	kind := t.descriptor(fd)

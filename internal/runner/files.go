@@ -71,7 +71,7 @@ func BindAt(path, target string, files []linux.File) ([]linux.File, io.Closer, e
 		if name != file.Name {
 			continue
 		}
-		if file.Directory || file.Link != "" || file.HardLink != nil || file.Executable || file.Source != nil || file.Created {
+		if !file.CanMountOver() {
 			break
 		}
 		f, err := openRegular(path, nil)

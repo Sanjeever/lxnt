@@ -21,7 +21,7 @@ func MountHosts(files []File, hosts string) ([]File, error) {
 	f := File{Name: "etc/hosts", Data: []byte(hosts), Mode: 0444, Owner: &Owner{}}
 	if node := findNode(root, f.Name); node != 0 {
 		old := root[node-1]
-		if old.Directory || old.Link != "" || old.HardLink != nil || old.Executable || old.Source != nil || old.Created {
+		if !old.CanMountOver() {
 			return nil, errors.New("invalid guest hosts file")
 		}
 		root[node-1] = f
