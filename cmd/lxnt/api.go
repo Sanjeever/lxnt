@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Sanjeever/lxnt/internal/dockerapi"
@@ -59,6 +60,16 @@ func parseAPI(args []string) (apiOptions, bool) {
 	if opt.pipe && len(args) >= 4 && args[0] == "--allow-env" && args[1] != "" {
 		opt.pull.AllowEnv = args[1]
 		args = args[2:]
+	}
+	if opt.pipe && len(args) >= 5 && args[0] == "--forward" && args[1] != "" {
+		host, guest, ok := strings.Cut(args[2], ":")
+		h, herr := strconv.ParseUint(host, 10, 16)
+		g, gerr := strconv.ParseUint(guest, 10, 16)
+		if !ok || herr != nil || gerr != nil || h == 0 || g == 0 {
+			return opt, false
+		}
+		opt.pull.Forward = dockerapi.LoopbackForward{Image: args[1], Host: uint16(h), Guest: uint16(g)}
+		args = args[3:]
 	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--volume-root" && args[1] != "" {
 		opt.pull.VolumeRoot = args[1]

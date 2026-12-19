@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use `--forward image_ref host_port:guest_port` on a pull session to authorize one host loopback forward to a pinned service on a private Compose network.
+
 - Give pulled containers a private `/dev/shm` file budget with a page-aligned Docker `ShmSize` up to 128 MiB. Files on this mount are discarded on restart. Shared file mappings remain unsupported.
 
 - Use `restart: always` for pulled images without stdin or automatic removal. Guest exits trigger a restart with the same writable files, logs and remaining instruction budget. Manual stop, runtime errors and resource limits end the loop.

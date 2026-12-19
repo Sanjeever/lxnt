@@ -136,7 +136,7 @@ func (r *createRequest) supported(pulled bool) bool {
 }
 
 // 允许一个显式的 IPv4 回环映射，本地预载会话继续由系统分配端口。
-func (r *createRequest) publishedPort(allowFixed bool) (uint16, uint16, bool) {
+func (r *createRequest) publishedPort(allowFixed, loopbackDefault bool) (uint16, uint16, bool) {
 	bindings := r.HostConfig.PortBindings
 	if len(r.ExposedPorts) == 0 && len(bindings) == 0 {
 		return 0, 0, true
@@ -146,7 +146,7 @@ func (r *createRequest) publishedPort(allowFixed bool) (uint16, uint16, bool) {
 	}
 	for key := range r.ExposedPorts {
 		entries := bindings[key]
-		if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" {
+		if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" && !(loopbackDefault && entries[0].HostIP == "") {
 			return 0, 0, false
 		}
 		var host uint64

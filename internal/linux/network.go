@@ -78,6 +78,7 @@ func (e *Endpoint) Ingress() *Ingress {
 }
 
 type privateListener struct {
+	forward  Listener            // 生命周期由宿主管理的回环入口
 	endpoint *Endpoint           // 监听方及其调度器
 	key      uint64              // 绑定的地址及端口
 	pending  chan *privateStream // 受监听队列上限约束的连接
@@ -92,18 +93,23 @@ func (e *Endpoint) listen(port uint16, backlog int, stop <-chan struct{}) (*priv
 	if n.listeners[key] != nil {
 		return nil, errors.New("private port in use")
 	}
-	l := &privateListener{e, key, make(chan *privateStream, backlog), stop}
+	l := &privateListener{endpoint: e, key: key, pending: make(chan *privateStream, backlog), stop: stop}
 	n.listeners[key] = l
 	return l, nil
 }
 
-func (l *privateListener) Ready() bool { return len(l.pending) > 0 }
+func (l *privateListener) Ready() bool {
+	return len(l.pending) > 0 || l.forward != nil && l.forward.Ready()
+}
 
 func (l *privateListener) Accept() (Client, uint16, error) {
+	if len(l.pending) == 0 && l.forward != nil && l.forward.Ready() {
+		return l.forward.Accept()
+	}
 	n := l.endpoint.network
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if !l.Ready() {
+	if len(l.pending) == 0 {
 		return nil, 0, errors.New("no pending private connection")
 	}
 	c := <-l.pending

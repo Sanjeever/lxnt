@@ -112,10 +112,19 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	task := linux.NewTaskAs(m, stdout, stderr, user)
 	task.Stop = o.Stop
 	task.Signals = o.Signals
-	if o.Publish != nil {
-		task.Ingress = o.Publish.ingress(o.Stop)
-	} else if o.Endpoint != nil {
+	if o.Endpoint != nil {
 		task.Ingress = o.Endpoint.Ingress()
+		if o.Publish != nil {
+			// 宿主在执行来宾之前建立固定入口，私有网络内的监听请求不接触宿主套接字。
+			forward, err := o.Publish.listen(o.Stop, task.Ingress.Notify)
+			if err != nil {
+				return 0, nil, fmt.Errorf("forward loopback port: %w", err)
+			}
+			defer forward.Close()
+			task.Ingress.GuestPort, task.Ingress.Forward = o.Publish.Guest, forward
+		}
+	} else if o.Publish != nil {
+		task.Ingress = o.Publish.ingress(o.Stop)
 	}
 	if task.Ingress != nil {
 		defer task.CloseDescriptors()

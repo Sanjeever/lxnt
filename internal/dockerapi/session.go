@@ -21,6 +21,7 @@ import (
 
 // 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
+	forward      LoopbackForward            // 私有网络的固定宿主入口，零值禁止转发
 	allowEnv     string                     // 会话允许客户端添加的来宾变量名
 	instructions uint64                     // 启动者授权的容器指令上限
 	bindFile     string                     // 授权的宿主文件路径
@@ -147,7 +148,8 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "unsupported container shared memory size or mount")
 		return
 	}
-	port, host, ok := req.publishedPort(pulled)
+	forward := s.forward.Image != "" && s.forward.Image == img.reference && req.HostConfig.NetworkMode != "default"
+	port, host, ok := req.publishedPort(pulled, forward)
 	if !ok {
 		failure(w, http.StatusBadRequest, "unsupported container port binding")
 		return
@@ -220,9 +222,9 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		c.network = s.current
 		if c.network.private != nil {
-			if port != 0 {
+			if port != 0 && (!forward || host != s.forward.Host || port != s.forward.Guest) {
 				s.mu.Unlock()
-				failure(w, http.StatusBadRequest, "private network and host publication cannot be combined")
+				failure(w, http.StatusBadRequest, "private network requires the authorized loopback forward")
 				return
 			}
 			limit = 3

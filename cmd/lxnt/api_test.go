@@ -17,7 +17,15 @@ func TestPipePullOptions(t *testing.T) {
 	if env, ok := parseAPI([]string{"--pipe", "--allow-env", "VALUE", "--allow-pull", "pin"}); !ok || env.pull.AllowEnv != "VALUE" {
 		t.Fatal("missing guest environment authorization")
 	}
+	forward, ok := parseAPI([]string{"--pipe", "--forward", "pin", "18080:80", "--allow-pull", "pin"})
+	if !ok || forward.pull.Forward.Image != "pin" || forward.pull.Forward.Host != 18080 || forward.pull.Forward.Guest != 80 {
+		t.Fatal("missing port authorization")
+	}
 	for _, bad := range [][]string{
+		{"--pipe", "--forward", "pin", "0:80", "--allow-pull", "pin"},
+		{"--pipe", "--forward", "pin", "18080:65536", "--allow-pull", "pin"},
+		{"--pipe", "--forward", "pin", "18080:80"},
+		{"--listen", "0", "--forward", "pin", "18080:80", "--allow-pull", "pin"},
 		{"--pipe", "--allow-env", "VALUE"},
 		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},

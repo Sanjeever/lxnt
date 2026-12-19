@@ -10,7 +10,8 @@ type Ingress struct {
 	endpoint  *Endpoint // 私有网络接口，与宿主发布端口分开配置
 	GuestPort uint16
 	Listen    func() (Listener, error)
-	Notify    <-chan struct{}
+	Notify    chan struct{} // 私有连接和宿主转发共用的调度通知
+	Forward   Listener      // 宿主已打开的回环入口，仅转发到选定的私有通配监听器
 }
 
 type Listener interface {
@@ -40,8 +41,11 @@ func (t *Task) handleSocket(c call) (int64, error) {
 			if err != nil {
 				return 0, err
 			}
+			if s.port == t.Ingress.GuestPort {
+				ln.forward = t.Ingress.Forward
+			}
 			s.listener = ln
-		} else if result == 0 && t.Ingress != nil && s.port == t.Ingress.GuestPort && s.listener == nil {
+		} else if result == 0 && t.Ingress != nil && t.Ingress.Listen != nil && s.port == t.Ingress.GuestPort && s.listener == nil {
 			ln, err := t.Ingress.Listen()
 			if err != nil {
 				return 0, fmt.Errorf("publish guest port %d: %w", s.port, err)

@@ -21,13 +21,20 @@ type localImage struct {
 }
 
 type PullOptions struct {
-	LargeImages  bool     // 授权该管道为每个镜像使用更大的字节和条目预算
-	AllowEnv     string   // 客户端可向来宾环境添加的变量名
-	Instructions uint64   // 每个容器的指令上限，零使用会话默认值
-	Allowed      []string // 会话可拉取的镜像清单
-	VolumeRoot   string   // 创建匿名卷的宿主目录
-	BindFile     string   // 用户授权读取的宿主普通文件
-	BindTarget   string   // 用户授权覆盖的绝对来宾路径
+	Forward      LoopbackForward // 管道启动者为一个已授权镜像预设的回环入口
+	LargeImages  bool            // 授权该管道为每个镜像使用更大的字节和条目预算
+	AllowEnv     string          // 客户端可向来宾环境添加的变量名
+	Instructions uint64          // 每个容器的指令上限，零使用会话默认值
+	Allowed      []string        // 会话可拉取的镜像清单
+	VolumeRoot   string          // 创建匿名卷的宿主目录
+	BindFile     string          // 用户授权读取的宿主普通文件
+	BindTarget   string          // 用户授权覆盖的绝对来宾路径
+}
+
+type LoopbackForward struct {
+	Image string // 目标镜像的完整清单引用
+	Host  uint16 // 127.0.0.1 上的固定 TCP 端口
+	Guest uint16 // 私有网络内的目标 TCP 端口
 }
 
 // Session 在开放管道前加载本地镜像或验证允许拉取的引用。
@@ -63,6 +70,14 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 			s.allowed[h] = func(ctx context.Context) (*oci.Process, error) {
 				return h.Pull(ctx, opts.LargeImages)
 			}
+		}
+		if f := opts.Forward; f != (LoopbackForward{}) {
+			h, err := oci.ParseHubImage(f.Image)
+			if err != nil || s.allowed[h] == nil || f.Host == 0 || f.Guest == 0 {
+				return nil, fmt.Errorf("expected an authorized manifest and fixed loopback forwarding ports")
+			}
+			f.Image = h.String()
+			s.forward = f
 		}
 	}
 	return routes(container{}, s), nil

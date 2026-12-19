@@ -27,20 +27,24 @@ func (n notification) signal() {
 func (p PortMapping) ingress(cancel <-chan struct{}) *linux.Ingress {
 	notify := make(notification, 1)
 	return &linux.Ingress{GuestPort: p.Guest, Notify: notify, Listen: func() (linux.Listener, error) {
-		ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(p.Host)})
-		if err != nil {
+		return p.listen(cancel, notify)
+	}}
+}
+
+func (p PortMapping) listen(cancel <-chan struct{}, notify notification) (linux.Listener, error) {
+	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(p.Host)})
+	if err != nil {
+		return nil, err
+	}
+	if p.Ready != nil {
+		if _, err := fmt.Fprintln(p.Ready, ln.Addr()); err != nil {
+			ln.Close()
 			return nil, err
 		}
-		if p.Ready != nil {
-			if _, err := fmt.Fprintln(p.Ready, ln.Addr()); err != nil {
-				ln.Close()
-				return nil, err
-			}
-		}
-		l := &listener{TCPListener: ln, notify: notify, queue: make(chan accepted, 1), stop: make(chan struct{}), cancel: cancel}
-		go l.receive()
-		return l, nil
-	}}
+	}
+	l := &listener{TCPListener: ln, notify: notify, queue: make(chan accepted, 1), stop: make(chan struct{}), cancel: cancel}
+	go l.receive()
+	return l, nil
 }
 
 type accepted struct {

@@ -61,10 +61,44 @@ func TestSessionPort(t *testing.T) {
 		if err := json.Unmarshal([]byte(data), &req); err != nil {
 			t.Fatal(err)
 		}
-		if port, host, ok := req.publishedPort(false); ok != tc.ok || ok && (port != 16379 || host != 0) {
+		if port, host, ok := req.publishedPort(false, false); ok != tc.ok || ok && (port != 16379 || host != 0) {
 			t.Fatalf("port request %s: %d %v", data, port, ok)
 		}
 	}
+}
+
+func TestPrivateLoopbackAuthorization(t *testing.T) {
+	ref, err := oci.ParseHubImage("web@sha256:" + strings.Repeat("d", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward := LoopbackForward{Image: ref.String(), Host: 18080, Guest: 80}
+	if _, err := Session("", "", PullOptions{Allowed: []string{strings.Replace(ref.String(), "web@", "other@", 1)}, Forward: forward}); err == nil {
+		t.Fatal("forwarded an unauthorized manifest")
+	}
+	s := &session{allowed: map[oci.HubImage]imagePull{ref: nil}, images: []localImage{
+		{ref.String(), &oci.Process{ImageID: "web"}}, {"other", &oci.Process{ImageID: "other"}},
+	}, current: &network{Name: "net", private: new(linux.Network)}}
+	h := routes(container{}, s)
+	create := func(id, hostIP, host, guest string, want int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"Image":%q,"ExposedPorts":{"%s/tcp":{}},"HostConfig":{"NetworkMode":"net",
+			"PortBindings":{"%s/tcp":[{"HostIp":%q,"HostPort":%q}]}}}`, id, guest, guest, hostIP, host)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/containers/create", strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s = %d %s", body, w.Code, w.Body)
+		}
+	}
+	create("web", "", "18080", "80", 400)
+	create("web", "127.0.0.1", "18080", "80", 400)
+	s.forward = forward
+	create("other", "127.0.0.1", "18080", "80", 400)
+	create("web", "0.0.0.0", "18080", "80", 400)
+	create("web", "::", "18080", "80", 400)
+	create("web", "", "18081", "80", 400)
+	create("web", "", "18080", "81", 400)
+	create("web", "", "18080", "80", 201)
 }
 
 func TestContainerSharedMemory(t *testing.T) {
