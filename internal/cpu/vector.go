@@ -193,6 +193,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
 			}
+		case x86asm.PMINUB:
+			for i, b := range value {
+				reg[i] = min(reg[i], b)
+			}
 		case x86asm.PSUBB:
 			for i := range reg {
 				reg[i] -= value[i]

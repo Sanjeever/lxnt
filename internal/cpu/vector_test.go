@@ -124,6 +124,22 @@ func TestBaselineFloatArithmetic(t *testing.T) {
 	}
 }
 
+func TestPackedUnsignedByteMinimum(t *testing.T) {
+	for _, modRM := range []byte{0xc1, 0x07} {
+		mem := make(code, 32)
+		copy(mem, code{0x66, 0x0f, 0xda, modRM, 0x0f, 5})
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI], c.flags = 16, 0x247
+		c.xmm[0] = [16]byte{0xff, 0, 0x80, 42, 15: 0xfe}
+		c.xmm[1] = [16]byte{0x7f, 0xff, 0x81, 42, 15: 1}
+		copy(mem[16:], c.xmm[1][:])
+		want := [16]byte{0x7f, 0, 0x80, 42, 15: 1}
+		if err := c.Run(); err != nil || c.xmm[0] != want || !bytes.Equal(mem[16:], c.xmm[1][:]) || c.flags != 0x247 {
+			t.Fatalf("pminub: %x %v", c.xmm[0], err)
+		}
+	}
+}
+
 func TestPackedByteMask(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x74, 0xc8, 0x66, 0x0f, 0xd7, 0xd1, 0x0f, 5}, 0, 0, 3)
 	copy(c.xmm[0][:], "abcdefghijklmnop")

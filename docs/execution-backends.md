@@ -31,7 +31,7 @@ CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended
 
 MMX aliases the physical x87 registers. EMMS marks the stack empty. The [MMX probe](../test/reference/probes/mmx.s) compares packed arithmetic, saturation, comparison, multiplication, interleaving, packing, logic and shifts against native Linux.
 
-Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PSLLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
+Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PSLLDQ, PMINUB, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
 The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd) and [MOVHPD](https://www.felixcloutier.com/x86/movhpd). The interpreter transfers eight bytes between memory and the selected half of an XMM register, preserving the other half on loads. PSUBB subtracts each byte independently with wraparound.
 
