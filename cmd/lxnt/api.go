@@ -61,6 +61,14 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.Forks = int32(n)
 		args = args[2:]
 	}
+	if opt.pipe && len(args) >= 4 && args[0] == "--dynamic-mib" {
+		n, err := strconv.ParseUint(args[1], 10, 32)
+		if err != nil || n == 0 || n > runner.MaxDynamicMiB {
+			return opt, false
+		}
+		opt.pull.DynamicMiB = int(n)
+		args = args[2:]
+	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--cpu-vendor" && args[1] == "intel" {
 		opt.pull.IntelVendor = true
 		args = args[2:]

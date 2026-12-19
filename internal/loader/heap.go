@@ -7,6 +7,27 @@ import (
 )
 
 const maxDynamicPages = (64 << 20) / pageSize
+const MaxDynamicMiB = 192
+
+func (m *Memory) dynamicLimit() int {
+	if m.pageLimit != 0 {
+		return m.pageLimit
+	}
+	return maxDynamicPages
+}
+
+// SetDynamicMiB 仅配置尚未开始执行的地址空间。fork 复制上限，exec 沿用原上限。
+func (m *Memory) SetDynamicMiB(limit int) bool {
+	if limit < 0 || limit > MaxDynamicMiB || m.dynamicPages != 0 {
+		return false
+	}
+	m.pageLimit = (limit << 20) / pageSize
+	return true
+}
+
+func (m *Memory) DynamicMiB() int {
+	return m.dynamicLimit() * pageSize >> 20
+}
 
 // 每个不可访问的预留区间占一个动态页额度。获得访问权限后按实际页数计费。
 const maxReservation = 1 << 30
@@ -64,7 +85,7 @@ func (m *Memory) replacePages(from, to uint64, flags elf.ProgFlag, mapData bool)
 		count += int((to - from) / pageSize)
 	}
 	delta := count - (end - first)
-	if delta > maxDynamicPages-m.dynamicPages {
+	if delta > m.dynamicLimit()-m.dynamicPages {
 		return false
 	}
 	pages := make([]region, 0, count)
@@ -91,7 +112,7 @@ func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uin
 
 func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve bool) (uint64, bool) {
 	const top = stackTop - stackSize
-	if length == 0 || length > maxReservation || !reserve && length > maxDynamicPages*pageSize {
+	if length == 0 || length > maxReservation || !reserve && length > uint64(m.dynamicLimit())*pageSize {
 		return 0, false
 	}
 	size := pageEnd(length)
@@ -115,7 +136,7 @@ func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve boo
 	}
 	end := addr + size
 	if reserve {
-		if m.dynamicPages == maxDynamicPages {
+		if m.dynamicPages == m.dynamicLimit() {
 			return 0, false
 		}
 		m.regions = slices.Insert(m.regions, m.pageIndex(addr), region{base: addr, reservedEnd: end})

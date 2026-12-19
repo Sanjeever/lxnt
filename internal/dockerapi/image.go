@@ -21,6 +21,7 @@ type localImage struct {
 }
 
 type PullOptions struct {
+	DynamicMiB   int             // 每个来宾地址空间的动态内存预算
 	Forks        int32           // 每次执行的累计 fork 上限
 	IntelVendor  bool            // 以 Intel 厂商标识运行拉取的镜像
 	Forward      LoopbackForward // 管道启动者为一个已授权镜像预设的回环入口
@@ -64,6 +65,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.volumeRoot, s.bindFile, s.bindTarget = opts.VolumeRoot, opts.BindFile, opts.BindTarget
 		s.instructions = opts.Instructions
 		s.forks = opts.Forks
+		s.dynamicMiB = opts.DynamicMiB
 		s.intelVendor = opts.IntelVendor
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {

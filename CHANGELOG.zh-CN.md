@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 拉取会话可用 `--dynamic-mib` 设置每个地址空间的堆和动态映射预算，默认 64 MiB，最高 192 MiB。
+
 - 支持独占创建来宾文件和删除仍在使用的文件名，适用于 PostgreSQL 和 PHP OPcache 的临时锁文件。
 
 - 支持 PostgreSQL 配置检查中的 32 位地址长度 LEA 指令。

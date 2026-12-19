@@ -8,6 +8,10 @@ func TestPipePullOptions(t *testing.T) {
 	if opt.pull.LargeImages {
 		t.Fatal("large image budget enabled by default")
 	}
+	memory, okMemory := parseAPI([]string{"--pipe", "--dynamic-mib", "192", "--allow-pull", "pin"})
+	if !okMemory || memory.pull.DynamicMiB != 192 || opt.pull.DynamicMiB != 0 {
+		t.Fatal("dynamic memory authorization")
+	}
 	forks, valid := parseAPI([]string{"--pipe", "--forks", "32", "--allow-pull", "pin"})
 	if !valid || forks.pull.Forks != 32 || opt.pull.Forks != 0 {
 		t.Fatal("fork budget")
@@ -30,6 +34,9 @@ func TestPipePullOptions(t *testing.T) {
 		t.Fatal("missing port authorization")
 	}
 	for _, bad := range [][]string{
+		{"--pipe", "--dynamic-mib", "0", "--allow-pull", "pin"},
+		{"--pipe", "--dynamic-mib", "193", "--allow-pull", "pin"},
+		{"--pipe", "--dynamic-mib", "192"},
 		{"--pipe", "--forks", "33", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "0", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "32"},

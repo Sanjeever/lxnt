@@ -6,6 +6,8 @@
 
 ### Added
 
+- Set the per-address-space heap and mapping budget in pull sessions with `--dynamic-mib`. It defaults to 64 MiB and allows up to 192 MiB.
+
 - Create guest files exclusively and unlink them while open, including temporary lock files for PostgreSQL and PHP OPcache.
 
 - Execute LEA with a 32-bit address size during PostgreSQL configuration checks.

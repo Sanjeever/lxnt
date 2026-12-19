@@ -16,8 +16,10 @@ import (
 const instructionLimit = 1_000_000
 const MaxInstructions = 100_000_000
 const MaxForkBudget = linux.MaxForkBudget
+const MaxDynamicMiB = loader.MaxDynamicMiB
 
 type Options struct {
+	DynamicMiB          int                      // 单个来宾地址空间的堆和映射预算
 	Forks               int32                    // 每次执行的累计 fork 上限，零使用默认值
 	IntelVendor         bool                     // 选择 Intel 厂商标识，独立于宿主 CPU
 	ShmSize             int                      // 来宾 /dev/shm 的独立字节预算
@@ -114,6 +116,9 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	m, err := img.MapEnv(argv, env)
 	if err != nil {
 		return 0, nil, err
+	}
+	if !m.SetDynamicMiB(o.DynamicMiB) {
+		return 0, nil, fmt.Errorf("invalid dynamic memory budget: %d MiB", o.DynamicMiB)
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	c.IntelVendor = o.IntelVendor
@@ -257,6 +262,9 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 		mem, err := img.MapEnv(argv, envp)
 		if err != nil {
 			return err
+		}
+		if !mem.SetDynamicMiB(task.Memory.(*loader.Memory).DynamicMiB()) {
+			return fmt.Errorf("cannot retain dynamic memory budget across exec")
 		}
 		c.Replace(mem, img.Start, mem.StackPointer)
 		contexts = nil

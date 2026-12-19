@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–192 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
+
 For pulled images, `--allow-env NAME` before `--volume-root` or `--allow-pull` lets a client add one `NAME=value` to the container environment. Existing image variables cannot be replaced. LXNT never reads the value from the host environment. Any client on the pipe can inspect the value. Use disposable test data.
 
 In a pull session, containers attached to the same named network can reach each other's wildcard TCP listeners. Use trusted peers. Private addresses resolve inside that network only. A container on this network cannot publish ports or dial host services. The network queues at most 128 pending connections. Name snapshots do not follow later joins or removals.

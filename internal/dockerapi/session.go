@@ -21,6 +21,7 @@ import (
 
 // 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
+	dynamicMiB   int                        // 管道启动者设置的来宾动态内存预算
 	forks        int32                      // 启动者授权的累计 fork 上限
 	intelVendor  bool                       // 由管道启动者选择的虚拟 CPU 厂商
 	forward      LoopbackForward            // 私有网络的固定宿主入口，零值禁止转发
@@ -313,6 +314,7 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 	resources := c.resources
 	resources.IntelVendor = s.intelVendor
 	resources.Forks = s.forks
+	resources.DynamicMiB = s.dynamicMiB
 	if c.state.RestartAlways {
 		resources.RestartEvent = func(code *uint8) {
 			s.mu.Lock()

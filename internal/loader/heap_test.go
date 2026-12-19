@@ -5,6 +5,46 @@ import (
 	"testing"
 )
 
+func TestDynamicMemoryBudget(t *testing.T) {
+	m := &Memory{heapBase: pageSize, brk: pageSize}
+	if m.DynamicMiB() != 64 || m.SetDynamicMiB(-1) || m.SetDynamicMiB(193) {
+		t.Fatal("initial budget")
+	}
+	if _, ok := m.MapAnonymous(0, 128<<20, true, true, false); ok {
+		t.Fatal("exceeded default budget")
+	}
+	if !m.SetDynamicMiB(192) {
+		t.Fatal("set budget")
+	}
+	base, ok := m.MapAnonymous(0, 128<<20, true, true, false)
+	if !ok || m.SetDynamicMiB(64) {
+		t.Fatal("large mapping or live budget change")
+	}
+	child := m.Fork()
+	if child.DynamicMiB() != 192 || !child.Unmap(base, 128<<20) || m.dynamicPages != 128<<20/pageSize {
+		t.Fatal("fork isolation")
+	}
+	if _, ok := m.MapAnonymous(0, 64<<20, true, true, false); !ok {
+		t.Fatal("exact limit")
+	}
+	if _, ok := m.MapAnonymous(0, 1, true, true, false); ok || m.Brk(2*pageSize) != pageSize {
+		t.Fatal("allocation beyond budget")
+	}
+	small := &Memory{}
+	if !small.SetDynamicMiB(2) {
+		t.Fatal("small budget")
+	}
+	if _, ok := small.MapFile(0, 1<<20, true, false, false, false, []byte{1}); !ok {
+		t.Fatal("file mapping")
+	}
+	if _, ok := small.MapSharedAnonymous(0, 1<<20, true, true, false); !ok {
+		t.Fatal("shared mapping")
+	}
+	if _, ok := small.MapSharedAnonymous(0, 1, true, true, false); ok {
+		t.Fatal("shared mapping beyond budget")
+	}
+}
+
 func TestPrivateReservation(t *testing.T) {
 	m := &Memory{heapBase: pageSize, brk: pageSize}
 	const size = 512 << 20

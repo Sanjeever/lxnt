@@ -20,6 +20,7 @@ type Memory struct {
 	regions       []region
 	heapBase, brk uint64
 	dynamicPages  int
+	pageLimit     int // 此地址空间的动态页上限，零沿用默认预算
 }
 
 type region struct {
