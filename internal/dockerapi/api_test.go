@@ -17,7 +17,8 @@ func TestInspectMounts(t *testing.T) {
 		want  string
 	}{{nil, ""}, {[]string{}, "[]"}, {[]string{"bind"}, ""}, {[]string{"volume", "bind"}, ""}, {[]string{"unknown"}, ""}} {
 		w := httptest.NewRecorder()
-		writeInspect(w, httptest.NewRequest("GET", "/containers/demo/json", nil), "demo", service.State{MountKinds: tc.kinds}, nil)
+		view := containerView{name: "demo", state: service.State{MountKinds: tc.kinds}}
+		view.writeInspect(w, httptest.NewRequest("GET", "/containers/demo/json", nil))
 		var record struct{ Mounts json.RawMessage }
 		if err := json.Unmarshal(w.Body.Bytes(), &record); err != nil || string(record.Mounts) != tc.want {
 			t.Fatalf("mounts %#v: %s, %v", tc.kinds, w.Body, err)

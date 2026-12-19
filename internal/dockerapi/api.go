@@ -113,10 +113,11 @@ func (c container) inspect(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeInspect(w, r, c.name, s, nil)
+	containerView{name: c.name, state: s}.writeInspect(w, r)
 }
 
-func writeInspect(w http.ResponseWriter, r *http.Request, name string, s service.State, networks map[string]any) {
+func (v containerView) writeInspect(w http.ResponseWriter, r *http.Request) {
+	s := v.state
 	if r.URL.RawQuery != "" {
 		failure(w, http.StatusBadRequest, "unsupported inspect options")
 		return
@@ -136,10 +137,10 @@ func writeInspect(w http.ResponseWriter, r *http.Request, name string, s service
 		ports[fmt.Sprintf("%d/tcp", s.GuestPort)] = []map[string]string{{"HostIp": host, "HostPort": port}}
 	}
 	response := map[string]any{
-		"Id": s.ID, "Name": "/" + name, "Created": s.Created, "Image": s.ImageID, "State": state,
+		"Id": s.ID, "Name": "/" + v.name, "Created": s.Created, "Image": s.ImageID, "State": state,
 		"HostConfig":      map[string]any{},
-		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels},
-		"NetworkSettings": map[string]any{"Ports": ports, "Networks": networks},
+		"Config":          map[string]any{"Image": s.Digest, "Tty": false, "Labels": s.Labels, "Env": v.env},
+		"NetworkSettings": map[string]any{"Ports": ports, "Networks": v.networks},
 	}
 	addMounts(response, s)
 	w.Header().Set("Content-Type", "application/json")

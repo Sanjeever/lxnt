@@ -67,6 +67,41 @@ func TestSessionPort(t *testing.T) {
 	}
 }
 
+func TestContainerEnvironment(t *testing.T) {
+	req := createRequest{Env: []string{"BASE=changed"}}
+	if _, err := req.environment([]string{"BASE=image"}, "BASE"); err == nil {
+		t.Fatal("overrode an image variable")
+	}
+	img := &oci.Process{ImageID: "config"}
+	img.Env = []string{"BASE=image"}
+	s := &session{images: []localImage{{"local", img}}, allowEnv: "VALUE"}
+	h := routes(container{}, s)
+	create := func(name, env string, want int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"Image":"local","Env":%s,"HostConfig":{"NetworkMode":"default"}}`, env)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/containers/create?name="+name, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("create %s = %d %s, want %d", name, w.Code, w.Body, want)
+		}
+	}
+	for _, env := range []string{`["OTHER=x"]`, `["VALUE"]`, `["VALUE=x","VALUE=y"]`, `["VALUE=x\u0000"]`} {
+		create("bad", env, 400)
+	}
+	create("one", `["VALUE=x=y"]`, 201)
+	create("two", "null", 201)
+	for name, want := range map[string]string{"one": `"Env":["BASE=image","VALUE=x=y"]`, "two": `"Env":["BASE=image"]`} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/containers/"+name+"/json", nil))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("inspect %s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	if len(img.Env) != 1 || img.Env[0] != "BASE=image" {
+		t.Fatal("modified image environment")
+	}
+}
+
 func TestSessionContainers(t *testing.T) {
 	s := &session{images: []localImage{{"local", &oci.Process{ImageID: "config"}}}}
 	h := routes(container{}, s)

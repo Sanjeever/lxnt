@@ -22,6 +22,7 @@ type localImage struct {
 
 type PullOptions struct {
 	LargeImages  bool     // 授权该管道为每个镜像使用更大的字节和条目预算
+	AllowEnv     string   // 客户端可向来宾环境添加的变量名
 	Instructions uint64   // 每个容器的指令上限，零使用会话默认值
 	Allowed      []string // 会话可拉取的镜像清单
 	VolumeRoot   string   // 创建匿名卷的宿主目录
@@ -44,6 +45,10 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.images = []localImage{{reference, p}}
 	}
 	if len(opts.Allowed) != 0 {
+		if opts.AllowEnv != "" && !envName.MatchString(opts.AllowEnv) {
+			return nil, fmt.Errorf("expected a guest environment variable name")
+		}
+		s.allowEnv = opts.AllowEnv
 		if (opts.BindFile == "") != (opts.BindTarget == "") || opts.BindTarget != "" && !strings.HasPrefix(opts.BindTarget, "/") {
 			return nil, fmt.Errorf("expected a host file and absolute guest bind target")
 		}

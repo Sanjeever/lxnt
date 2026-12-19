@@ -20,6 +20,7 @@ import (
 
 // 拉取权限在开放管道前确定，下载时不占用容器操作的锁。
 type session struct {
+	allowEnv     string                     // 会话允许客户端添加的来宾变量名
 	instructions uint64                     // 启动者授权的容器指令上限
 	bindFile     string                     // 授权的宿主文件路径
 	bindTarget   string                     // 对应的来宾挂载点
@@ -36,6 +37,7 @@ type session struct {
 }
 
 type managed struct {
+	env             []string          // 此容器的来宾环境，创建后只读
 	resources       service.Resources // 启动时传给服务的独立资源
 	autoRemove      bool              // 退出时移除，保留已订阅的等待结果
 	openStdin       bool              // 是否需要先连接标准输入
@@ -50,6 +52,7 @@ type managed struct {
 }
 
 type containerView struct {
+	env      []string // inspect 返回的来宾环境
 	name     string
 	state    service.State
 	networks map[string]any
@@ -71,7 +74,7 @@ func (s *session) view(c *managed) containerView {
 		}
 		networks[c.network.Name] = view
 	}
-	return containerView{c.name, c.snapshot(), networks}
+	return containerView{name: c.name, state: c.snapshot(), networks: networks, env: c.env}
 }
 
 func (s *session) find(id string) *managed {
@@ -103,7 +106,7 @@ func (s *session) inspectContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.view(c)
 	s.mu.Unlock()
-	writeInspect(w, r, v.name, v.state, v.networks)
+	v.writeInspect(w, r)
 }
 
 func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
@@ -120,14 +123,28 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusBadRequest, "invalid container request: "+err.Error())
 		return
 	}
-	port, host, ok := req.publishedPort(len(s.allowed) != 0)
-	if dec.Decode(new(any)) != io.EOF || !req.supported() || !ok {
-		failure(w, http.StatusBadRequest, "unsupported container options")
+	if dec.Decode(new(any)) != io.EOF {
+		failure(w, http.StatusBadRequest, "unexpected data after container request")
 		return
 	}
 	img := s.lookupImage(req.Image)
 	if img == nil {
 		failure(w, http.StatusNotFound, "No such image: "+req.Image)
+		return
+	}
+	p := img.process
+	env, err := req.environment(p.Env, s.allowEnv)
+	if err != nil {
+		failure(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	port, host, ok := req.publishedPort(len(s.allowed) != 0)
+	if !req.supported() || !ok {
+		if policy := req.HostConfig.RestartPolicy.Name; policy != "" && policy != "no" {
+			failure(w, http.StatusBadRequest, "unsupported container restart policy: "+policy)
+			return
+		}
+		failure(w, http.StatusBadRequest, "unsupported container options")
 		return
 	}
 	var id [32]byte
@@ -138,13 +155,12 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "lxnt-" + hex.EncodeToString(id[:6])
 	}
-	p := img.process
 	labels := make(map[string]string)
 	maps.Copy(labels, p.Labels)
 	maps.Copy(labels, req.Labels)
 	c := &managed{
 		autoRemove: req.HostConfig.AutoRemove, openStdin: req.OpenStdin,
-		name: name, process: p, exited: make(chan struct{}), removed: make(chan struct{}),
+		name: name, process: p, env: env, exited: make(chan struct{}), removed: make(chan struct{}),
 		state: service.State{
 			Instructions: s.instructions,
 			ID:           hex.EncodeToString(id[:]), Created: time.Now().UTC(), ImageID: p.ImageID, Digest: req.Image,
@@ -284,7 +300,9 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 		}
 		resources.Stdin = c.attached.input
 	}
-	c.run = service.Start(c.state, c.process, resources)
+	process := *c.process
+	process.Env = c.env
+	c.run = service.Start(c.state, &process, resources)
 	if c.attached != nil {
 		c.attached.started <- c.run
 	}

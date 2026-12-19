@@ -14,7 +14,12 @@ func TestPipePullOptions(t *testing.T) {
 	if large, ok := parseAPI([]string{"--pipe", "--large-images", "--allow-pull", "pin"}); !ok || !large.pull.LargeImages {
 		t.Fatal("missing large image budget")
 	}
+	if env, ok := parseAPI([]string{"--pipe", "--allow-env", "VALUE", "--allow-pull", "pin"}); !ok || env.pull.AllowEnv != "VALUE" {
+		t.Fatal("missing guest environment authorization")
+	}
 	for _, bad := range [][]string{
+		{"--pipe", "--allow-env", "VALUE"},
+		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},
 		{"--listen", "0", "--large-images", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "100000001", "--allow-pull", "pin"},

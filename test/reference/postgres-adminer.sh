@@ -21,7 +21,7 @@ case "$1" in
     export DOCKER_CONFIG="$(cygpath -aw "$out/config")"
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
-    "$LXNT_CLI" api --pipe --instructions 100000000 --large-images --volume-root "$out/volumes" \
+    "$LXNT_CLI" api --pipe --instructions 100000000 --large-images --allow-env POSTGRES_PASSWORD --volume-root "$out/volumes" \
       --allow-pull "$postgres" "$adminer" > "$out/endpoint" &
     pid=$!
     trap 'kill "$pid"' EXIT

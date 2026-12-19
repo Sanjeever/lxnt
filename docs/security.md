@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+For pulled images, `--allow-env NAME` before `--volume-root` or `--allow-pull` lets a client add one `NAME=value` to the container environment. Existing image variables cannot be replaced. LXNT never reads the value from the host environment. Any client on the pipe can inspect the value. Use disposable test data.
+
 In a pull session, containers attached to the same named network can reach each other's wildcard TCP listeners. Use trusted peers. Private addresses resolve inside that network only. A container on this network cannot publish ports or dial host services. The network queues at most 128 pending connections. Name snapshots do not follow later joins or removals.
 
 For a pull session, the API owner can set `--instructions <count>` before `--volume-root` or `--allow-pull`. Each container defaults to 20 million instructions and the maximum is 100 million. Add `--allow-bind <absolute-file> <guest-path>` immediately before `--allow-pull` to let clients mount that file read-only over an existing non-executable image file. The requested source and target must match exactly. Keep the source and its parent directory under your control throughout the session. Any client of that pipe can request the authorized file.

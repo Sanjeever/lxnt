@@ -3,12 +3,15 @@ package dockerapi
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 // Docker 客户端会发送大量默认字段。只接受镜像原始命令和空的宿主配置。
 type createRequest struct {
+	Env                               []string // 客户端显式传入的来宾环境
 	Image                             string
 	Labels                            map[string]string
 	AttachStdout, AttachStderr        bool
@@ -41,7 +44,24 @@ type containerDefaults struct {
 	Hostname, Domainname, User, WorkingDir string
 	Tty                                    bool
 	Volumes                                struct{}
-	Env, Cmd, Entrypoint, OnBuild          *struct{}
+	Cmd, Entrypoint, OnBuild               *struct{}
+}
+
+var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
+func (r *createRequest) environment(base []string, allowed string) ([]string, error) {
+	if len(r.Env) == 0 {
+		return base, nil
+	}
+	if allowed == "" || len(r.Env) != 1 || !strings.HasPrefix(r.Env[0], allowed+"=") || strings.ContainsRune(r.Env[0], 0) {
+		return nil, fmt.Errorf("expected one authorized guest environment assignment")
+	}
+	for _, item := range base {
+		if key, _, _ := strings.Cut(item, "="); key == allowed {
+			return nil, fmt.Errorf("cannot replace an image environment variable")
+		}
+	}
+	return slices.Concat(base, r.Env), nil
 }
 
 type hostDefaults struct {

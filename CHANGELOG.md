@@ -6,6 +6,8 @@
 
 ### Added
 
+- Authorize one additional guest environment variable by name with `api --pipe --allow-env NAME --allow-pull ...`. Docker clients supply the value at container creation.
+
 - Resolve named guest users from the image's own account files for Docker Hub pulls and `run --image-user`.
 
 - Use `docker tag <name>@sha256:<digest> <name>` after a pull to select that repository's local `latest` image for inspection and container creation in the same pipe session.
