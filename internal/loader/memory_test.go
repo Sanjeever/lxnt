@@ -102,6 +102,31 @@ func TestForkMemory(t *testing.T) {
 	}
 }
 
+func TestRegionLookupAfterRemap(t *testing.T) {
+	var m Memory
+	base, ok := m.MapAnonymous(0, 2*pageSize, true, true, false)
+	addr := base + pageSize
+	if !ok || m.Write(addr, []byte{42}) != nil || m.WritablePrefix(addr, 1) != 1 {
+		t.Fatal("initial writable page")
+	}
+	var b [1]byte
+	if !m.Unmap(base, pageSize) || m.Read(addr, b[:]) != nil || b[0] != 42 {
+		t.Fatal("region index shifted after unmap")
+	}
+	if !m.Protect(addr, pageSize, true, false) || m.WritablePrefix(addr, 1) != 0 || m.Write(addr, []byte{7}) == nil {
+		t.Fatal("stale write permission")
+	}
+	if _, ok := m.MapFile(addr, pageSize, true, false, true, true, []byte{0x90}); !ok {
+		t.Fatal("fixed mapping")
+	}
+	if n, err := m.Fetch(addr, b[:]); err != nil || n != 1 || b[0] != 0x90 {
+		t.Fatalf("remapped fetch: %d %x %v", n, b, err)
+	}
+	if !m.Unmap(addr, pageSize) || m.Read(addr, b[:]) == nil {
+		t.Fatal("stale mapping")
+	}
+}
+
 func TestAdjacentRegions(t *testing.T) {
 	rw := elf.PF_R | elf.PF_W
 	m := Memory{regions: []region{{base: 10, flags: rw, data: []byte{0, 1}}, {base: 12, flags: rw, data: []byte{2}}, {base: 13, flags: elf.PF_R, data: []byte{3}}}}

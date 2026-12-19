@@ -18,6 +18,7 @@ const (
 type Memory struct {
 	StackPointer  uint64
 	regions       []region
+	recent        [64]int // 页号对应的候选区域下标，映射变化后可能失效
 	heapBase, brk uint64
 	dynamicPages  int
 	pageLimit     int // 此地址空间的动态页上限，零沿用默认预算
@@ -136,10 +137,19 @@ func (m *Memory) WritablePrefix(addr uint64, size int) int {
 }
 
 func (m *Memory) span(addr uint64, size int, access elf.ProgFlag) (int, int) {
+	// 仅复用查找位置。每次仍从当前映射表检查区间和权限，跨区间走完整检查。
+	slot := &m.recent[(addr/pageSize)%uint64(len(m.recent))]
+	if i := *slot; i < len(m.regions) && size > 0 {
+		r := &m.regions[i]
+		if off := addr - r.base; r.flags&access != 0 && off < uint64(len(r.data)) && size <= len(r.data)-int(off) {
+			return i, size
+		}
+	}
 	first := sort.Search(len(m.regions), func(i int) bool {
 		r := &m.regions[i]
 		return r.end() > addr
 	})
+	*slot = first
 	n := 0
 	for i := first; n < size; i++ {
 		at := addr + uint64(n)

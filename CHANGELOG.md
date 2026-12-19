@@ -186,6 +186,8 @@
 
 ### Changed
 
+- Speed up repeated accesses to the same guest pages by checking the last matching region before searching the entire mapping table.
+
 - Reuse decoded x86 instructions across a guest process tree after checking current execution permissions and instruction bytes.
 
 - Raise the combined expanded OCI layer limit from 32 to 48 MiB. The stored layers remain limited to 32 MiB.
