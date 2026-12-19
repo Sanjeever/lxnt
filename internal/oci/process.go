@@ -45,18 +45,18 @@ func (img *image) process() (*Process, error) {
 }
 
 func (img *image) processWith(opts Options) (*Process, error) {
-	files, err := assemble(img.layers)
-	if err != nil {
+	var tree layerTree
+	if err := tree.assemble(img.layers); err != nil {
 		return nil, err
 	}
 	var size int64
 	for _, layer := range img.layers {
 		size += int64(len(layer))
 	}
-	return img.prepare(opts, files, size)
+	return img.prepare(opts, &tree, size)
 }
 
-func (img *image) prepare(opts Options, files []linux.File, size int64) (*Process, error) {
+func (img *image) prepare(opts Options, tree *layerTree, size int64) (*Process, error) {
 	c := img.config
 	user := linux.DefaultUser()
 	switch {
@@ -66,6 +66,9 @@ func (img *image) prepare(opts Options, files []linux.File, size int64) (*Proces
 	default:
 		return nil, fmt.Errorf("unsupported image user %q", c.User)
 	}
+	if rootOwner := tree.owner; rootOwner != nil && (rootOwner.UID != user.UID || rootOwner.GID != user.GID) {
+		return nil, fmt.Errorf("unsupported root directory owner %d:%d for guest %d:%d", rootOwner.UID, rootOwner.GID, user.UID, user.GID)
+	}
 	if len(c.Volumes) > 1 {
 		return nil, fmt.Errorf("multiple image volumes are unsupported")
 	}
@@ -73,6 +76,7 @@ func (img *image) prepare(opts Options, files []linux.File, size int64) (*Proces
 	if len(argv) == 0 || argv[0] == "" {
 		return nil, fmt.Errorf("missing image command")
 	}
+	files := tree.sortedFiles()
 	cwd, err := user.WorkingDirectory(files, c.WorkingDir)
 	if err != nil {
 		return nil, err

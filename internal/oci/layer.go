@@ -18,20 +18,23 @@ const (
 	maxRootBytes = maxExpandedBytes
 )
 
-// 归档路径和链接始终保留在来宾文件表内。
-func assemble(layers [][]byte) ([]linux.File, error) {
-	root := make(map[string]linux.File)
-	for i, data := range layers {
-		if err := apply(root, bytes.NewReader(data), int64(len(data)), maxRootBytes); err != nil {
-			return nil, fmt.Errorf("apply layer %d: %w", i, err)
-		}
-	}
-	return sortedFiles(root), nil
+type layerTree struct {
+	entries map[string]linux.File // 来宾根目录下的合并文件表
+	owner   *linux.Owner          // 最近一层显式声明的根目录属主，未声明时为空
 }
 
-func sortedFiles(root map[string]linux.File) []linux.File {
-	files := make([]linux.File, 0, len(root))
-	for _, f := range root {
+func (tree *layerTree) assemble(layers [][]byte) error {
+	for i, data := range layers {
+		if err := tree.apply(bytes.NewReader(data), int64(len(data)), maxRootBytes); err != nil {
+			return fmt.Errorf("apply layer %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func (tree *layerTree) sortedFiles() []linux.File {
+	files := make([]linux.File, 0, len(tree.entries))
+	for _, f := range tree.entries {
 		files = append(files, f)
 	}
 	slices.SortFunc(files, func(a, b linux.File) int { return strings.Compare(a.Name, b.Name) })
@@ -47,7 +50,11 @@ func sortedFiles(root map[string]linux.File) []linux.File {
 	return files
 }
 
-func apply(root map[string]linux.File, data io.Reader, remaining, maxRootBytes int64) error {
+func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64) error {
+	if tree.entries == nil {
+		tree.entries = make(map[string]linux.File)
+	}
+	root := tree.entries
 	tr := tar.NewReader(data)
 	seen := make(map[string]bool)
 	add := make(map[string]linux.File)
@@ -59,6 +66,15 @@ func apply(root map[string]linux.File, data io.Reader, remaining, maxRootBytes i
 		}
 		if err != nil {
 			return err
+		}
+		// 节点 0 已代表来宾根目录，不能把它作为空名称插入文件表。
+		if h.Typeflag == tar.TypeDir && (h.Name == "." || h.Name == "./") {
+			if seen["."] || h.Mode != 0755 || h.Size != 0 || h.Uid < 0 || h.Uid > math.MaxUint32 || h.Gid < 0 || h.Gid > math.MaxUint32 {
+				return fmt.Errorf("invalid or unsupported root directory %q: mode %o, uid %d, gid %d", h.Name, h.Mode, h.Uid, h.Gid)
+			}
+			seen["."] = true
+			tree.owner = &linux.Owner{UID: uint32(h.Uid), GID: uint32(h.Gid)}
+			continue
 		}
 		name := strings.TrimPrefix(h.Name, "./")
 		if h.Typeflag == tar.TypeDir {

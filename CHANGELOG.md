@@ -6,6 +6,8 @@
 
 ### Added
 
+- Accept OCI layers that declare the guest root as `.` or `./` with mode 0755 and the starting guest's UID and GID.
+
 - Stream Docker Hub layers into the guest tree. Pipe owners can enable a larger per-image byte budget with `api --pipe --large-images --allow-pull ...` for trusted manifests.
 
 - Connect up to three containers on one private network in a pull session. Guests can use service names from a startup snapshot of network aliases without opening host ports.

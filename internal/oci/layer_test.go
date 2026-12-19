@@ -6,7 +6,46 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/linux"
 )
+
+func assemble(layers [][]byte) ([]linux.File, error) {
+	var tree layerTree
+	if err := tree.assemble(layers); err != nil {
+		return nil, err
+	}
+	return tree.sortedFiles(), nil
+}
+
+func TestExplicitRootDirectory(t *testing.T) {
+	dir := tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0755}
+	tool := tar.Header{Name: "tool", Mode: 0755, Size: 3}
+	img := image{layers: [][]byte{treeLayer(t, dir, tool)}}
+	img.config.Cmd = []string{"/tool"}
+	if _, err := img.process(); err == nil || !strings.Contains(err.Error(), "root directory owner") {
+		t.Fatalf("ignored root ownership: %v", err)
+	}
+	p, err := img.processWith(Options{ImageUser: true})
+	if err != nil || len(p.Files) != 1 || p.Files[0].Name != "tool" {
+		t.Fatalf("explicit root: %+v %v", p, err)
+	}
+	dot := dir
+	dot.Name = "."
+	img.layers = [][]byte{treeLayer(t, dir, dot, tool)}
+	if _, err := img.processWith(Options{ImageUser: true}); err == nil {
+		t.Fatal("accepted duplicate root")
+	}
+	for _, h := range []tar.Header{
+		{Name: "/", Typeflag: tar.TypeDir, Mode: 0755},
+		{Name: "./", Typeflag: tar.TypeDir, Mode: 0777},
+		{Name: "./.", Typeflag: tar.TypeDir, Mode: 0755},
+	} {
+		if _, err := assemble([][]byte{treeLayer(t, h)}); err == nil {
+			t.Fatalf("accepted root %+v", h)
+		}
+	}
+}
 
 type entry struct {
 	name, content string
