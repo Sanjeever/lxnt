@@ -6,6 +6,8 @@
 
 ### Added
 
+- Interleave low 32-bit lanes with UNPCKLPS during PostgreSQL post-bootstrap initialization.
+
 - Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds.
 
 - Set the volume entry limit with `--volume-entries` in pull sessions. Files and directories share the default 256 entries or up to 512 with explicit authorization.

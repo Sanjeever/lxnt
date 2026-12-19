@@ -196,7 +196,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			unpack(reg, value, 1, inst.Op == x86asm.PUNPCKHBW)
 		case x86asm.PUNPCKHWD, x86asm.PUNPCKLWD:
 			unpack(reg, value, 2, inst.Op == x86asm.PUNPCKHWD)
-		case x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ:
+		case x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.UNPCKLPS:
 			unpack(reg, value, 4, inst.Op == x86asm.PUNPCKHDQ)
 		case x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ:
 			unpack(reg, value, 8, inst.Op == x86asm.PUNPCKHQDQ)

@@ -246,6 +246,25 @@ func TestPackedByteMask(t *testing.T) {
 	}
 }
 
+func TestUnpackLowSingles(t *testing.T) {
+	for _, modRM := range []byte{0xc1, 0x07, 0xc0} {
+		b := make(code, 32)
+		copy(b, code{0x0f, 0x14, modRM, 0x0f, 5})
+		c := New(b, 0, 0, 2)
+		c.Regs[RDI] = 16
+		copy(c.xmm[0][:], "0123456789ABCDEF")
+		copy(c.xmm[1][:], "abcdefghijklmnop")
+		copy(b[16:], c.xmm[1][:])
+		want := "0123abcd4567efgh"
+		if modRM == 0xc0 {
+			want = "0123012345674567"
+		}
+		if err := c.Run(); err != nil || string(c.xmm[0][:]) != want || c.flags != 0x202 {
+			t.Fatalf("unpcklps %x: %q, %v", modRM, c.xmm[0], err)
+		}
+	}
+}
+
 func TestPackedUnpack(t *testing.T) {
 	for op, want := range map[byte]string{
 		0x60: "0a1b2c3d4e5f6g7h", 0x68: "8i9jAkBlCmDnEoFp",

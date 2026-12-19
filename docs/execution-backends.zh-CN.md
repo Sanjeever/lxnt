@@ -53,7 +53,7 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 [x87 余数探针](../test/reference/probes/remainder.s)在 Linux 对照 FPREM 和 FNSTSW。有限数直接使用扩展精度有效数计算，商的低位写入状态字。指数差达到 64 时设置 C2，来宾须继续执行下一步。除数为零或数值不受支持时停止执行。
 
-标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。
+标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS、SHUFPS 和 UNPCKLPS。
 
 BT、BTR 和 BTS 支持寄存器操作数和立即数索引的内存操作数，均将选定位复制到 CF。BT 读取后无需写回。BTR 将该位清零，BTS 将该位置一。两者的内存目标均支持 LOCK 前缀。写回内存失败时保留原标志。
 
