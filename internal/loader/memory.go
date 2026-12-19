@@ -32,6 +32,7 @@ type region struct {
 	copyOnWrite bool         // 首次写入时脱离零页或不可变快照
 	shared      bool         // fork 后仍共享可写数据的 MAP_SHARED 区域
 	segment     bool         // 显式附加的单页共享段，不能误拆除同地址的替换映射
+	fileNode    uint16       // 临时文件共享页所属的来宾节点，零表示无关联
 }
 
 func (img *Image) Map(argv ...string) (*Memory, error) {

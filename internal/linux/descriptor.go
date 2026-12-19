@@ -177,6 +177,9 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if flags&(3|truncate) != 0 && !writable || flags&3 != 1 && perm&4 == 0 {
 			return eacces
 		}
+		if flags&truncate != 0 && t.fileMapped(node) {
+			return enosys
+		}
 		kind = fileFD
 	} else if flags&(3|create|truncate) != 0 {
 		return eisdir

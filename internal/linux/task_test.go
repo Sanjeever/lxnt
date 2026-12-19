@@ -145,6 +145,11 @@ func (data) AttachPage([]byte) (uint64, bool) { panic("unexpected segment attach
 func (data) HasPage([]byte) bool              { panic("unexpected segment query") }
 func (data) DetachPage(uint64) bool           { panic("unexpected segment detach") }
 
+func (data) MapSharedFile(uint16, []byte, bool, bool) (uint64, bool) {
+	panic("unexpected shared file mapping")
+}
+func (data) HasSharedFile(uint16) bool { panic("unexpected shared file query") }
+
 func (data) MapSharedAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected shared mmap on a fixed test buffer")
 }

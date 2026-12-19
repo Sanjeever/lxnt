@@ -6,7 +6,7 @@
 
 ### Added
 
-- Reserve space with fallocate in guest-created files, including PostgreSQL shared memory files under /dev/shm.
+- Reserve space with fallocate in guest-created files and share /dev/shm file mappings across processes.
 
 - Use process-owned byte-range locks on guest-created files, including the unlinked OPcache lock file.
 

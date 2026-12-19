@@ -1,5 +1,52 @@
 package linux
 
+func (t *Task) mapSharedFile(node uint16, offset, size, prot uint64) int64 {
+	f := &t.Files[node-1]
+	n := uint64(len(f.Data))
+	if offset >= n || size > n-offset {
+		return enosys
+	}
+	// 文件长度保持不变，末页不足整页的部分也由所有映射共享。
+	if cap(f.Data) < f.charge() {
+		data := make([]byte, n, f.charge())
+		copy(data, f.Data)
+		f.Data = data
+	}
+	end := (offset + size + 4095) &^ 4095
+	addr, ok := t.Memory.MapSharedFile(node, f.Data[offset:end], prot != 0, prot&2 != 0)
+	if !ok {
+		return enomem
+	}
+	if t.mappedFiles == nil {
+		t.mappedFiles = make(map[uint16]bool)
+	}
+	t.mappedFiles[node] = true
+	return int64(addr)
+}
+
+func (t *Task) fileMapped(node uint16) bool {
+	if !t.mappedFiles[node] {
+		return false
+	}
+	if t.Memory.HasSharedFile(node) {
+		return true
+	}
+	for _, p := range t.processes {
+		if p != t && p.Memory.HasSharedFile(node) {
+			return true
+		}
+	}
+	delete(t.mappedFiles, node)
+	return false
+}
+
+// 进程退出、exec 和固定映射也可移除最后一页。分配前回收已无引用的节点。
+func (t *Task) reapMappedFiles() {
+	for node := range t.mappedFiles {
+		t.releaseUnlinked(node)
+	}
+}
+
 // 当前支持同一来宾用户使用的单页 System V 共享段。ID 和键不传给宿主。
 type sharedSegment struct {
 	key     int32      // 来宾进程使用的 IPC 键，零表示 IPC_PRIVATE

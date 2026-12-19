@@ -62,7 +62,7 @@ Guest exit or explicit [file or directory synchronization](linux-abi.md) commits
 
 For Docker API volumes, the mount root uses the owner, group and permissions of the image's declared empty directory. This preserves access for services that start as guest root and switch users during initialization.
 
-For pulled images, an explicit `ShmSize` in 4096-byte multiples up to 128 MiB mounts a private, initially empty `/dev/shm` with mode 01777. It requires a guest `/dev` directory. Each file consumes its length rounded up to whole pages, including holes. The quota is independent of the ordinary 16 MiB writable budget. Guest processes share the files until restart or removal. File-backed `MAP_SHARED` remains unsupported.
+For pulled images, an explicit `ShmSize` in 4096-byte multiples up to 128 MiB mounts a private, initially empty `/dev/shm` with mode 01777. It requires a guest `/dev` directory. Each file consumes its length rounded up to whole pages, including holes. The quota is independent of the ordinary 16 MiB writable budget. Guest processes share the files until restart or removal. A shared mapping uses the file's pages directly. After unlink and close, the last mapped page keeps the file and its quota alive. The next allocation checks the guest page tables before reusing the node or space.
 
 The local CLI calls the runner directly. The on-demand Docker API adapter translates API 1.47 requests into service operations. A Windows pipe session owns its verified images and one network. A preloaded image supports two independent runs with host-side discovery of loopback ports.
 

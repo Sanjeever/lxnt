@@ -135,6 +135,8 @@ type Memory interface {
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	MapSharedFile(node uint16, data []byte, read, write bool) (uint64, bool)
+	HasSharedFile(node uint16) bool
 	AttachPage(data []byte) (uint64, bool)
 	HasPage(data []byte) bool
 	DetachPage(addr uint64) bool
@@ -165,6 +167,7 @@ type guestRoot struct {
 	written      int                      // 已占用的可写文件字节配额
 	shmSize      int                      // 私有 /dev/shm 的字节上限，零表示未挂载
 	shmWritten   int                      // /dev/shm 已占用的整页字节数
+	mappedFiles  map[uint16]bool          // 可能仍由共享映射引用的临时文件
 	segments     map[int32]*sharedSegment // 来宾进程树私有的 System V 共享段
 	lastSegment  int32                    // 最近分配的来宾共享段编号
 }
@@ -625,6 +628,15 @@ func (t *Task) mmap(args [6]uint64) int64 {
 			if text == nil || prot&2 != 0 || offset < text.Start || offset >= text.End || size > text.End-offset {
 				return eacces
 			}
+		}
+		if f.shm && flags == shared && prot&^3 == 0 {
+			if entry.flags&3 != 2 {
+				if prot&2 != 0 {
+					return eacces
+				}
+				return enosys
+			}
+			return t.mapSharedFile(entry.node, args[5], size, prot)
 		}
 		if flags&^(fixed|denyWrite) != private || prot&^7 != 0 || f.Created || f.Source != nil {
 			return enosys

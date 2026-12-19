@@ -199,6 +199,33 @@ func (m *Memory) MapSharedAnonymous(addr, length uint64, read, write, fixed bool
 	return base, true
 }
 
+// MapSharedFile 使用来宾文件的整页存储。调用方在最后一个映射消失前保持该存储和节点有效。
+func (m *Memory) MapSharedFile(node uint16, data []byte, read, write bool) (uint64, bool) {
+	if node == 0 || len(data)%pageSize != 0 {
+		return 0, false
+	}
+	base, ok := m.mapDynamic(0, uint64(len(data)), read, write, false, false)
+	if !ok {
+		return 0, false
+	}
+	first := m.pageIndex(base)
+	for offset := 0; offset < len(data); offset += pageSize {
+		r := &m.regions[first+offset/pageSize]
+		r.data = data[offset : offset+pageSize : offset+pageSize]
+		r.shared, r.copyOnWrite, r.fileNode = true, false, node
+	}
+	return base, true
+}
+
+func (m *Memory) HasSharedFile(node uint16) bool {
+	for i := range m.regions {
+		if m.regions[i].fileNode == node {
+			return true
+		}
+	}
+	return false
+}
+
 // MapFile 要求 data 是不可变快照。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
 func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool) {
 	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)

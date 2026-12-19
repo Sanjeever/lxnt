@@ -77,8 +77,9 @@ func (t *Task) volumeFull(name string) bool {
 }
 
 func (t *Task) freeNode() uint16 {
+	t.reapMappedFiles()
 	for i, f := range t.Files {
-		if f.Name == "" && t.fileRefs[i] == 0 {
+		if f.Name == "" && t.fileRefs[i] == 0 && !t.mappedFiles[uint16(i+1)] {
 			return uint16(i + 1)
 		}
 	}
@@ -331,7 +332,7 @@ func (t *Task) rename(from, to uint64) int64 {
 // 替换后旧节点仍可通过已打开的描述符访问，最后一次关闭时才归还配额。
 func (t *Task) releaseUnlinked(node uint16) {
 	f := &t.Files[node-1]
-	if f.Name == "" && t.fileRefs[node-1] == 0 {
+	if f.Name == "" && t.fileRefs[node-1] == 0 && !t.fileMapped(node) {
 		_, used := t.quota(f)
 		*used -= f.charge()
 		*f = File{}
@@ -493,12 +494,18 @@ func (t *Task) fallocate(fd, mode uint32, offset, length int64) int64 {
 		return -27 // EFBIG
 	}
 	// 来宾文件没有稀疏区间，已有数据都已计入配额。
+	if f.shm {
+		t.reapMappedFiles()
+	}
 	limit, used := t.quota(f)
 	before := f.charge()
 	if end > int64(before+limit-*used) {
 		return enospc
 	}
 	if growth := int(end) - len(f.Data); growth > 0 {
+		if t.fileMapped(entry.node) {
+			return enosys
+		}
 		f.Data = append(f.Data, make([]byte, growth)...)
 		*used += f.charge() - before
 		t.FilesChanged = t.FilesChanged || f.Name != ""
@@ -571,6 +578,9 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 		return ebadf
 	}
 	f := &t.Files[entry.node-1]
+	if f.shm {
+		t.reapMappedFiles()
+	}
 	limit, used := t.quota(f)
 	at := int(entry.cursor)
 	if entry.flags&appendFlag != 0 {
@@ -595,6 +605,12 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 			}
 			// 另一描述符截断文件后，原偏移与新写入位置之间的空洞读作零。
 			if growth := at + n - len(f.Data); growth > 0 {
+				if t.fileMapped(entry.node) {
+					if done != 0 {
+						return done
+					}
+					return enosys
+				}
 				before := f.charge()
 				f.Data = append(f.Data, make([]byte, growth)...)
 				*used += f.charge() - before
