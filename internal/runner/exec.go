@@ -231,6 +231,9 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 		}
 		childCPU := c.Fork(child.Memory.(*loader.Memory))
 		childCPU.Regs[cpu.RAX] = 0
+		if child.InitialStack != 0 {
+			childCPU.Regs[cpu.RSP] = child.InitialStack
+		}
 		startProcess(processes, childCPU, child, task)
 		return 0, linux.ErrChildRunning
 	}

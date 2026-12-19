@@ -50,7 +50,8 @@ func TestCloneProcessFailures(t *testing.T) {
 	for _, tc := range []struct {
 		flags, stack, addr uint64
 		want               int64
-	}{{0x1000011, 0, 6, efault}, {0x11, 123, 0, enosys}, {0x111, 0, 4, enosys}, {0x10, 0, 0, enosys}} {
+	}{{0x1000011, 0, 6, efault}, {0x11, 123, 0, enosys}, {0x111, 0, 4, enosys}, {0x10, 0, 0, enosys},
+		{0x4111, 1 << 47, 0, eperm}, {0x4111 | 0x400, 128, 0, enosys}} {
 		regs := cpu.Registers{cpu.RAX: 56, cpu.RDI: tc.flags, cpu.RSI: tc.stack, cpu.R10: tc.addr}
 		if _, _, err := root.Handle(&regs); err != nil || int64(regs[cpu.RAX]) != tc.want || root.forks != 0 {
 			t.Fatalf("clone %+v: %d %v", tc, int64(regs[cpu.RAX]), err)
@@ -59,48 +60,53 @@ func TestCloneProcessFailures(t *testing.T) {
 }
 
 func TestVforkParentWaitsForRelease(t *testing.T) {
-	for _, exec := range []bool{false, true} {
-		mem := data("tool\x00-")
-		parent := NewTask(mem, io.Discard, io.Discard)
-		parent.LoadFiles([]File{{Name: "tool", Executable: true}})
-		var child *Task
-		parent.RunChild = func(task *Task) (uint8, error) {
-			child = task
-			return 0, ErrChildRunning
-		}
-		r := cpu.Registers{cpu.RAX: 58}
-		if _, _, err := parent.Handle(&r); err != nil || r[cpu.RAX] != 2 || child == nil {
-			t.Fatalf("vfork = %d %v", int64(r[cpu.RAX]), err)
-		}
-		if err := child.Memory.Write(5, []byte{'+'}); err != nil || mem[5] != '+' {
-			t.Fatalf("missing shared write: %v", err)
-		}
-		poll := func(want int32) {
-			t.Helper()
-			if id, _, err := parent.PollThread(); id != want || err != nil {
-				t.Fatalf("parent thread = %d %v, want %d", id, err, want)
+	for _, call := range []struct{ nr, flags, stack uint64 }{{58, 0, 0}, {56, 0x4111, 4096}} {
+		for _, exec := range []bool{false, true} {
+			mem := data("tool\x00-")
+			parent := NewTask(mem, io.Discard, io.Discard)
+			parent.LoadFiles([]File{{Name: "tool", Executable: true}})
+			var child *Task
+			parent.RunChild = func(task *Task) (uint8, error) {
+				child = task
+				return 0, ErrChildRunning
 			}
-		}
-		poll(0)
-		child.ReplaceImage = func([]byte, []string, []string) error { return io.EOF }
-		if got := child.execve(0, 0, 0); got != enoexec {
-			t.Fatalf("failed exec = %d", got)
-		}
-		poll(0)
-		if exec {
-			child.ReplaceImage = func([]byte, []string, []string) error {
-				child.Memory = data("private")
-				return nil
+			r := cpu.Registers{cpu.RAX: call.nr, cpu.RDI: call.flags, cpu.RSI: call.stack}
+			if _, _, err := parent.Handle(&r); err != nil || r[cpu.RAX] != 2 || child == nil {
+				t.Fatalf("vfork = %d %v", int64(r[cpu.RAX]), err)
 			}
-			if got := child.execve(0, 0, 0); got != 0 {
-				t.Fatalf("exec = %d", got)
+			if err := child.Memory.Write(5, []byte{'+'}); err != nil || mem[5] != '+' {
+				t.Fatalf("missing shared write: %v", err)
 			}
+			if child.InitialStack != call.stack {
+				t.Fatalf("child stack=%#x", child.InitialStack)
+			}
+			poll := func(want int32) {
+				t.Helper()
+				if id, _, err := parent.PollThread(); id != want || err != nil {
+					t.Fatalf("parent thread = %d %v, want %d", id, err, want)
+				}
+			}
+			poll(0)
+			child.ReplaceImage = func([]byte, []string, []string) error { return io.EOF }
+			if got := child.execve(0, 0, 0); got != enoexec {
+				t.Fatalf("failed exec = %d", got)
+			}
+			poll(0)
+			if exec {
+				child.ReplaceImage = func([]byte, []string, []string) error {
+					child.Memory = data("private")
+					return nil
+				}
+				if got := child.execve(0, 0, 0); got != 0 {
+					t.Fatalf("exec = %d", got)
+				}
+				poll(1)
+			}
+			parent.FinishChild(child, 37)
 			poll(1)
-		}
-		parent.FinishChild(child, 37)
-		poll(1)
-		if parent.wait4(2, 0, 0, 0) != 2 {
-			t.Fatal("vfork child could not be reaped")
+			if parent.wait4(2, 0, 0, 0) != 2 {
+				t.Fatal("vfork child could not be reaped")
+			}
 		}
 	}
 }

@@ -176,6 +176,23 @@ func TestFileMappingArguments(t *testing.T) {
 	}
 }
 
+func TestAnonymousStackMapping(t *testing.T) {
+	mem := new(loader.Memory)
+	task := NewTask(mem, io.Discard, io.Discard)
+	const size = 9 * 4096
+	base := task.mmap([6]uint64{0, size, 3, 0x20022, 0xffffffff})
+	if base < 0 {
+		t.Fatalf("stack mapping: %d", base)
+	}
+	top := uint64(base) + size
+	if err := mem.Write(top-8, []byte("stacktop")); err != nil || mem.Write(top, []byte{1}) == nil {
+		t.Fatalf("stack boundary: %v", err)
+	}
+	if n := task.mmap([6]uint64{0, size, 7, 0x20022, 0xffffffff}); n != einval {
+		t.Fatalf("executable stack: %d", n)
+	}
+}
+
 func TestPrivateMappingDenyWrite(t *testing.T) {
 	mem := new(loader.Memory)
 	addr, ok := mem.MapAnonymous(0, 4096, true, true, false)

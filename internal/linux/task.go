@@ -164,6 +164,7 @@ type Task struct {
 	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
 	parent       int32                                  // 来宾父进程号
 	vforkChild   *Task                                  // 借用本进程地址空间的子进程
+	InitialStack uint64                                 // clone 指定的子进程栈指针，零表示沿用父进程栈
 	setChildTID  uint64                                 // 新进程首次调度时写入自身 TID 的来宾地址
 	children     []childExit                            // 未回收的直接子进程及其状态
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
@@ -260,8 +261,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		return uint8(c.args[0]), true, nil
 	case sysClone:
 		flags := c.args[0]
-		if flags&^(childSetTID|childClearTID) == sigChild && c.args[1] == 0 {
-			pid, err := t.startChild(false, flags, c.args[3])
+		if flags == cloneVMVfork|sigChild || flags&^(childSetTID|childClearTID) == sigChild && c.args[1] == 0 {
+			pid, err := t.startChild(flags, c.args[1], c.args[3])
 			if err != nil {
 				return 0, false, err
 			}
@@ -275,7 +276,11 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			t.waitRegs = r
 		}
 	case sysFork, sysVfork:
-		pid, err := t.startChild(c.number == sysVfork, 0, 0)
+		flags := uint64(sigChild)
+		if c.number == sysVfork {
+			flags |= cloneVMVfork
+		}
+		pid, err := t.startChild(flags, 0, 0)
 		if err != nil {
 			return 0, false, err
 		}
@@ -557,7 +562,8 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		private   = 0x02
 		fixed     = 0x10
 		anonymous = 0x20
-		denyWrite = 0x800 // 现代 Linux 忽略动态加载器传入的 MAP_DENYWRITE。
+		denyWrite = 0x800   // 现代 Linux 忽略动态加载器传入的 MAP_DENYWRITE。
+		stack     = 0x20000 // MAP_STACK 在 Linux 上不改变匿名映射的权限或大小。
 	)
 	addr, size, prot, flags := args[0], args[1], args[2], args[3]
 	if size == 0 || args[5]%4096 != 0 || flags&fixed != 0 && addr%4096 != 0 {
@@ -600,7 +606,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		return einval
 	}
 	mapPages := t.Memory.MapAnonymous
-	switch flags &^ fixed {
+	switch flags &^ (fixed | stack) {
 	case shared | anonymous:
 		mapPages = t.Memory.MapSharedAnonymous
 	case private | anonymous:

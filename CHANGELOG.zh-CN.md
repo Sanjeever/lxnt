@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持 glibc 通过 MAP_STACK 和共享地址空间的 clone 在独立栈上启动子进程。
+
 - 支持来宾通过 `access`、`readlink` 和带 AT_NO_AUTOMOUNT 的 `newfstatat` 检查路径。
 
 - 通过 `api --pipe --forks <次数> --allow-pull ...` 设置累计创建进程次数。默认 16 次，最多 32 次，同时存活的后代最多 16 个。

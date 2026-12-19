@@ -12,6 +12,8 @@ import (
 const maxForks = 16
 const MaxForkBudget = 32
 
+const cloneVMVfork = 0x100 | 0x4000 // CLONE_VM | CLONE_VFORK
+
 func (t *Task) SetForkBudget(count int32) error {
 	if count < 1 || count > MaxForkBudget {
 		return fmt.Errorf("fork budget must be between 1 and %d", MaxForkBudget)
@@ -54,10 +56,10 @@ func (t *Task) FinishChild(child *Task, status uint8) {
 
 // 所有后代共享进程编号和 fork 配额。各父进程独立回收直接子进程。
 func (t *Task) fork() (int64, error) {
-	return t.startChild(false, 0, 0)
+	return t.startChild(sigChild, 0, 0)
 }
 
-func (t *Task) startChild(vfork bool, flags, tidAddr uint64) (int64, error) {
+func (t *Task) startChild(flags, stack, tidAddr uint64) (int64, error) {
 	if t.RunChild == nil || len(t.threads) > 1 || t.tid != t.pid {
 		return enosys, nil
 	}
@@ -67,6 +69,9 @@ func (t *Task) startChild(vfork bool, flags, tidAddr uint64) (int64, error) {
 	}
 	if flags&childSetTID != 0 && (tidAddr == 0 || t.Memory.WritablePrefix(tidAddr, 4) != 4) {
 		return efault, nil
+	}
+	if stack >= 1<<47 {
+		return eperm, nil
 	}
 	t.forks++
 	t.lastID++
@@ -92,9 +97,10 @@ func (t *Task) startChild(vfork bool, flags, tidAddr uint64) (int64, error) {
 		t.processes = map[int32]*Task{t.pid: t}
 	}
 	t.processes[child.pid] = child
-	if vfork {
+	if flags&cloneVMVfork == cloneVMVfork {
 		t.vforkChild = child
 		child.Memory = t.Memory
+		child.InitialStack = stack
 	}
 	status, err := t.RunChild(child)
 	if err == ErrChildRunning {

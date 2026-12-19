@@ -62,7 +62,7 @@
 | `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
 | [`clone`](https://man7.org/linux/man-pages/man2/clone.2.html) | 56 | [创建进程](../test/reference/probes/clone-process.s)时支持 SIGCHLD 和空栈指针，CHILD_SETTID、CHILD_CLEARTID 可选。子进程独享地址空间，计入 fork 配额。每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程默认共享 16 次 fork 配额，包含嵌套调用。拉取会话可用 `--forks` 将累计上限设为最多 32 次，同时存活的后代最多 16 个。子进程独享内存，共享打开的文件和指令预算。子进程在 epoll 或 wait4 阻塞时父进程可恢复。各父进程独立回收直接子进程。 |
-| [`vfork`](https://man7.org/linux/man-pages/man2/vfork.2.html) | 58 | 单线程父进程暂停到子进程退出或成功执行 exec。子进程借用父进程地址空间，使用独立描述符表。与 fork 共用配额。[Linux 探针](../test/reference/probes/vfork.s) |
+| [`vfork`](https://man7.org/linux/man-pages/man2/vfork.2.html) | 58 | 单线程父进程暂停到子进程退出或成功执行 exec。子进程借用父进程地址空间，使用独立描述符表。[带 CLONE_VM、CLONE_VFORK 和 SIGCHLD 的 clone](../test/reference/probes/clone-vfork.s) 遵循相同规则，可指定子进程栈。MAP_STACK 不改变匿名映射的大小和权限。与 fork 共用配额。[Linux 探针](../test/reference/probes/vfork.s) |
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 线程组主线程可用来宾可执行文件或指定一层 #! 解释器的脚本替换当前映像。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符并结束同组其他线程。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
