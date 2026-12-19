@@ -263,10 +263,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint64(reg[i:], a+b)
 			}
-		case x86asm.PADDD:
+		case x86asm.PADDD, x86asm.PSUBD:
 			for i := 0; i < 16; i += 4 {
-				sum := binary.LittleEndian.Uint32(reg[i:]) + binary.LittleEndian.Uint32(value[i:])
-				binary.LittleEndian.PutUint32(reg[i:], sum)
+				a, b := binary.LittleEndian.Uint32(reg[i:]), binary.LittleEndian.Uint32(value[i:])
+				if inst.Op == x86asm.PSUBD {
+					b = -b
+				}
+				binary.LittleEndian.PutUint32(reg[i:], a+b)
 			}
 		case x86asm.PSRLDQ:
 			n := copy(reg[:], reg[min(value[0], 16):])

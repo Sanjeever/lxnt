@@ -26,7 +26,7 @@
 
 - Create guest files exclusively and unlink them while open, including temporary lock files for PostgreSQL and PHP OPcache.
 
-- Execute LEA with a 32-bit address size and packed 64-bit subtraction (PSUBQ) during PostgreSQL configuration checks.
+- Execute LEA with a 32-bit address size and packed 32-bit and 64-bit subtraction (PSUBD and PSUBQ) during PostgreSQL initialization.
 
 - Receive pending guest signals through nonblocking signalfd descriptors with poll and level-triggered epoll.
 

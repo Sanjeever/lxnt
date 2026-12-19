@@ -103,6 +103,23 @@ func TestShiftLeftBytes(t *testing.T) {
 	}
 }
 
+func TestPackedDwordSubtract(t *testing.T) {
+	for _, op := range []code{{0x66, 0x41, 0x0f, 0xfa, 0xf8}, {0x66, 0x0f, 0xfa, 0x3f}} {
+		b := make(code, 32)
+		copy(b, op)
+		copy(b[len(op):], code{0x0f, 5})
+		c := New(b, 0, 0, 2)
+		c.Regs[RDI], c.flags = 16, 0x247
+		c.xmm[7] = [16]byte{4: 9, 8: 1, 15: 0x80}
+		c.xmm[8] = [16]byte{1, 4: 7, 8: 1, 12: 1}
+		copy(b[16:], c.xmm[8][:])
+		want := [16]byte{0xff, 0xff, 0xff, 0xff, 2, 12: 0xff, 0xff, 0xff, 0x7f}
+		if err := c.Run(); err != nil || c.xmm[7] != want || c.flags != 0x247 || !bytes.Equal(c.xmm[8][:], b[16:]) {
+			t.Fatalf("psubd: %x %v", c.xmm[7], err)
+		}
+	}
+}
+
 func TestPackedQuadwordSubtract(t *testing.T) {
 	for _, modRM := range []byte{0xd1, 0x17} {
 		b := make(code, 32)
