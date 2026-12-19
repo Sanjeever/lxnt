@@ -6,15 +6,19 @@
 
 ## 从这里接续
 
-`d10c5cd` 的 [Windows 作业](https://github.com/Sanjeever/lxnt/actions/runs/50451369159/job/155670163014)已核实上游 Compose 文件、LXNT 普通账户令牌和空镜像列表。显式根目录已能加载。Docker CLI 27.5.1 拉取 PostgreSQL 时退出码为 1，首个错误为 `apply layer 0: unsupported metadata for "usr/bin/chage": mode 2755, uid 0, gid 42`。尚未启动容器。
+`3be99e7` 的 [Windows 对照](https://github.com/Sanjeever/lxnt/actions/runs/50495514541/job/155807400345)仍停在 `selecting default "max_connections"`，报错 `guest child 35: instruction limit reached at 0x7ffffeae6eda`，每容器限一亿条指令。[同一份 fallocate 探针](https://github.com/Sanjeever/lxnt/actions/runs/50495515010)在 Linux 和 Windows 均通过。在 macOS arm64 单独运行固定镜像入口时，首次 postgres 检查原先无法扩展 29,776 字节的 /dev/shm 文件。现在 fallocate 成功，随后 mmap 的 MAP_SHARED 请求返回 ENOSYS。重定向的诊断流报告 `could not map shared memory segment`。下一步实现文件共享映射，验证 fork、关闭和解除链接后的行为，再重跑对照。
 
-[镜像层测试](internal/oci/layer_test.go)要求拒绝带 setuid 或 setgid 位的普通文件。保留这项回归覆盖，验证能否保留未使用文件的元数据，同时阻止通过入口程序、解释器、execve、硬链接和可执行映射运行这些文件。随后重试同一拉取。归档条目数也超过当前上限。另一次离线加载 Adminer 遇到 `unsupported image user "adminer"`，Windows 尚未执行到这次拉取。
+运行 `gh workflow run postgres-adminer.yml --ref main` 发起[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)使用上游原版 Compose 文件和固定清单的 PostgreSQL 19.0、Adminer 6.3.2。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后建立新会话读回数据。
 
-用 `gh workflow run postgres-adminer.yml --ref main` 触发[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)校验上游文件，将固定镜像拉入空镜像库，再用 Compose 启动项目。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后，在新会话读回记录。
+[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532) 在 `docker compose restart db` 前后都读到 `lxnt-adminer-19-restart`。容器 ID 不变，启动时间变化。服务日志、匿名卷清理和端口复用检查均通过。Windows 尚未达到数据库就绪、Adminer 登录和重启读回步骤。
 
-[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532)核实了固定镜像和回环端口绑定，完成 PostgreSQL 初始化，在 `docker compose restart db` 前后均通过 Adminer 读回 `lxnt-adminer-19-restart`。容器 ID 相同，启动时间变化。两项服务日志、含匿名卷的清理和端口复用检查均通过。容器替换与崩溃恢复尚未验证。
+Windows x64 上的 LXNT Go 解释器以普通账户运行（`elevated=false Users=true Administrators=false`）。Docker CLI 27.5.1 和 Compose 2.40.1 从[拒绝 usr/bin/chage](https://github.com/Sanjeever/lxnt/actions/runs/50451369159) 推进到两个镜像都能拉取、打标签、检查和启动。set-ID 文件保留元数据并禁止执行。检查确认重启策略、数据库环境、私有 128 MiB /dev/shm、/var/lib/postgresql 上的[匿名卷](https://github.com/Sanjeever/lxnt/actions/runs/50486920347)和回环端口映射。管道所有者显式授权 POSTGRES_PASSWORD 和固定 Adminer 清单的端口转发。
 
-[Windows 默认预算](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666502621)在解压量达到 48 MiB 上限时停止。启用 `--large-images` 后，[下一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50451124999)推进到第 0 层显式根目录。macOS arm64 实测固定 PostgreSQL 镜像的 12 层共 179,136,157 字节，解压后 509,630,464 字节，含 11,251 个 tar 条目。本地实验保留全部解压层时，峰值常驻内存为 1.43 GiB。逐层处理、完成相同的 12 层 DiffID 校验并保留首个 tar 错误时，峰值为 190 MiB。数据来自离线导入失败路径，未计入数据库运行开销。
+initdb 完成目录设置并选用 POSIX 后遇到 [PSUBQ 错误](https://github.com/Sanjeever/lxnt/actions/runs/50494515446)。[中间一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50494817384)提前停在 `modified guest signal context is unsupported`，[下一次](https://github.com/Sanjeever/lxnt/actions/runs/50495247711)未复现。若再次出现，跟踪 ucontext 中变化的字段。PHP 通过 OPcache 加锁后报告 `Failed to listen on [::]:8080 (reason: php_network_getaddresses: getaddrinfo for :: failed: Name has no usable address)`。本地跟踪显示 socket(AF_INET6, SOCK_DGRAM, 0) 返回 EAFNOSUPPORT。宿主入口保持为 IPv4 回环地址。
+
+对照使用显式选项。[默认拉取](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666502621)停在 48 MiB 展开上限。固定数据库镜像需要 `--large-images`，存储 179,136,157 字节，展开 509,630,464 字节，导入 10,469 个条目。基线特性位相同时，glibc 对默认 CPU 厂商只查询叶 0，随后[拒绝指令集](https://github.com/Sanjeever/lxnt/actions/runs/50483777457)。指定 `--cpu-vendor intel` 后查询叶 1 并继续。[第 17 次 fork](https://github.com/Sanjeever/lxnt/actions/runs/50490170748) 返回 EAGAIN。使用 `--forks 32` 后，本地在 20 次 fork 后执行到 ls，同时最多三个进程，RSS 峰值 680,673,280 字节。同时存活的后代仍限 16 个。
+
+首次 postgres 检查在已用 62,148,608 字节动态内存时申请 21,045,248 字节共享内存。PHP 在已用 24,158,208 字节时申请 134,217,728 字节。两者都超过 64 MiB。对照按地址空间指定 `--dynamic-mib 192`。在 macOS arm64 上分别启动，64 MiB 时 PostgreSQL 和 Adminer 的 RSS 峰值分别为 836,206,592 和 362,807,296 字节，192 MiB 时为 1,016,381,440 和 389,365,760 字节。各次运行使用全新来宾进程树和相同的固定镜像层，停止位置不同。
 
 ## 已验证
 
