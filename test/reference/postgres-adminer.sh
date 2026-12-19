@@ -65,6 +65,11 @@ db=$("${project[@]}" ps -q db)
 web=$("${project[@]}" ps -q adminer)
 test -n "$db"
 test -n "$web"
+if [[ $1 == linux ]]; then
+  web_pid=$(docker inspect -f '{{.State.Pid}}' "$web")
+  echo "Adminer process credentials on the disposable Linux engine"
+  grep -E '^(Uid|Gid|Groups):' "/proc/$web_pid/status"
+fi
 docker inspect "$db" "$web" | jq -e \
   --arg db "$(docker image inspect -f '{{.Id}}' "$postgres")" \
   --arg web "$(docker image inspect -f '{{.Id}}' "$adminer")" '

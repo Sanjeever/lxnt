@@ -6,6 +6,8 @@
 
 ### Added
 
+- Resolve named guest users from the image's own account files for Docker Hub pulls and `run --image-user`.
+
 - Use `docker tag <name>@sha256:<digest> <name>` after a pull to select that repository's local `latest` image for inspection and container creation in the same pipe session.
 
 - Pull Docker Hub images containing setuid or setgid regular files. They retain their guest metadata and remain unavailable for execution, executable mappings and mount replacement.

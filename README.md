@@ -45,7 +45,7 @@ Use `exec --publish 0:16379` to map guest port 16379 to a free host port on 127.
 
 ## Run the local OCI example
 
-`run` defaults to guest 1000:1000. Use `--image-user` to follow the image user for trusted layouts. An empty user, `0` or `0:0` selects guest 0:0. The other supported values are `1000` and `1000:1000`. This affects guest permission checks. Host privileges and read-only snapshots stay unchanged.
+`run` defaults to guest 1000:1000. Use `--image-user` to follow the image user for trusted layouts. An empty user, `0` or `0:0` selects guest 0:0. Both `1000` and `1000:1000` select 1000:1000. For a bare username, LXNT resolves the UID, primary GID and supplementary groups from the merged image's `/etc/passwd` and `/etc/group`. Both must be regular files of at most 1 MiB each. This affects guest permission checks. Host privileges and read-only snapshots stay unchanged.
 
 After extracting the reference above, run this trusted two-layer Linux amd64 image. Each invocation prints `OK` and exits 28. See [layout limits](docs/architecture.md#local-oci-images).
 

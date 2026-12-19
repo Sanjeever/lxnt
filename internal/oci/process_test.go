@@ -103,6 +103,47 @@ func TestImageWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestNamedImageUser(t *testing.T) {
+	base := treeLayer(t,
+		tar.Header{Name: "etc/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "work/", Typeflag: tar.TypeDir, Mode: 0700, Uid: 100},
+		tar.Header{Name: "work/app", Mode: 0050, Gid: 101, Size: 3},
+		tar.Header{Name: "work/helper", Mode: 0050, Gid: 77, Size: 3},
+	)
+	const account = "worker:x:100:101::/home/worker:/sbin/nologin\n"
+	accounts := func(passwd, group string) []byte {
+		return layer(t, entry{"etc/passwd", passwd, 0644}, entry{"etc/group", group, 0644})
+	}
+	img := image{config: v1.ImageConfig{User: "worker", WorkingDir: "/work", Cmd: []string{"./app"}},
+		layers: [][]byte{base, accounts("worker:x:0:0::/:/bin/sh\n", ""), accounts(account, "staff:x:77:other,worker\n")}}
+	if _, err := img.process(); err == nil {
+		t.Fatal("used named user without image-user")
+	}
+	opts := Options{ImageUser: true}
+	p, err := img.processWith(opts)
+	if err != nil || p.Identity.UID != 100 || p.Identity.GID != 101 || string(p.ELF) != "elf" {
+		t.Fatalf("named user: %+v %v", p, err)
+	}
+	if _, err := p.Identity.Executable(p.CWD, p.Files, "./helper"); err != nil {
+		t.Fatalf("supplementary group: %v", err)
+	}
+	img.config.WorkingDir, img.config.Cmd = "/", []string{"/public"}
+	public := layer(t, entry{"public", "elf", 0755})
+	for _, bad := range [][]byte{
+		accounts("other:x:1:1::/:/bin/sh\n", ""),
+		accounts(account+account, ""),
+		accounts("worker:x:bad:101::/:/bin/sh", ""),
+		accounts("worker:x:1:4294967295::/:/bin/sh", ""),
+		accounts(account, "staff:x:-1:worker"),
+		treeLayer(t, tar.Header{Name: "etc/passwd", Typeflag: tar.TypeSymlink, Linkname: "/etc/other"}),
+	} {
+		img.layers = [][]byte{base, public, bad}
+		if _, err := img.processWith(opts); err == nil {
+			t.Fatal("accepted invalid image account")
+		}
+	}
+}
+
 func TestImageVolume(t *testing.T) {
 	img := image{layers: [][]byte{treeLayer(t,
 		tar.Header{Name: "app", Mode: 0755, Size: 3},

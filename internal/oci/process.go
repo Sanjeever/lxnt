@@ -63,6 +63,12 @@ func (img *image) prepare(opts Options, tree *layerTree, size int64) (*Process, 
 	case opts.ImageUser && (c.User == "" || c.User == "0" || c.User == "0:0"):
 		user = linux.Owner{}
 	case c.User == "" || c.User == "1000" || c.User == "1000:1000":
+	case opts.ImageUser && accountName.MatchString(c.User):
+		resolved, err := tree.namedUser(c.User)
+		if err != nil {
+			return nil, fmt.Errorf("resolve image user %q: %w", c.User, err)
+		}
+		user = resolved
 	default:
 		return nil, fmt.Errorf("unsupported image user %q", c.User)
 	}

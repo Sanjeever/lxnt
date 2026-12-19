@@ -5,6 +5,14 @@ import (
 	"slices"
 )
 
+// WithGroups 为镜像初始身份建立独立的有序附加组表。
+func (user Owner) WithGroups(groups []uint32) Owner {
+	list := slices.Clone(groups)
+	slices.Sort(list)
+	user.groups = &list
+	return user
+}
+
 func (user Owner) inGroup(id uint32) bool {
 	if user.GID == id {
 		return true
