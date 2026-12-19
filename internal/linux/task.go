@@ -40,6 +40,7 @@ const (
 	sysShmctl        = 31
 	sysDup           = 32
 	sysDup2          = 33
+	sysSetitimer     = 38
 	sysGetpid        = 39
 	sysSendfile      = 40
 	sysSocket        = 41
@@ -189,6 +190,7 @@ type Task struct {
 	children     []childExit                            // 未回收的直接子进程及其状态
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
 	inbox        *signalQueue                           // 本进程的待处理信号
+	alarm        time.Time                              // 单次 ITIMER_REAL 截止时间，fork 不继承
 	Signals      <-chan int                             // 服务控制端向来宾 PID 1 提交的信号
 	RunChild     func(*Task) (uint8, error)             // 将子进程交给运行器
 	ReplaceImage func([]byte, []string, []string) error // 加载 execve 的新程序、参数和环境
@@ -415,6 +417,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysTime:
 		complete(r, t.wallTime(c.args[0], false))
+	case sysSetitimer:
+		complete(r, t.setitimer(int32(c.args[0]), c.args[1], c.args[2]))
 	case sysGettimeofday:
 		if c.args[1] != 0 {
 			complete(r, enosys)

@@ -1,0 +1,83 @@
+package linux
+
+import (
+	"encoding/binary"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
+)
+
+func TestRealTimer(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	call := func(which, set, old uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 38, cpu.RDI: which, cpu.RSI: set, cpu.RDX: old}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want {
+			t.Fatalf("setitimer(%d, %d, %d) = %d %v", which, set, old, int64(r[cpu.RAX]), err)
+		}
+	}
+	le := binary.LittleEndian
+	le.PutUint64(mem[32:], 10)
+	call(0, 16, 64, 0)
+	if le.Uint64(mem[80:]) != 0 {
+		t.Fatal("new process had a timer")
+	}
+	call(3, 16, 0, einval)
+	call(1, 16, 0, enosys)
+	call(0, 120, 0, efault)
+	le.PutUint64(mem[40:], 1000000)
+	call(0, 16, 0, einval)
+	le.PutUint64(mem[32:], 30)
+	le.PutUint64(mem[40:], 1)
+	call(0, 16, 0, enosys)
+	le.PutUint64(mem[32:], 10)
+	le.PutUint64(mem[40:], 0)
+	le.PutUint64(mem[16:], 1)
+	call(0, 16, 0, enosys)
+	le.PutUint64(mem[16:], 0)
+	call(0, 0, 64, 0)
+	if sec := le.Uint64(mem[80:]); sec < 8 || sec > 10 || le.Uint64(mem[88:]) >= 1000000 {
+		t.Fatal("invalid remaining time")
+	}
+	call(0, 16, 120, efault)
+	call(0, 0, 64, 0)
+	if le.Uint64(mem[80:]) == 0 {
+		t.Fatal("bad old_value prevented timer update")
+	}
+	call(0, 0, 64, 0)
+	if le.Uint64(mem[80:]) != 0 || le.Uint64(mem[88:]) != 0 {
+		t.Fatal("disarm")
+	}
+}
+
+func TestRealTimerSignal(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[13] = signalAction{handler: 256}
+	binary.LittleEndian.PutUint64(mem[32:], 10)
+	r := cpu.Registers{cpu.RAX: 38, cpu.RSI: 16}
+	if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 0 {
+		t.Fatalf("arm: %d %v", r[cpu.RAX], err)
+	}
+	task.RunChild = func(c *Task) (uint8, error) {
+		if !c.alarm.IsZero() {
+			t.Fatal("child inherited timer")
+		}
+		return 0, nil
+	}
+	if _, err := task.fork(); err != nil {
+		t.Fatal(err)
+	}
+	task.suspended = true
+	task.trackWait()
+	if id, until, err := task.PollThread(); err != nil || id != 0 || until.IsZero() || until != task.alarm {
+		t.Fatalf("timer deadline: %d %v %v", id, until, err)
+	}
+	task.alarm = time.Now().Add(-time.Second)
+	if id, _, err := task.PollThread(); err != nil || id != task.tid || task.nextSignal(task.thread) != 14 || !task.alarm.IsZero() {
+		t.Fatalf("alarm delivery: %d %v", id, err)
+	}
+}

@@ -102,7 +102,11 @@ func (t *Task) trackWait() {
 
 // PollThread 不阻塞宿主。返回 0 表示本进程暂时没有可运行的线程。
 func (t *Task) PollThread() (int32, time.Time, error) {
-	var until time.Time
+	if t.AlarmArmed() && !time.Now().Before(t.alarm) {
+		t.alarm = time.Time{}
+		t.queueSignal(14, signalInfo{code: 128}) // SIGALRM, SI_KERNEL
+	}
+	until := t.alarm
 	if t.setChildTID != 0 {
 		// 运行器已复制地址空间。必须在子进程第一次返回用户态之前写入。
 		var b [4]byte

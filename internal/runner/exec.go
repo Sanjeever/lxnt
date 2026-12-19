@@ -293,7 +293,7 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 			return 0, false, err
 		}
 		var err error
-		if task.Threaded() || task.Stop != nil {
+		if task.Threaded() || task.Stop != nil || task.AlarmArmed() {
 			err = c.RunSlice()
 		} else {
 			err = c.Run()
