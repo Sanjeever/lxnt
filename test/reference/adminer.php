@@ -40,7 +40,7 @@ function token(DOMXPath $page): string {
 }
 
 $login = page('');
-$sql = '?pgsql=db&username=postgres&db=postgres&sql=';
+$sql = '?pgsql=db&username=postgres&db=postgres&ns=public&sql=';
 // 登录请求会重定向到数据库首页。只访问已知的本地 SQL 表单。
 curl_setopt($client, CURLOPT_POSTFIELDS, http_build_query([
     'token' => token($login),
