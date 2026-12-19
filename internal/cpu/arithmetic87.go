@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"math/bits"
 
 	"golang.org/x/arch/x86/x86asm"
 )
@@ -70,6 +71,56 @@ func (c *CPU) storeInteger(addr uint64) error {
 	return nil
 }
 
+func (c *CPU) floatStatus() uint16 {
+	return uint16((8-c.depth)&7)<<11 | c.fpCondition
+}
+
+// 直接对扩展精度有效数做整数除法，避免临近整数商时的二次舍入。
+func (c *CPU) partialRemainder() error {
+	if c.depth < 2 {
+		return errors.New("stack underflow")
+	}
+	x, y := &c.fp[c.depth-1], &c.fp[c.depth-2]
+	le := binary.LittleEndian
+	a, b := le.Uint64(x[:]), le.Uint64(y[:])
+	ex, ey := int(le.Uint16(x[8:])&0x7fff), int(le.Uint16(y[8:])&0x7fff)
+	if ex == 0x7fff || ey == 0x7fff || ex != 0 && a>>63 == 0 || ey != 0 && b>>63 == 0 || b == 0 {
+		return errors.New("unsupported remainder operands")
+	}
+	ax, by := bits.LeadingZeros64(a), bits.LeadingZeros64(b)
+	ex, ey = max(ex, 1)-ax, max(ey, 1)-by
+	if a == 0 || ex < ey {
+		c.fpCondition = 0
+		return nil
+	}
+	a, b = a<<ax, b<<by
+	d := ex - ey
+	shift := d
+	if d >= 64 {
+		// 指数差较大时每步消去 32 至 63 位，置 C2 通知来宾继续。
+		shift = 32 + d%32
+	}
+	q, rem := bits.Div64(a>>(64-shift), a<<shift, b)
+	if d >= 64 {
+		c.fpCondition = 1 << 10
+	} else {
+		c.fpCondition = uint16((q&4)<<6 | (q&2)<<13 | (q&1)<<9)
+	}
+	exp := 0
+	if rem != 0 {
+		n := bits.LeadingZeros64(rem)
+		exp = ex - shift - n
+		rem <<= n
+		if exp <= 0 {
+			rem >>= 1 - exp
+			exp = 0
+		}
+	}
+	le.PutUint64(x[:], rem)
+	le.PutUint16(x[8:], uint16(exp)|le.Uint16(x[8:])&0x8000)
+	return nil
+}
+
 func (c *CPU) floatOp(inst x86asm.Inst, next uint64) error {
 	mem, memory := inst.Args[0].(x86asm.Mem)
 	var addr uint64
@@ -78,6 +129,15 @@ func (c *CPU) floatOp(inst x86asm.Inst, next uint64) error {
 		addr = c.linear(mem, next)
 	}
 	switch inst.Op {
+	case x86asm.FPREM:
+		return c.partialRemainder()
+	case x86asm.FNSTSW:
+		if memory {
+			binary.LittleEndian.PutUint16(b[:], c.floatStatus())
+			return c.mem.Write(addr, b[:2])
+		}
+		c.Regs[RAX] = c.Regs[RAX]&^0xffff | uint64(c.floatStatus())
+		return nil
 	case x86asm.FNSTCW:
 		binary.LittleEndian.PutUint16(b[:], c.control)
 		return c.mem.Write(addr, b[:2])

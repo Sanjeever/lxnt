@@ -8,6 +8,45 @@ import (
 	"testing"
 )
 
+func TestPartialRemainder(t *testing.T) {
+	for _, tc := range []struct {
+		x, y  float64
+		flags uint16
+	}{
+		{17.5, 4, 1 << 8}, {-7, 2, 1<<14 | 1<<9}, {7, -2, 1<<14 | 1<<9},
+		{-14, 2, 1<<14 | 1<<9 | 1<<8}, {1, 4, 0}, {0, 3, 0},
+		{math.Ldexp(1, 127), 3, 1 << 14},
+	} {
+		b := code{0xd9, 0xf8, 0xdf, 0xe0, 0xf6, 0xc4, 4, 0x75, 0xf7, 0x0f, 5}
+		c := New(b, 0, 0, 40)
+		c.Regs[RAX] = 0x12340000
+		c.depth = 2
+		c.fp[0], c.fp[1] = extendDouble(math.Float64bits(tc.y)), extendDouble(math.Float64bits(tc.x))
+		want := extendDouble(math.Float64bits(math.Mod(tc.x, tc.y)))
+		if err := c.Run(); err != nil || c.depth != 2 || c.fp[1] != want || c.Regs[RAX] != 0x12343000|uint64(tc.flags) {
+			t.Fatalf("fprem %g/%g: %x want %x status=%x err=%v", tc.x, tc.y, c.fp[1], want, c.Regs[RAX], err)
+		}
+	}
+	c := New(code{0xd9, 0xf8}, 0, 0, 1)
+	c.depth = 2
+	c.fp[0], c.fp[1] = extendDouble(math.Float64bits(3)), extendDouble(math.Float64bits(math.Ldexp(1, 127)))
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.fpCondition&0x400 == 0 {
+		t.Fatalf("expected partial reduction, flags=%x err=%v", c.fpCondition, err)
+	}
+}
+
+func TestRemainderFailures(t *testing.T) {
+	for _, divisor := range []float64{0, math.NaN(), math.Inf(1)} {
+		c := New(code{0xd9, 0xf8}, 0, 0, 1)
+		c.depth, c.fpCondition = 2, 0x400
+		c.fp[0], c.fp[1] = extendDouble(math.Float64bits(divisor)), extendDouble(math.Float64bits(3))
+		before := c.fp
+		if err := c.Run(); err == nil || errors.Is(err, ErrLimit) || c.IP != 0 || c.depth != 2 || c.fp != before || c.fpCondition != 0x400 {
+			t.Fatalf("divisor %g changed state: %v", divisor, err)
+		}
+	}
+}
+
 func TestIntegerRounding(t *testing.T) {
 	for _, tc := range []struct {
 		value   float64

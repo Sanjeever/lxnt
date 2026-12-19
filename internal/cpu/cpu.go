@@ -39,7 +39,8 @@ type Memory interface {
 }
 
 type CPU struct {
-	IntelVendor bool // 通过 CPUID 报告虚拟 Intel 厂商，特性位仍来自解释器
+	IntelVendor bool   // 通过 CPUID 报告虚拟 Intel 厂商，特性位仍来自解释器
+	fpCondition uint16 // x87 状态字的条件位 C0、C1、C2、C3
 
 	Regs     Registers
 	xmm      [16][16]byte
@@ -227,13 +228,13 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 			c.recordFloat(inst, next)
-		case x86asm.FLDZ, x86asm.FLD1, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS,
+		case x86asm.FLDZ, x86asm.FLD1, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS, x86asm.FPREM, x86asm.FNSTSW,
 			x86asm.FCMOVB, x86asm.FCMOVBE, x86asm.FCMOVE, x86asm.FCMOVU, x86asm.FCMOVNB, x86asm.FCMOVNBE, x86asm.FCMOVNE, x86asm.FCMOVNU,
 			x86asm.FADD, x86asm.FADDP, x86asm.FMUL, x86asm.FMULP, x86asm.FSUBP, x86asm.FUCOMI, x86asm.FUCOMIP:
 			if err := c.floatOp(inst, next); err != nil {
 				return fmt.Errorf("x87 %s at %#x: %w", inst.Op, c.IP, err)
 			}
-			if inst.Op != x86asm.FNSTCW && inst.Op != x86asm.FLDCW {
+			if inst.Op != x86asm.FNSTCW && inst.Op != x86asm.FLDCW && inst.Op != x86asm.FNSTSW {
 				c.recordFloat(inst, next)
 			}
 		case x86asm.PREFETCHT0:

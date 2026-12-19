@@ -29,7 +29,7 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 	le := binary.LittleEndian
 	if inst.Op == x86asm.FXSAVE || inst.Op == x86asm.FXSAVE64 {
 		le.PutUint16(b[:], c.control)
-		le.PutUint16(b[2:], uint16((8-c.depth)&7)<<11)
+		le.PutUint16(b[2:], c.floatStatus())
 		b[4] = byte(0xff << (8 - c.depth))
 		if inst.Op == x86asm.FXSAVE64 {
 			le.PutUint64(b[8:], c.fpIP)
@@ -55,11 +55,12 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 	// 仅恢复解释器能表示的连续栈和控制模式。所有检查完成后才修改 CPU。
 	control, status := le.Uint16(b[:]), le.Uint16(b[2:])
 	depth := bits.OnesCount8(b[4])
-	if control != 0x37f && control != 0xf7f || status != uint16((8-depth)&7)<<11 ||
+	if control != 0x37f && control != 0xf7f || status&^0x4700 != uint16((8-depth)&7)<<11 ||
 		b[4] != byte(0xff<<(8-depth)) || le.Uint32(b[24:]) != 0x1f80 {
 		return fmt.Errorf("unsupported floating point state at %#x", addr)
 	}
 	c.control, c.depth = control, depth
+	c.fpCondition = status & 0x4700
 	if inst.Op == x86asm.FXRSTOR64 {
 		c.fpIP, c.fpData = le.Uint64(b[8:]), le.Uint64(b[16:])
 	} else {

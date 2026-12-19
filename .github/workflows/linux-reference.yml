@@ -63,7 +63,7 @@ jobs:
         if: matrix.suite == 'elf'
         run: |
           mkdir .tmp/probes
-          for probe in vfork clone-process denywrite fxstate mmx baseline; do
+          for probe in vfork clone-process denywrite fxstate mmx baseline remainder; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -71,6 +71,7 @@ jobs:
           done
           test "$(wc -c < .tmp/probes/mmx.stdout)" -eq 416
           test "$(wc -c < .tmp/probes/baseline.stdout)" -eq 56
+          test "$(wc -c < .tmp/probes/remainder.stdout)" -eq 24
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.suite == 'elf'
         with:
@@ -158,13 +159,13 @@ jobs:
           if ($LASTEXITCODE) { throw "denywrite exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/fxstate
           if ($LASTEXITCODE) { throw "fxstate exited $LASTEXITCODE" }
-      - name: Compare MMX and x86-64 baseline results byte for byte
+      - name: Compare CPU probe results byte for byte
         shell: bash
         run: |
-          .tmp/lxnt.exe exec .tmp/linux/probes/mmx > .tmp/mmx.stdout
-          cmp .tmp/linux/probes/mmx.stdout .tmp/mmx.stdout
-          .tmp/lxnt.exe exec .tmp/linux/probes/baseline > .tmp/baseline.stdout
-          cmp .tmp/linux/probes/baseline.stdout .tmp/baseline.stdout
+          for probe in mmx baseline remainder; do
+            .tmp/lxnt.exe exec ".tmp/linux/probes/$probe" > ".tmp/$probe.stdout"
+            cmp ".tmp/linux/probes/$probe.stdout" ".tmp/$probe.stdout"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable-test

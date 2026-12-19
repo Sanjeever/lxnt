@@ -45,6 +45,8 @@ Redis 镜像中 `gosu` 的 Go 运行时使用 MOVSS、UCOMISS 和内存 LOCK AND
 
 x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 64、80 位内存或栈寄存器，以及 FXCH 交换。部分有限数加减乘、比较和整数转换使用 64 位有效数。支持的控制字为 0x037f 和 0x0f7f。遇到未支持的运算、无效栈深度或结果越界时停止执行并报告诊断。[Linux 用例](../test/fixtures/float.s)验证超出 binary64 精度范围的整数和两种舍入方式。
 
+[x87 余数探针](../test/reference/probes/remainder.s)在 Linux 对照 FPREM 和 FNSTSW。有限数直接使用扩展精度有效数计算，商的低位写入状态字。指数差达到 64 时设置 C2，来宾须继续执行下一步。除数为零或数值不受支持时停止执行。
+
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTTSD2SI、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。
 
 BT、BTR 和 BTS 支持寄存器操作数和立即数索引的内存操作数，均将选定位复制到 CF。BT 读取后无需写回。BTR 将该位清零，BTS 将该位置一。写回内存失败时保留原标志。

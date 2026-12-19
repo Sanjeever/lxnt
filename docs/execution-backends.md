@@ -47,6 +47,8 @@ The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, 
 
 Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTTSD2SI, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result.
 
+The [x87 remainder probe](../test/reference/probes/remainder.s) checks FPREM and FNSTSW against Linux. Finite operands use the extended significands directly, with quotient bits recorded in the status word. An exponent gap of at least 64 sets C2 and requires another step. Zero divisors and unsupported values stop execution.
+
 BT, BTR and BTS support register operands and immediate bit indices into memory. All three copy the selected bit to CF. BT reads the operand without writing it back. BTR clears the bit and BTS sets it. A failed memory write leaves the flags unchanged.
 
 The interpreter runs guest threads serially and completes each load or store before the next instruction. This satisfies MFENCE ordering. A backend that buffers stores or runs threads in parallel must enforce the barrier separately.
