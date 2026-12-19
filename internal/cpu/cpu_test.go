@@ -174,6 +174,23 @@ func TestEndbr64(t *testing.T) {
 	}
 }
 
+func TestDataPrefixesBeforeREXW(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{
+		0x66, 0x48, 0x8d, 0x3d, 0x17, 0x2c, 1, 0, // lea rdi,[rip+0x12c17]
+		0x66, 0x66, 0x48, 0xe8, 2, 0, 0, 0, // call rel32
+		0x0f, 5, 0xc3,
+	})
+	c := New(b, 0, 64, 4)
+	if err := c.Run(); err != nil || c.IP != 18 || c.Regs[RDI] != 0x12c1f || c.Regs[RSP] != 64 || binary.LittleEndian.Uint64(b[56:]) != 16 {
+		t.Fatalf("prefixed lea and call: ip=%#x rdi=%#x rsp=%#x err=%v", c.IP, c.Regs[RDI], c.Regs[RSP], err)
+	}
+	c = New(code{0x66, 0xe8, 0, 0, 0, 0}, 0, 64, 1)
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+		t.Fatalf("16-bit call: %v", err)
+	}
+}
+
 func TestAddressPrefixCall(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})

@@ -142,6 +142,17 @@ func (c *CPU) runUntil(stop uint64) error {
 			continue
 		}
 		prefix := 0
+		// ELF TLS 重定位序列用 66 填充指令。REX.W 仍选择 64 位 LEA 和近调用。
+		_, direct := inst.Args[0].(x86asm.Rel)
+		if inst.DataSize == 64 && (inst.Op == x86asm.LEA || inst.Op == x86asm.CALL && direct) {
+			i := 0
+			for inst.Prefix[i]&0xff == x86asm.PrefixDataSize {
+				i++
+			}
+			if inst.Prefix[i].IsREX() && inst.Prefix[i]&x86asm.PrefixREXW != 0 {
+				prefix = i
+			}
+		}
 		// 未启用 CET 间接分支跟踪。NOTRACK 只作用于近间接跳转和调用。
 		if inst.Prefix[0]&0xff == x86asm.PrefixDS && (inst.Op == x86asm.JMP || inst.Op == x86asm.CALL) {
 			switch inst.Args[0].(type) {
@@ -175,7 +186,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
-				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
+				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ,
 				x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PCMPGTB, x86asm.PMOVMSKB, x86asm.PADDB, x86asm.PSUBB, x86asm.PMINUB, x86asm.PMAXUB,
 				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 				prefix++
@@ -270,7 +281,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.XORPS, x86asm.ANDPS, x86asm.ANDNPS, x86asm.ORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PSHUFD, x86asm.PSHUFLW, x86asm.SHUFPD, x86asm.SHUFPS, x86asm.CMPSS, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
-			x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD,
+			x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ,
 			x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PCMPGTB, x86asm.PMOVMSKB, x86asm.PADDB, x86asm.PSUBB, x86asm.PMINUB, x86asm.PMAXUB,
 			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PADDQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 			if err := c.vector(inst, next); err != nil {

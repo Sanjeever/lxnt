@@ -64,6 +64,30 @@ func TestMoveHighToLow(t *testing.T) {
 	}
 }
 
+func TestShiftRightQuadwords(t *testing.T) {
+	for _, count := range []uint64{0, 3, 63, 64, 1 << 32} {
+		for _, variable := range []bool{false, true} {
+			if !variable && count > 255 {
+				continue
+			}
+			b := code{0x66, 0x0f, 0x73, 0xd0, byte(count), 0x0f, 5}
+			if variable {
+				b = code{0x66, 0x0f, 0xd3, 0xc1, 0x0f, 5}
+			}
+			c := New(b, 0, 0, 2)
+			le := binary.LittleEndian
+			le.PutUint64(c.xmm[0][:], 0x8000000000000008)
+			le.PutUint64(c.xmm[0][8:], 0x7fffffffffffffff)
+			le.PutUint64(c.xmm[1][:], count)
+			c.xmm[1][15] = 0xff
+			if err := c.Run(); err != nil || le.Uint64(c.xmm[0][:]) != uint64(0x8000000000000008)>>count ||
+				le.Uint64(c.xmm[0][8:]) != uint64(0x7fffffffffffffff)>>count || c.flags != 0x202 {
+				t.Fatalf("psrlq %d: %x %v", count, c.xmm[0], err)
+			}
+		}
+	}
+}
+
 func TestShiftLeftBytes(t *testing.T) {
 	for _, count := range []byte{0, 1, 4, 15, 16, 17, 255} {
 		c := New(code{0x66, 0x0f, 0x73, 0xfa, count, 0x0f, 5}, 0, 0, 2)
