@@ -191,6 +191,23 @@ func TestDataPrefixesBeforeREXW(t *testing.T) {
 	}
 }
 
+func TestAddressPrefixLEA(t *testing.T) {
+	for _, tc := range []struct {
+		code code
+		want uint64
+	}{
+		{code{0x67, 0x8d, 0x51, 0xff}, 0xffffffff},                         // lea edx,[ecx-1]
+		{code{0x67, 0x48, 0x8d, 0x54, 0x81, 0x10}, 12},                     // lea rdx,[ecx+eax*4+16]
+		{code{0x67, 0x48, 0x8d, 0x15, 0xf0, 0xff, 0xff, 0xff}, 0xfffffff8}, // lea rdx,[eip-16]
+	} {
+		c := New(tc.code, 0, 0, 1)
+		c.Regs[RCX], c.Regs[RAX], c.Regs[RDX] = 1<<32, ^uint64(0), ^uint64(0)
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RDX] != tc.want || c.IP != uint64(len(tc.code)) || c.flags != 0x202 {
+			t.Fatalf("lea %x = %#x, want %#x: %v", tc.code, c.Regs[RDX], tc.want, err)
+		}
+	}
+}
+
 func TestAddressPrefixCall(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})

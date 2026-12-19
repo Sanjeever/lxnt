@@ -6,6 +6,8 @@
 
 ### Added
 
+- Execute LEA with a 32-bit address size during PostgreSQL configuration checks.
+
 - Receive pending guest signals through nonblocking signalfd descriptors with poll and level-triggered epoll.
 
 - Execute packed 64-bit logical right shifts and the padded LEA and CALL sequences used during PHP startup.

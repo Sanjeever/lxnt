@@ -35,6 +35,8 @@ Packed integer operations include PAND, PANDN, POR, PADDB, PADDD, PSLLW, PSRLW, 
 
 In 64-bit LEA and direct CALL sequences for thread-local storage, the interpreter accepts operand-size padding before REX.W. Both RIP-relative addressing and the return address include the prefix bytes.
 
+LEA also accepts the address-size override. Base, scaled index and displacement wrap at 32 bits before a 64-bit destination receives the zero-extended result.
+
 The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd) and [MOVHPD](https://www.felixcloutier.com/x86/movhpd). The interpreter transfers eight bytes between memory and the selected half of an XMM register, preserving the other half on loads. PSUBB subtracts each byte independently with wraparound.
 
 Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked memory arithmetic, STD, CLD and REP MOVSD. String operations honor the direction flag. PREFETCHT0 is a hint. XMM support includes MOVHPS, MOVAPD, MOVSD, SHUFPD, XORPD, PADDQ, PCMPEQD, PCMPGTD, CVTSI2SD and DIVSD. Scalar double operations use default rounding. MXCSR control and exception reporting remain unsupported.

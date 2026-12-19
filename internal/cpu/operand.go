@@ -122,6 +122,28 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 		if !ok {
 			return unsupported(c.IP, inst)
 		}
+		if inst.AddrSize == 32 {
+			// 有效地址先在 32 位内回绕，再按目标寄存器宽度写入。
+			addr := uint32(mem.Disp)
+			if mem.Base == x86asm.EIP {
+				addr += uint32(next)
+			} else if mem.Base != 0 {
+				base, ok := c.register(mem.Base)
+				if !ok {
+					return unsupported(c.IP, inst)
+				}
+				addr += uint32(base.read())
+			}
+			if mem.Index != 0 {
+				index, ok := c.register(mem.Index)
+				if !ok {
+					return unsupported(c.IP, inst)
+				}
+				addr += uint32(index.read()) * uint32(mem.Scale)
+			}
+			dst.write(uint64(addr))
+			return nil
+		}
 		dst.write(c.address(mem, next))
 		return nil
 	case x86asm.INC, x86asm.DEC:

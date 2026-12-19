@@ -35,6 +35,8 @@ MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/
 
 在线程局部存储使用的 64 位 LEA 和直接 CALL 序列中，解释器支持 REX.W 前的操作数长度填充前缀。计算 RIP 相对地址和返回地址时均计入前缀字节。
 
+LEA 也支持地址长度前缀。基址、变址乘以比例因子和位移相加后按 32 位回绕，写入 64 位目标时零扩展。
+
 PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd) 和 [MOVHPD](https://www.felixcloutier.com/x86/movhpd)。解释器在内存与 XMM 寄存器指定的半部之间传送 8 字节，加载时保留另一半。PSUBB 逐字节独立相减，结果按 8 位回绕。
 
 Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带 LOCK 的内存算术、STD、CLD 和 REP MOVSD。串操作遵循方向标志。PREFETCHT0 作为预取提示处理。XMM 支持 MOVHPS、MOVAPD、MOVSD、SHUFPD、XORPD、PADDQ、PCMPEQD、PCMPGTD、CVTSI2SD 和 DIVSD。标量双精度运算使用默认舍入方式，尚不支持 MXCSR 控制和异常报告。
