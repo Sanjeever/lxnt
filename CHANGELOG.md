@@ -186,6 +186,8 @@
 
 ### Changed
 
+- Reuse decoded x86 instructions across a guest process tree after checking current execution permissions and instruction bytes.
+
 - Raise the combined expanded OCI layer limit from 32 to 48 MiB. The stored layers remain limited to 32 MiB.
 
 - Raise the default shared instruction budget for `lxnt run` from one million to two million. Use `--instructions 1000000` for the previous limit. The `exec` default remains one million.

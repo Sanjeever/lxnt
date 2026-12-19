@@ -55,6 +55,7 @@ type CPU struct {
 	left     *uint64
 	started  time.Time // 进程树共享的虚拟时间戳计数器起点
 	mem      Memory
+	decoder  *decoder // 同一来宾进程树在调度点交替使用
 }
 
 var ErrLimit = errors.New("instruction limit reached")
@@ -62,14 +63,14 @@ var ErrYield = errors.New("guest thread quantum expired")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
-	c := &CPU{left: &limit, started: time.Now()}
+	c := &CPU{left: &limit, started: time.Now(), decoder: new(decoder)}
 	c.Replace(mem, entry, stack)
 	return c
 }
 
 // Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
 func (c *CPU) Replace(mem Memory, entry, stack uint64) {
-	*c = CPU{IntelVendor: c.IntelVendor, mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started}
+	*c = CPU{IntelVendor: c.IntelVendor, mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started, decoder: c.decoder}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
@@ -108,7 +109,7 @@ func (c *CPU) runUntil(stop uint64) error {
 	for *c.left > stop {
 		*c.left--
 		n, fault := c.mem.Fetch(c.IP, buf[:])
-		inst, err := x86asm.Decode(buf[:n], 64)
+		inst, err := c.decoder.decode(c.IP, buf[:n])
 		if err != nil || inst.Op == 0 {
 			// x86asm v0.20.0 未识别 ENDBR64。来宾未启用 CET，指令不改变寄存器或标志。
 			if n >= 4 && [4]byte(buf[:4]) == [4]byte{0xf3, 0x0f, 0x1e, 0xfa} {
