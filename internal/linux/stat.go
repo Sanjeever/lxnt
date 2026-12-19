@@ -304,6 +304,23 @@ func putTimespec(dst []byte, value time.Time) {
 	binary.LittleEndian.PutUint64(dst[8:], uint64(value.Nanosecond()))
 }
 
+// time 和 gettimeofday 都允许空指针。time 的返回值与写回值须来自同一次采样。
+func (t *Task) wallTime(addr uint64, timeval bool) int64 {
+	now := time.Now()
+	result := now.Unix()
+	var b [16]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(result))
+	size := 8
+	if timeval {
+		result, size = 0, 16
+		binary.LittleEndian.PutUint64(b[8:], uint64(now.Nanosecond()/1000))
+	}
+	if addr != 0 && t.Memory.Write(addr, b[:size]) != nil {
+		return efault
+	}
+	return result
+}
+
 func (t *Task) clockGettime(id int32, addr uint64) int64 {
 	var b [16]byte
 	switch id {

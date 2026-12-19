@@ -87,6 +87,7 @@ In that directory, `open` can reopen the current guest output streams for writin
 | [`epoll_create`, `epoll_create1`, `epoll_ctl`, `epoll_wait`, `epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213, 291, 233, 232, 281 | Level-triggered pipe and stream events and edge-triggered connected streams with 12-byte records and up to 1024 registrations per set. Indefinite waits and timeouts up to 30 seconds yield to runnable threads and processes. Longer timeouts, non-null signal masks and edge triggering on pipes or listeners return ENOSYS. |
 | `getdents64` | 217 | Each open directory enumerates `.`, `..` and its direct children with an independent cursor. |
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
+| [`gettimeofday`, `time`](../test/reference/probes/wall-time.s) | 96, 201 | Read wall time in seconds and microseconds or return whole seconds. Both accept a null result pointer. The timezone pointer must be null. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 | `tgkill` | 234 | Signal a thread in the same guest process. A second pending real-time signal of the same number returns EAGAIN. A caught signal can interrupt a futex wait with EINTR. |

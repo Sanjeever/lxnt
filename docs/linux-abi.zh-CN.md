@@ -87,6 +87,7 @@
 | [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 管道和流套接字支持水平触发，已连接的流套接字还支持边沿触发，每条记录 12 字节，每个事件集最多注册 1024 项。无限期等待和最长 30 秒的定时等待期间可调度其他线程和进程。更长的定时等待、非空信号掩码以及管道和监听套接字的边沿触发返回 ENOSYS。 |
 | `getdents64` | 217 | 每次打开目录时创建独立游标，依次返回 `.`、`..` 和直接子项。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
+| [`gettimeofday`、`time`](../test/reference/probes/wall-time.s) | 96、201 | 以秒和微秒读取实时时钟，或返回整秒数。两者均允许结果指针为空，时区指针须为空。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 | `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |

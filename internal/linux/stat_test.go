@@ -82,6 +82,37 @@ func TestOpenDirectoryNoFollow(t *testing.T) {
 	}
 }
 
+func TestWallTime(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	call := func(nr, addr uint64) int64 {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: addr}
+		if _, exit, err := task.Handle(&r); exit || err != nil {
+			t.Fatalf("syscall %d: %v %v", nr, exit, err)
+		}
+		return int64(r[cpu.RAX])
+	}
+	if call(96, 0) != 0 || call(96, 49) != efault || call(201, 57) != efault {
+		t.Fatal("unexpected null or invalid pointer handling")
+	}
+	start := time.Now().UnixMicro()
+	if got := call(96, 48); got != 0 {
+		t.Fatalf("gettimeofday = %d", got)
+	}
+	sec := int64(binary.LittleEndian.Uint64(mem[48:]))
+	us := int64(binary.LittleEndian.Uint64(mem[56:]))
+	if us < 0 || us >= 1e6 || sec*1e6+us < start || sec*1e6+us > time.Now().UnixMicro() {
+		t.Fatalf("invalid timeval %d %d", sec, us)
+	}
+	for _, addr := range []uint64{0, 56} {
+		got := call(201, addr)
+		if got < sec || got > time.Now().Unix() || addr != 0 && binary.LittleEndian.Uint64(mem[addr:]) != uint64(got) {
+			t.Fatalf("time(%d) = %d", addr, got)
+		}
+	}
+}
+
 func TestGuestRoot(t *testing.T) {
 	mem := make(data, 5000)
 	task := NewTask(mem, io.Discard, io.Discard)

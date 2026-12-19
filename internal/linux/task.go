@@ -66,6 +66,7 @@ const (
 	sysRename        = 82
 	sysMkdir         = 83
 	sysChown         = 92
+	sysGettimeofday  = 96
 	sysGetrlimit     = 97
 	sysGetuid        = 102
 	sysGetgid        = 104
@@ -84,6 +85,7 @@ const (
 	sysGettid        = 186
 	sysFutex         = 202
 	sysEpollCreate   = 213
+	sysTime          = 201
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
 	sysClockGettime  = 228
@@ -363,6 +365,14 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			complete(r, ebadf)
 		default:
 			complete(r, enosys)
+		}
+	case sysTime:
+		complete(r, t.wallTime(c.args[0], false))
+	case sysGettimeofday:
+		if c.args[1] != 0 {
+			complete(r, enosys)
+		} else {
+			complete(r, t.wallTime(c.args[0], true))
 		}
 	case sysClockGettime:
 		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
