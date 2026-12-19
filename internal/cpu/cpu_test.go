@@ -190,6 +190,23 @@ func TestCallStack(t *testing.T) {
 	}
 }
 
+func TestLeave(t *testing.T) {
+	b := make(code, 33)
+	copy(b, code{0xc9, 0x0f, 5})
+	binary.LittleEndian.PutUint64(b[25:], 0x123456789abcdef0)
+	c := New(b, 0, 8, 2)
+	c.Regs[RBP], c.flags = 25, 0x247
+	if err := c.Run(); err != nil || c.Regs[RSP] != 33 || c.Regs[RBP] != 0x123456789abcdef0 || c.flags != 0x247 {
+		t.Fatalf("leave: sp=%x bp=%x flags=%x %v", c.Regs[RSP], c.Regs[RBP], c.flags, err)
+	}
+	c = New(b, 0, 8, 1)
+	c.Regs[RBP] = 26
+	before := c.Regs
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs != before {
+		t.Fatalf("partial leave on stack fault: %v", err)
+	}
+}
+
 func TestStackFaults(t *testing.T) {
 	for _, b := range []code{{0xe8, 0, 0, 0, 0}, {0xc3}, {0x50}, {0x5f}} {
 		c := New(b, 0, 4, 1)

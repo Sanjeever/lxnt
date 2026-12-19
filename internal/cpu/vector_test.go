@@ -49,6 +49,21 @@ func TestMoveHighPackedDouble(t *testing.T) {
 	}
 }
 
+func TestMoveHighToLow(t *testing.T) {
+	for _, modRM := range []byte{0xf3, 0xf6} {
+		c := New(code{0x0f, 0x12, modRM, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[6][:], "0123456789ABCDEF")
+		copy(c.xmm[3][:], "abcdefghijklmnop")
+		want := "ijklmnop89ABCDEF"
+		if modRM == 0xf6 {
+			want = "89ABCDEF89ABCDEF"
+		}
+		if err := c.Run(); err != nil || string(c.xmm[6][:]) != want || string(c.xmm[3][:]) != "abcdefghijklmnop" || c.flags != 0x202 {
+			t.Fatalf("movhlps: xmm6=%x xmm3=%x %v", c.xmm[6], c.xmm[3], err)
+		}
+	}
+}
+
 func TestShiftLeftBytes(t *testing.T) {
 	for _, count := range []byte{0, 1, 4, 15, 16, 17, 255} {
 		c := New(code{0x66, 0x0f, 0x73, 0xfa, count, 0x0f, 5}, 0, 0, 2)

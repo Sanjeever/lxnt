@@ -24,7 +24,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return unsupported(c.IP, inst)
 		}
 		width = 8
-	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MOVHPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
+	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD,
+		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
@@ -39,7 +40,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	case x86asm.Reg:
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			offset := 0
-			if inst.Op == x86asm.MOVHPS || inst.Op == x86asm.MOVHPD {
+			if inst.Op == x86asm.MOVHPS || inst.Op == x86asm.MOVHPD || inst.Op == x86asm.MOVHLPS {
 				offset = 8
 			}
 			copy(value[:width], c.xmm[src-x86asm.X0][offset:])
@@ -94,7 +95,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		switch inst.Op {
 		case x86asm.MOVHPS, x86asm.MOVHPD:
 			copy(reg[8:], value[:8])
-		case x86asm.MOVLPD:
+		case x86asm.MOVLPD, x86asm.MOVHLPS:
 			copy(reg[:8], value[:8])
 		case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 			n := int64(binary.LittleEndian.Uint64(value[:]))

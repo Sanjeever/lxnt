@@ -228,7 +228,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
 			x86asm.MOVSS, x86asm.UCOMISS, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
@@ -348,10 +348,16 @@ func (c *CPU) runUntil(stop uint64) error {
 			if inst.Args[0] != nil {
 				return unsupported(c.IP, inst)
 			}
-			next, err = c.pop()
+			next, err = c.pop(c.Regs[RSP])
 			if err != nil {
 				return err
 			}
+		case x86asm.LEAVE:
+			frame, err := c.pop(c.Regs[RBP])
+			if err != nil {
+				return err
+			}
+			c.Regs[RBP] = frame
 		case x86asm.PUSH:
 			// 源操作数可能使用压栈前的 RSP。
 			value, err := c.readOperand(inst, 0, next)
@@ -366,7 +372,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
 				return unsupported(c.IP, inst)
 			}
-			value, err := c.pop()
+			value, err := c.pop(c.Regs[RSP])
 			if err != nil {
 				return err
 			}
@@ -549,12 +555,12 @@ func (c *CPU) push(value uint64) error {
 	return nil
 }
 
-func (c *CPU) pop() (uint64, error) {
+func (c *CPU) pop(sp uint64) (uint64, error) {
 	var data [8]byte
-	if err := c.mem.Read(c.Regs[RSP], data[:]); err != nil {
+	if err := c.mem.Read(sp, data[:]); err != nil {
 		return 0, fmt.Errorf("stack read at IP %#x: %w", c.IP, err)
 	}
-	c.Regs[RSP] += 8
+	c.Regs[RSP] = sp + 8
 	return binary.LittleEndian.Uint64(data[:]), nil
 }
 
