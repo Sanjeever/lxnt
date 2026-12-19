@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
 type data []byte
@@ -172,6 +173,33 @@ func TestFileMappingArguments(t *testing.T) {
 		if got := task.mmap([6]uint64{0, 4096, tc.prot, tc.flags, tc.fd, tc.offset}); got != tc.want {
 			t.Errorf("%+v: got %d", tc, got)
 		}
+	}
+}
+
+func TestPrivateMappingDenyWrite(t *testing.T) {
+	mem := new(loader.Memory)
+	addr, ok := mem.MapAnonymous(0, 4096, true, true, false)
+	if !ok || mem.Write(addr, []byte("image\x00")) != nil {
+		t.Fatal("map pathname")
+	}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "image", Data: []byte("test")}})
+	if task.open(addr, 0, 0) != 3 {
+		t.Fatal("open image")
+	}
+	base := task.mmap([6]uint64{0, 4096, 3, 0x802, 3})
+	if base < 0 || mem.Write(uint64(base), []byte("copy")) != nil || string(task.Files[0].Data) != "test" {
+		t.Fatalf("private mapping = %d", base)
+	}
+	if got := task.mmap([6]uint64{uint64(base), 4096, 5, 0x812, 3}); got != eacces {
+		t.Fatalf("unauthorized executable mapping = %d", got)
+	}
+	if got := task.mmap([6]uint64{uint64(base), 4096, 1, 0x812, 3}); got != base {
+		t.Fatalf("fixed mapping = %d", got)
+	}
+	var b [4]byte
+	if mem.Read(uint64(base), b[:]) != nil || string(b[:]) != "test" {
+		t.Fatalf("remapped bytes = %q", b)
 	}
 }
 

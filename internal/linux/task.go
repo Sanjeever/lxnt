@@ -510,6 +510,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		private   = 0x02
 		fixed     = 0x10
 		anonymous = 0x20
+		denyWrite = 0x800 // 现代 Linux 忽略动态加载器传入的 MAP_DENYWRITE。
 	)
 	addr, size, prot, flags := args[0], args[1], args[2], args[3]
 	if size == 0 || args[5]%4096 != 0 || flags&fixed != 0 && addr%4096 != 0 {
@@ -532,7 +533,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		if entry.flags&3 == 1 || prot&4 != 0 && !f.canExecute(t.Identity()) {
 			return eacces
 		}
-		if flags&^fixed != private || prot&^7 != 0 || f.Created || f.Source != nil {
+		if flags&^(fixed|denyWrite) != private || prot&^7 != 0 || f.Created || f.Source != nil {
 			return enosys
 		}
 		data := f.Data[min(args[5], uint64(len(f.Data))):]

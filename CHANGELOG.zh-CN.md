@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持 glibc 动态加载器在私有文件映射中使用旧标志 MAP_DENYWRITE。
+
 - 支持单线程来宾调用 `vfork`。Shell 可启动子进程，父进程等待子进程成功执行 exec 或退出。
 
 - 解释器支持 PostgreSQL 镜像动态加载器使用的 MOVLPD、MOVHPD、PSLLDQ、PSUBB、LEAVE 和 MOVHLPS 指令。

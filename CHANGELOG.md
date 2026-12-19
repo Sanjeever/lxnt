@@ -6,6 +6,8 @@
 
 ### Added
 
+- Accept the legacy MAP_DENYWRITE flag on private file mappings used by the glibc dynamic loader.
+
 - Support single-threaded `vfork` so guest shells can launch commands while the parent waits for exec or exit.
 
 - Support the MOVLPD, MOVHPD, PSLLDQ, PSUBB, LEAVE and MOVHLPS instructions used by the PostgreSQL image's dynamic loader.
