@@ -6,6 +6,8 @@
 
 ### Added
 
+- Reserve space with fallocate in guest-created files, including PostgreSQL shared memory files under /dev/shm.
+
 - Use process-owned byte-range locks on guest-created files, including the unlinked OPcache lock file.
 
 - Share small System V memory segments between processes in the same guest invocation, including the control segment used by PostgreSQL.

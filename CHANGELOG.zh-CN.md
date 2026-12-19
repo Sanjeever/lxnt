@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持用 fallocate 为来宾创建的文件预留空间，包括 PostgreSQL 在 /dev/shm 下的共享内存文件。
+
 - 来宾创建的文件支持进程持有的字节范围锁，包括已解除链接的 OPcache 锁文件。
 
 - 支持同次运行的来宾进程共享小型 System V 内存段，包括 PostgreSQL 所用的控制段。

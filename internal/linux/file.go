@@ -467,6 +467,45 @@ func (t *Task) positionedFile(fd uint32, offset uint64) (*openFile, int64) {
 	}
 }
 
+func (t *Task) fallocate(fd, mode uint32, offset, length int64) int64 {
+	if t.descriptor(fd) == closedFD {
+		return ebadf
+	}
+	if offset < 0 || length <= 0 {
+		return einval
+	}
+	if mode != 0 {
+		return -95 // EOPNOTSUPP
+	}
+	entry := t.fds[fd]
+	if entry.kind != fileFD {
+		return enosys
+	}
+	if entry.flags&3 == 0 {
+		return ebadf
+	}
+	f := &t.Files[entry.node-1]
+	if !f.Created || f.Directory {
+		return enosys
+	}
+	end := offset + length
+	if end < 0 {
+		return -27 // EFBIG
+	}
+	// 来宾文件没有稀疏区间，已有数据都已计入配额。
+	limit, used := t.quota(f)
+	before := f.charge()
+	if end > int64(before+limit-*used) {
+		return enospc
+	}
+	if growth := int(end) - len(f.Data); growth > 0 {
+		f.Data = append(f.Data, make([]byte, growth)...)
+		*used += f.charge() - before
+		t.FilesChanged = t.FilesChanged || f.Name != ""
+	}
+	return 0
+}
+
 func (t *Task) pwrite(fd uint32, addr, count, offset uint64) int64 {
 	entry, errno := t.positionedFile(fd, offset)
 	if errno != 0 {

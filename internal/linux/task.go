@@ -107,6 +107,7 @@ const (
 	sysNewfstatat    = 262
 	sysFchmodat      = 268
 	sysEpollPwait    = 281
+	sysFallocate     = 285
 	sysAccept4       = 288
 	sysSignalfd4     = 289
 	sysEpollCreate1  = 291
@@ -502,6 +503,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysFsync, sysFdatasync:
 		complete(r, t.syncFile(uint32(c.args[0])))
+	case sysFallocate:
+		complete(r, t.fallocate(uint32(c.args[0]), uint32(c.args[1]), int64(c.args[2]), int64(c.args[3])))
 	case sysIoctl:
 		complete(r, t.ioctl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysOpen:

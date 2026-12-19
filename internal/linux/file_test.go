@@ -347,6 +347,38 @@ func TestLargeGuestTree(t *testing.T) {
 	}
 }
 
+func TestFallocate(t *testing.T) {
+	task := NewTask(data("dev/shm/a\x00out\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}})
+	if err := task.MountSharedMemory(8192); err != nil {
+		t.Fatal(err)
+	}
+	call := func(fd, mode, off, size uint64) int64 {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 285, cpu.RDI: fd, cpu.RSI: mode, cpu.RDX: off, cpu.R10: size}
+		if _, _, err := task.Handle(&r); err != nil {
+			t.Fatal(err)
+		}
+		return int64(r[cpu.RAX])
+	}
+	if task.open(0, 0x42, 0600) != 3 || task.open(0, 0, 0) != 4 || task.open(10, 0x41, 0600) != 5 {
+		t.Fatal("open files")
+	}
+	if call(6, 0, 0, 1) != ebadf || call(4, 0, 0, 1) != ebadf || call(3, 1, 0, 1) != -95 ||
+		call(3, 0, 0, 0) != einval || call(3, 0, ^uint64(0), 1) != einval || call(3, 0, 1, 1<<63-1) != -27 {
+		t.Fatal("invalid fallocate")
+	}
+	if task.pwrite(3, 0, 3, 0) != 3 || call(3, 0, 4095, 2) != 0 || call(3, 0, 0, 2) != 0 ||
+		call(3, 0, 8192, 1) != enospc || call(5, 0, 0, 7) != 0 {
+		t.Fatal("allocation or quota")
+	}
+	b := task.Files[task.fds[4].node-1].Data
+	if len(b) != 4097 || string(b[:3]) != "dev" || !bytes.Equal(b[3:], make([]byte, 4094)) ||
+		task.shmWritten != 8192 || task.written != 7 || task.fds[3].cursor != 0 {
+		t.Fatal("data, accounting or offset changed")
+	}
+}
+
 func TestSharedMemoryFiles(t *testing.T) {
 	mem := data("dev/shm/a\x00dev/shm/b\x00out\x00")
 	files := []File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}}
