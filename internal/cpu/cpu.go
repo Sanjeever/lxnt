@@ -150,7 +150,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
+			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR:
 				prefix++
 			}
 		}
@@ -186,7 +186,9 @@ func (c *CPU) runUntil(stop uint64) error {
 			switch inst.Op {
 			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
-				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV:
+				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV,
+				x86asm.CMOVA, x86asm.CMOVAE, x86asm.CMOVB, x86asm.CMOVBE, x86asm.CMOVE, x86asm.CMOVNE, x86asm.CMOVO, x86asm.CMOVNO,
+				x86asm.CMOVG, x86asm.CMOVGE, x86asm.CMOVL, x86asm.CMOVLE, x86asm.CMOVS, x86asm.CMOVNS, x86asm.CMOVP, x86asm.CMOVNP:
 				prefix++
 			}
 		}
@@ -387,6 +389,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				next += uint64(rel)
 			}
 		case x86asm.CMOVA, x86asm.CMOVAE, x86asm.CMOVB, x86asm.CMOVBE, x86asm.CMOVE, x86asm.CMOVNE,
+			x86asm.CMOVO, x86asm.CMOVNO, x86asm.CMOVP, x86asm.CMOVNP,
 			x86asm.CMOVG, x86asm.CMOVGE, x86asm.CMOVL, x86asm.CMOVLE, x86asm.CMOVS, x86asm.CMOVNS:
 			dst, ok := c.register(inst.Args[0])
 			if !ok {
@@ -419,7 +422,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
-			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
+			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B:
 			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
@@ -450,8 +453,9 @@ func (c *CPU) cpuid() {
 	case 0x80000001:
 		edx = 1 << 29 // Long mode
 	default:
-		// 叶 1 和超出范围的查询均返回最高基本叶，不声明可选扩展。
+		// 叶 1 和超出范围的查询均返回最高基本叶。
 		eax = 6 << 8
+		edx = 1<<8 | 1<<15 // CX8、CMOV
 	}
 	c.Regs[RAX], c.Regs[RBX], c.Regs[RCX], c.Regs[RDX] = uint64(eax), uint64(ebx), uint64(ecx), uint64(edx)
 }
@@ -578,13 +582,13 @@ func (c *CPU) condition(op x86asm.Op) bool {
 	zero, carry := c.flags&zeroFlag != 0, c.flags&1 != 0
 	less := (c.flags&signFlag != 0) != (c.flags&overflowFlag != 0)
 	switch op {
-	case x86asm.JP, x86asm.SETP:
+	case x86asm.JP, x86asm.SETP, x86asm.CMOVP:
 		return c.flags&4 != 0
-	case x86asm.JNP, x86asm.SETNP:
+	case x86asm.JNP, x86asm.SETNP, x86asm.CMOVNP:
 		return c.flags&4 == 0
-	case x86asm.JO, x86asm.SETO:
+	case x86asm.JO, x86asm.SETO, x86asm.CMOVO:
 		return c.flags&overflowFlag != 0
-	case x86asm.JNO:
+	case x86asm.JNO, x86asm.CMOVNO:
 		return c.flags&overflowFlag == 0
 	case x86asm.JE, x86asm.CMOVE, x86asm.SETE:
 		return zero

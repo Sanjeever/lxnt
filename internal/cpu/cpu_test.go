@@ -121,7 +121,7 @@ func TestForkBudget(t *testing.T) {
 func TestCPUID(t *testing.T) {
 	for _, tc := range []struct{ leaf, a, b, c, d uint64 }{
 		{0, 1, 0x544e584c, 0x726f7461, 0x6c756d45},
-		{1, 0x600, 0, 0, 0}, {7, 0x600, 0, 0, 0},
+		{1, 0x600, 0, 0, 0x8100}, {7, 0x600, 0, 0, 0x8100},
 		{0x80000000, 0x80000001, 0, 0, 0}, {0x80000001, 0, 0, 0, 1 << 29},
 	} {
 		c := New(code{0x0f, 0xa2}, 0, 0, 1)
@@ -894,6 +894,58 @@ func TestExchangeMemory(t *testing.T) {
 	c.Regs[RAX] = 4
 	if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != 7 || binary.LittleEndian.Uint64(b[4:]) != 4 {
 		t.Fatalf("xchg [rax], rax: %+v, %x, %v", c, b, err)
+	}
+}
+
+func TestCompareExchange8Bytes(t *testing.T) {
+	const old = 0x12345678fedcba98
+	for _, equal := range []bool{false, true} {
+		for _, locked := range []bool{false, true} {
+			b := code{0x0f, 0xc7, 0x0f, 0x0f, 5}
+			if locked {
+				b = append(code{0xf0}, b...)
+			}
+			b = binary.LittleEndian.AppendUint64(b, old)
+			c := New(b, 0, 0, 2)
+			c.Regs[RDI], c.Regs[RAX], c.Regs[RDX] = uint64(len(b)-8), 0xaaaaaaaafedcba98, 0xbbbbbbbb12345678
+			c.Regs[RBX], c.Regs[RCX], c.flags = 0x1111111122222222, 0x3333333344444444, 0xad7
+			want := c.Regs
+			value, flags := uint64(0x4444444422222222), uint64(0xad7)
+			if !equal {
+				c.Regs[RDX]++
+				want[RAX], want[RDX] = 0xfedcba98, 0x12345678
+				value, flags = old, flags&^zeroFlag
+			}
+			check := New(readOnly{b}, 0, 0, 1)
+			check.Regs, check.flags = c.Regs, c.flags
+			if err := check.Run(); !errors.Is(err, io.ErrClosedPipe) || check.IP != 0 || check.Regs != c.Regs || check.flags != c.flags {
+				t.Fatalf("read-only cmpxchg8b equal=%t: %v", equal, err)
+			}
+			if err := c.Run(); err != nil || c.flags != flags || c.Regs[RAX] != want[RAX] || c.Regs[RDX] != want[RDX] ||
+				binary.LittleEndian.Uint64(b[len(b)-8:]) != value {
+				t.Fatalf("cmpxchg8b equal=%t locked=%t: %x %x %x %v", equal, locked, c.Regs, c.flags, b, err)
+			}
+		}
+	}
+}
+
+func TestConditionalMovesParityAndOverflow(t *testing.T) {
+	for _, tc := range []struct {
+		op     byte
+		mask   uint64
+		invert bool
+	}{{0x40, overflowFlag, false}, {0x41, overflowFlag, true}, {0x4a, 4, false}, {0x4b, 4, true}} {
+		for _, flag := range []uint64{0, tc.mask} {
+			c := New(code{0x66, 0x0f, tc.op, 0xc2, 0x0f, 5}, 0, 0, 2)
+			c.Regs[RAX], c.Regs[RDX], c.flags = 0xabcde123, 0x67890, 0x202|flag
+			want := uint64(0xabcde123)
+			if (flag != 0) != tc.invert {
+				want = 0xabcd7890
+			}
+			if err := c.Run(); err != nil || c.Regs[RAX] != want || c.flags != 0x202|flag {
+				t.Fatalf("cmov %x flags %x: %x %v", tc.op, flag, c.Regs[RAX], err)
+			}
+		}
 	}
 }
 

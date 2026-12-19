@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持 CMPXCHG8B 和全部整数条件传送指令。虚拟 CPU 现向来宾程序报告 CX8 和 CMOV。
+
 - 支持 glibc 动态加载器在私有文件映射中使用旧标志 MAP_DENYWRITE。
 
 - 支持单线程来宾调用 `vfork`。Shell 可启动子进程，父进程等待子进程成功执行 exec 或退出。

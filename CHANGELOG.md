@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support CMPXCHG8B and all integer conditional moves. The virtual CPU now reports CX8 and CMOV to guest programs.
+
 - Accept the legacy MAP_DENYWRITE flag on private file mappings used by the glibc dynamic loader.
 
 - Support single-threaded `vfork` so guest shells can launch commands while the parent waits for exec or exit.

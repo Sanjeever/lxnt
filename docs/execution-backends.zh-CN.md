@@ -23,7 +23,7 @@ BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 �
 
 解释器支持 64 位 LEAVE 和传统编码的 MOVHLPS。栈读取失败时保留 RSP 和 RBP 原值。MOVHLPS 将源寄存器高 64 位复制到目标寄存器低半部，允许源和目标使用同一寄存器。
 
-解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。来宾可查询长模式，无法看到宿主可选扩展。
+解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CPUID 报告虚拟厂商 `LXNTEmulator`，基本叶为 0 至 1，扩展叶至 0x80000001。长模式、CX8 和 CMOV 由解释器提供，与宿主无关。CMPXCHG8B 比较失败时仍检查写权限。整数条件传送的全部 16 种条件均支持 16、32 和 64 位目标。
 
 打包整数运算支持 PAND、POR、PADDD、PSLLW、PSRLW、PSLLD、PSRLD、PSRLDQ、PSLLDQ、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 

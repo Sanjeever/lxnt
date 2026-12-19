@@ -23,7 +23,7 @@ The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit 
 
 The interpreter supports 64-bit LEAVE and legacy MOVHLPS. A failed stack read leaves RSP and RBP unchanged. MOVHLPS copies the source's high 64 bits into the low half of the destination, including when both operands refer to the same register.
 
-The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. PAUSE consumes one instruction without changing flags, registers or the thread quantum. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It identifies long mode without advertising optional host extensions.
+The interpreter accepts address-size-prefixed direct CALL, REP RET and ENDBR64 with indirect branch tracking disabled. PAUSE consumes one instruction without changing flags, registers or the thread quantum. CPUID reports the virtual vendor `LXNTEmulator`, basic leaves 0–1 and extended leaves through 0x80000001. It reports long mode, CX8 and CMOV independently of the host. CMPXCHG8B checks write access even on mismatch. All 16 integer move conditions work with 16-, 32- and 64-bit destinations.
 
 Packed integer operations include PAND, POR, PADDD, PSLLW, PSRLW, PSLLD, PSRLD, PSRLDQ, PSLLDQ, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 

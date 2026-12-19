@@ -79,7 +79,7 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		switch inst.Op {
 		case x86asm.MOV:
 			return c.store(inst, dest, next)
-		case x86asm.CMPXCHG:
+		case x86asm.CMPXCHG, x86asm.CMPXCHG8B:
 			return c.compareExchange(inst, dest, next)
 		case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 			// 寄存器位偏移可以跨越当前内存操作数，不能按立即数取模。
@@ -454,12 +454,22 @@ func (c *CPU) compareExchange(inst x86asm.Inst, dst x86asm.Mem, next uint64) err
 	if err != nil {
 		return err
 	}
-	value, err := c.readOperand(inst, 1, next)
-	if err != nil {
-		return err
+	var value, flags uint64
+	if inst.Op == x86asm.CMPXCHG8B {
+		// 两对寄存器各取低 32 位。与普通 CMPXCHG 不同，只更新 ZF。
+		flags = c.flags &^ zeroFlag
+		if c.Regs[RDX]<<32|uint64(uint32(c.Regs[RAX])) == old {
+			flags |= zeroFlag
+			value = c.Regs[RCX]<<32 | uint64(uint32(c.Regs[RBX]))
+		}
+	} else {
+		value, err = c.readOperand(inst, 1, next)
+		if err != nil {
+			return err
+		}
+		mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
+		_, flags = arithmetic(c.Regs[RAX]&mask, old, mask, false)
 	}
-	mask := ^uint64(0) >> (64 - 8*inst.MemBytes)
-	_, flags := arithmetic(c.Regs[RAX]&mask, old, mask, false)
 	if flags&zeroFlag == 0 {
 		value = old
 	}
@@ -467,7 +477,11 @@ func (c *CPU) compareExchange(inst x86asm.Inst, dst x86asm.Mem, next uint64) err
 		return err
 	}
 	if flags&zeroFlag == 0 {
-		c.Regs[RAX] = old
+		if inst.Op == x86asm.CMPXCHG8B {
+			c.Regs[RDX], c.Regs[RAX] = old>>32, uint64(uint32(old))
+		} else {
+			c.Regs[RAX] = old
+		}
 	}
 	c.flags = flags
 	return nil
