@@ -172,6 +172,14 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			control := byte(inst.Args[2].(x86asm.Imm))
 			copy(reg[:8], reg[(control&1)*8:])
 			copy(reg[8:], value[(control&2)*4:])
+		case x86asm.PSHUFLW:
+			control := byte(inst.Args[2].(x86asm.Imm))
+			copy(reg[8:], value[8:])
+			for i := 0; i < 8; i += 2 {
+				start := (control & 3) * 2
+				copy(reg[i:i+2], value[start:start+2])
+				control >>= 2
+			}
 		case x86asm.PSHUFD, x86asm.SHUFPS:
 			control := byte(inst.Args[2].(x86asm.Imm))
 			left := *reg

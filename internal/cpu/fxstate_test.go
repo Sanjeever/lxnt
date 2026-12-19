@@ -8,6 +8,18 @@ import (
 	"testing"
 )
 
+func TestStoreMXCSR(t *testing.T) {
+	b := code{0x0f, 0xae, 0x1c, 0x24, 0x0f, 5, 0x7a, 0, 0, 0, 0, 0x7b}
+	c := New(b, 0, 7, 2)
+	if err := c.Run(); err != nil || binary.LittleEndian.Uint32(b[7:]) != 0x1f80 || b[6] != 0x7a || b[11] != 0x7b || c.Regs[RSP] != 7 {
+		t.Fatalf("stmxcsr: %x %v", b, err)
+	}
+	c = New(readOnly{b}, 0, 7, 1)
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.IP != 0 {
+		t.Fatalf("read-only stmxcsr: %v", err)
+	}
+}
+
 func TestFXState(t *testing.T) {
 	for _, prefix := range []code{nil, {0x48}} {
 		b := make(code, 32+512)

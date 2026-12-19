@@ -8,6 +8,9 @@ import (
 	"golang.org/x/arch/x86/x86asm"
 )
 
+// 当前 SSE 运算采用默认舍入和异常屏蔽模式，不模拟粘滞异常标志。
+const defaultMXCSR = 0x1f80
+
 func (c *CPU) recordFloat(inst x86asm.Inst, next uint64) {
 	c.fpIP = c.IP
 	if mem, ok := inst.Args[0].(x86asm.Mem); ok {
@@ -22,6 +25,11 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	addr := c.linear(mem, next)
+	if inst.Op == x86asm.STMXCSR {
+		var word [4]byte
+		binary.LittleEndian.PutUint32(word[:], defaultMXCSR)
+		return c.mem.Write(addr, word[:])
+	}
 	if addr%16 != 0 {
 		return fmt.Errorf("unaligned state at %#x", addr)
 	}
@@ -38,7 +46,7 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 			le.PutUint32(b[8:], uint32(c.fpIP))
 			le.PutUint32(b[16:], uint32(c.fpData))
 		}
-		le.PutUint32(b[24:], 0x1f80)
+		le.PutUint32(b[24:], defaultMXCSR)
 		le.PutUint32(b[28:], 0xffbf)
 		// FTW 使用物理寄存器编号，保存槽从逻辑 ST(0) 开始。
 		for i := 0; i < c.depth; i++ {
@@ -56,7 +64,7 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 	control, status := le.Uint16(b[:]), le.Uint16(b[2:])
 	depth := bits.OnesCount8(b[4])
 	if control != 0x37f && control != 0xf7f || status&^0x4700 != uint16((8-depth)&7)<<11 ||
-		b[4] != byte(0xff<<(8-depth)) || le.Uint32(b[24:]) != 0x1f80 {
+		b[4] != byte(0xff<<(8-depth)) || le.Uint32(b[24:]) != defaultMXCSR {
 		return fmt.Errorf("unsupported floating point state at %#x", addr)
 	}
 	c.control, c.depth = control, depth

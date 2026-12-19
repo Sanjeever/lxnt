@@ -428,6 +428,30 @@ func TestSelectPackedSingles(t *testing.T) {
 	}
 }
 
+func TestShuffleLowWords(t *testing.T) {
+	for _, tc := range []struct {
+		imm  byte
+		want string
+	}{
+		{0, "0101010189ABCDEF"}, {0x1b, "6745230189ABCDEF"}, {0xe4, "0123456789ABCDEF"},
+	} {
+		for _, src := range []byte{0xc0, 0x07} {
+			b := make(code, 32)
+			copy(b, code{0xf2, 0x0f, 0x70, src, tc.imm, 0x0f, 5})
+			c := New(b, 0, 0, 2)
+			c.Regs[RDI] = 16
+			if src == 0xc0 {
+				copy(c.xmm[0][:], "0123456789ABCDEF")
+			} else {
+				copy(b[16:], "0123456789ABCDEF")
+			}
+			if err := c.Run(); err != nil || string(c.xmm[0][:]) != tc.want || c.flags != 0x202 {
+				t.Fatalf("pshuflw %x: %q %v", tc.imm, c.xmm[0], err)
+			}
+		}
+	}
+}
+
 func TestShuffleSingles(t *testing.T) {
 	for _, tc := range []struct {
 		modRM, imm byte
