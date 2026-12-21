@@ -472,6 +472,34 @@ func TestScalarSingle(t *testing.T) {
 	}
 }
 
+func TestSquareRootScalarDouble(t *testing.T) {
+	for _, tc := range []struct{ input, want uint64 }{
+		{math.Float64bits(6.25), math.Float64bits(2.5)},
+		{math.Float64bits(2), 0x3ff6a09e667f3bcd},
+		{1 << 63, 1 << 63},
+		{math.Float64bits(-1), 0xfff8000000000000},
+		{0x7ff0000000000042, 0x7ff8000000000042},
+	} {
+		for _, modRM := range []byte{0xc0, 0xc1, 0x07} {
+			mem := make(code, 15)
+			copy(mem, code{0xf2, 0x0f, 0x51, modRM, 0x0f, 5})
+			c := New(mem, 0, 0, 2)
+			c.Regs[RDI], c.flags = 7, 0x247
+			binary.LittleEndian.PutUint64(mem[7:], tc.input)
+			copy(c.xmm[0][8:], "abcdefgh")
+			copy(c.xmm[1][:], mem[7:])
+			if modRM == 0xc0 {
+				copy(c.xmm[0][:], mem[7:])
+			}
+			want := c.xmm
+			binary.LittleEndian.PutUint64(want[0][:], tc.want)
+			if err := c.Run(); err != nil || c.xmm != want || c.flags != 0x247 {
+				t.Fatalf("sqrtsd %x (%x): xmm0=%x flags=%x err=%v", modRM, tc.input, c.xmm[0], c.flags, err)
+			}
+		}
+	}
+}
+
 func TestScalarDoubleMinMax(t *testing.T) {
 	const negativeZero = 1 << 63
 	const signalingNaN = 0x7ff0000000000042

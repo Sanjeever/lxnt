@@ -26,7 +26,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return unsupported(c.IP, inst)
 		}
 		width = 8
-	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD,
+	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
@@ -147,6 +147,19 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			case a == b:
 				c.flags |= zeroFlag
 			}
+		case x86asm.SQRTSD:
+			bits := binary.LittleEndian.Uint64(value[:])
+			x := math.Float64frombits(bits)
+			// 宿主对无效运算产生的 NaN 位模式可能与 x86 不同。
+			switch {
+			case math.IsNaN(x):
+				bits |= 1 << 51
+			case x < 0:
+				bits = 0xfff8000000000000
+			default:
+				bits = math.Float64bits(math.Sqrt(x))
+			}
+			binary.LittleEndian.PutUint64(reg[:], bits)
 		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD:
 			for i := 0; i < width; i += 8 {
 				a := math.Float64frombits(binary.LittleEndian.Uint64(reg[i:]))
