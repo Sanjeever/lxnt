@@ -11,6 +11,7 @@ import (
 )
 
 const pipeCapacity = 64 << 10
+const epipe = -32
 
 const (
 	in      = 0x001 | 0x040
@@ -218,6 +219,9 @@ func (t *Task) writePipe(entry *openFile, vectors []buffer) (int64, error) {
 		return 0, nil
 	}
 	if p.readers == 0 {
+		if t.actions[sigPipe-1].handler == 1 { // SIG_IGN
+			return epipe, nil
+		}
 		return 0, errors.New("guest pipe write requires SIGPIPE delivery")
 	}
 	if free := uint64(pipeCapacity - p.data.Len()); size > free {

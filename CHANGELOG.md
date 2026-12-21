@@ -6,6 +6,8 @@
 
 ### Added
 
+- Return EPIPE to guests that ignore SIGPIPE when writing to a pipe with no readers.
+
 - Execute unsigned byte multiplication with MUL during PostgreSQL initialization.
 
 - Support the scalar double operations MINSD, MAXSD and SQRTSD during PostgreSQL post-bootstrap initialization.

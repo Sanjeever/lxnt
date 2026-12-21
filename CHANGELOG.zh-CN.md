@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 来宾忽略 SIGPIPE 时，向没有读端的管道写入数据会收到 EPIPE。
+
 - 支持 PostgreSQL 初始化使用的无符号字节乘法指令 MUL。
 
 - 支持 PostgreSQL 引导后初始化使用的标量双精度指令 MINSD、MAXSD 和 SQRTSD。

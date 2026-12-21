@@ -14,6 +14,7 @@ const (
 	sigUnblock  = 1
 	sigSetMask  = 2
 	unblockable = 1<<(9-1) | 1<<(19-1) // SIGKILL、SIGSTOP
+	sigPipe     = 13
 	sigIO       = 29
 	sigChild    = 17
 )

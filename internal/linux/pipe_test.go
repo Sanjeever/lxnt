@@ -207,6 +207,27 @@ func TestPipeLifetime(t *testing.T) {
 	}
 }
 
+func TestPipeWriteWithIgnoredSIGPIPE(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	binary.LittleEndian.PutUint64(mem[8:], 1) // SIG_IGN
+	if task.sigaction(13, 8, 0, 8) != 0 || task.pipe(0) != 0 || task.close(3) != 0 {
+		t.Fatal("setup broken pipe")
+	}
+	if n, err := task.write(4, 0, 0); n != 0 || err != nil {
+		t.Fatalf("empty write: %d %v", n, err)
+	}
+	binary.LittleEndian.PutUint64(mem[48:], 1)
+	for _, r := range []cpu.Registers{
+		{cpu.RAX: sysWrite, cpu.RDI: 4, cpu.RSI: 0, cpu.RDX: 1},
+		{cpu.RAX: sysWritev, cpu.RDI: 4, cpu.RSI: 40, cpu.RDX: 1},
+	} {
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != -32 || task.nextSignal(task.thread) != 0 {
+			t.Fatalf("broken pipe: rax=%d exit=%t err=%v", int64(r[cpu.RAX]), exit, err)
+		}
+	}
+}
+
 func TestPipeLimits(t *testing.T) {
 	mem := make(data, pipeCapacity)
 	task := NewTask(mem, io.Discard, io.Discard)
