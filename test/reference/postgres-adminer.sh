@@ -104,11 +104,18 @@ for phase in commit read; do
     test "$(docker inspect -f '{{.State.StartedAt}}' "$db")" != "$before"
     expected=2
   fi
-  for i in {1..90}; do
+  polls=90
+  if [[ $1 == windows && $phase == commit ]]; then polls=180; fi
+  for ((i=1; i<=polls; i++)); do
     "${project[@]}" logs --no-color db > "$out/db.log"
     # 初始化时的临时数据库只监听 Unix 套接字，不能作为应用就绪信号。
     ready=$(awk '/PostgreSQL init process complete/ {init=1} init && /database system is ready to accept connections/ {n++} END {print n+0}' "$out/db.log")
     if [[ $ready == "$expected" ]]; then break; fi
+    if [[ $1 == windows ]] && ((i % 10 == 0)); then
+      state=$(docker inspect -f '{{.State.Status}}' "$db")
+      if ((i == 90)); then echo "Database after 90 checks: $state, ready count $ready"; fi
+      if [[ $state == exited || $state == dead ]]; then break; fi
+    fi
     sleep 1
   done
   if [[ $ready != "$expected" ]]; then cat "$out/db.log"; exit 1; fi
