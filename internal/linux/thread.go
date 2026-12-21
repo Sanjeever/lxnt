@@ -27,6 +27,7 @@ type thread struct {
 	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
 	childWait     *childWait     // 待完成的 wait4 调用
 	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道
+	restartRead   bool           // 信号帧应从被中断的 read 系统调用恢复
 	frame         *signalFrame   // 当前信号处理器的返回状态
 	altStack      alternateStack // 线程专属的备用信号栈
 	suspended     bool           // 正在临时掩码下等待信号
@@ -126,7 +127,7 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 	blocked := false
 	for i := range t.threads {
 		next := t.threads[(start+i)%len(t.threads)]
-		if t.nextSignal(next) != 0 {
+		if sig := t.nextSignal(next); sig != 0 {
 			if next.waiting {
 				next.waiting = false
 				if next.waitRegs != nil {
@@ -143,7 +144,11 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				next.childWait = nil
 			}
 			if p := next.pipeRead; p != nil {
-				complete(p.regs, -4)
+				if t.actions[sig-1].flags&0x10000000 != 0 { // SA_RESTART
+					next.restartRead = true
+				} else {
+					complete(p.regs, -4)
+				}
 				next.pipeRead = nil
 			}
 		} else if next.waiting {

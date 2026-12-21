@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork setsid denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd signal-redirect lockfile shared-segment fallocate shared-file pipe-read pipe-ignored real-timer; do
+          for probe in vfork clone-process clone-vfork setsid denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd signal-redirect lockfile shared-segment fallocate shared-file pipe-read pipe-ignored pipe-restart real-timer; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -187,6 +187,8 @@ jobs:
           if ($LASTEXITCODE) { throw "pipe-read exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/pipe-ignored
           if ($LASTEXITCODE) { throw "pipe-ignored exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/pipe-restart
+          if ($LASTEXITCODE) { throw "pipe-restart exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/real-timer
           if ($LASTEXITCODE) { throw "real-timer exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec --file .tmp/linux/elf/sample.bin .tmp/linux/probes/denywrite

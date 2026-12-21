@@ -65,6 +65,58 @@ func TestChildWaitsForPipeRead(t *testing.T) {
 	resume(0)
 }
 
+func TestRestartPipeReadAfterSignal(t *testing.T) {
+	mem := signalMemory{make(data, 4096)}
+	parent := NewTask(mem, io.Discard, io.Discard)
+	if parent.pipe(0) != 0 {
+		t.Fatal("pipe")
+	}
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) {
+		child = c
+		c.Memory = mem
+		return 0, ErrChildRunning
+	}
+	if _, err := parent.fork(); err != nil || child.close(4) != 0 || parent.close(3) != 0 {
+		t.Fatal("fork and close unused ends")
+	}
+	copy(mem.data[256:], []byte{0x0f, 5})
+	c := cpu.New(mem, 256, 4000, 2)
+	c.Regs[cpu.RDI], c.Regs[cpu.RSI], c.Regs[cpu.RDX] = 3, 32, 8
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := child.Handle(&c.Regs); err != nil || child.pipeRead == nil {
+		t.Fatalf("pipe read did not block: %v", err)
+	}
+	child.actions[13] = signalAction{handler: 512, restorer: 768, flags: 0x14000004}
+	child.QueueSignal(14)
+	if tid, _, err := child.PollThread(); err != nil || tid != child.pid {
+		t.Fatalf("signal wake: tid=%d err=%v", tid, err)
+	}
+	if err := child.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	uc := mem.data[c.Regs[cpu.RDX]:]
+	if binary.LittleEndian.Uint64(uc[168:]) != 256 || binary.LittleEndian.Uint64(uc[144:]) != sysRead {
+		t.Fatal("signal frame did not point back to read")
+	}
+	copy(mem.data[16:], "data")
+	if n, err := parent.write(4, 16, 4); err != nil || n != 4 {
+		t.Fatalf("writer: %d %v", n, err)
+	}
+	c.Regs[cpu.RSP] += 8
+	if err := child.sigreturn(&c.Regs); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Run(); err != nil || c.IP != 258 || c.Remaining() != 0 {
+		t.Fatalf("restart: ip=%d err=%v", c.IP, err)
+	}
+	if _, _, err := child.Handle(&c.Regs); err != nil || c.Regs[cpu.RAX] != 4 || string(mem.data[32:36]) != "data" {
+		t.Fatalf("read after restart: %d %v", c.Regs[cpu.RAX], err)
+	}
+}
+
 func TestReopenGuestPipe(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

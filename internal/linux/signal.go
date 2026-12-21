@@ -269,7 +269,12 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		cpu.RDI, cpu.RSI, cpu.RBP, cpu.RBX, cpu.RDX, cpu.RAX, cpu.RCX, cpu.RSP} {
 		le.PutUint64(sc[i*8:], c.Regs[r])
 	}
-	le.PutUint64(sc[128:], c.IP)
+	ip := c.IP
+	if t.restartRead {
+		// 阻塞前尚未写回 RAX，返回后重新执行两字节的 SYSCALL，重新检查描述符。
+		ip -= 2
+	}
+	le.PutUint64(sc[128:], ip)
 	le.PutUint64(sc[136:], c.Flags())
 	le.PutUint16(sc[144:], 0x33)
 	le.PutUint16(sc[150:], 0x2b)
@@ -289,6 +294,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}
 	t.frame = &signalFrame{stack: t.altStack, active: c, saved: *c, mask: mask, addr: sp + 8, context: [304]byte(uc)}
+	t.restartRead = false
 	q.pending &^= 1 << (sig - 1)
 	t.suspended = false
 	t.blocked |= a.mask

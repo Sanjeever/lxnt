@@ -6,11 +6,13 @@
 
 ## 从这里接续
 
-在 `d62e3e8` 上，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50501229689) 输出 `running bootstrap script ... ok`，进入引导后初始化。[上一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50500824128)无法启用 10 秒 SIGALRM 计时器。[计时器探针已在 Linux 和 Windows 通过](https://github.com/Sanjeever/lxnt/actions/runs/50501229075)，postgres --single 现停在 `guest child 39: instruction limit reached at 0x7fffff893d38`，预算为八亿条指令。Adminer 仍无法监听 [::]:8080。
+[Windows 在 `d5dfeb4` 上](https://github.com/Sanjeever/lxnt/actions/runs/50721785214)完成引导后初始化，输出 `syncing data to disk ... ok`。随后临时服务器启动失败，报 `pg_ctl: could not start server due to setsid() failure: Function not implemented`。后续重启提示数据目录权限不足。[Windows 在 `0bc5e06` 上](https://github.com/Sanjeever/lxnt/actions/runs/50723045873)开始启动 PostgreSQL 19.0，报 `FATAL: could not write lock file "/var/run/postgresql/.s.PGSQL.5432.lock": Function not implemented`。接续时先核对推送 CI 及 pipe-restart 探针，再运行原项目，跟踪锁文件操作，尤其是卷外文件同步。数据库就绪、Adminer、重启读回和清理仍待验收。
 
-在 macOS arm64 上单独重放相同 PostgreSQL 镜像，使用全新卷，临时上限为 12 亿条指令。计时器到期后，来宾重新设置计时器。解释器约在第 8.85 亿条指令处遇到 UNPCKLPS。应用 `bd7cf65` 后，同一重放约在第 9.01 亿条指令处停在 `guest child 39: unsupported prefix at 0x7fffffe167b0: PINSRW X0, [RCX], 0x0`。指令字节以 `66 0f c4 01 00` 开头。耗时 62.79 秒，RSS 峰值 1,314,897,920 字节。这次重放使用 Go 解释器，未经过 Compose。
+[另一次 Windows 对照](https://github.com/Sanjeever/lxnt/actions/runs/50722334729)在引导后初始化时报告 `could not write to child process: Broken pipe`。本机 Windows 重放在阻塞读取 8192 字节时暂停至真实计时器到期，复现同一错误。当时管道为空，仍有一个写端，SIGALRM 处置标志为 0x14000004。LXNT 在设置 SA_RESTART 时仍返回 EINTR。解释器现从 read 系统调用恢复，需复测该时序。启动早期另一次信号 23 仅改写 RSP 和 RIP。[信号返回探针](https://github.com/Sanjeever/lxnt/actions/runs/50722334321)已在两端验证跳转。
 
-`bd7cf65` 已通过本地 `./verify.sh`。接续时先用 `gh run list --commit "$(git rev-parse origin/main)"` 检查包含该提交的推送，再运行下方对照。UNPCKLPS 的 Windows 验证待完成。仓库当前八亿条指令的预算会让本地重放在该指令之前停止。下一步在 Windows 建立能覆盖 PINSRW 位置的可比运行，验证插入 16 位内存操作数时保留其他分量。保留原有 SQL、重启和清理检查。
+脚本显式申请 24 亿条指令。此前 Windows 初始化先后耗尽 [8 亿](https://github.com/Sanjeever/lxnt/actions/runs/50710988267)、[12 亿](https://github.com/Sanjeever/lxnt/actions/runs/50715547118)和 [16 亿](https://github.com/Sanjeever/lxnt/actions/runs/50720562808)条指令，可用 `--instructions` 复现。Windows 首次启动最多检查 270 次，并记录原有第 90 和 180 次的状态。Linux 和重启仍检查 90 次。卷内达到 512 项时，[创建 template0](https://github.com/Sanjeever/lxnt/actions/runs/50720741076) 在 base/4/4156 失败，本机跟踪记录到 29,219,481 字节。增加到 1024 项后，[复制 postgres 数据库](https://github.com/Sanjeever/lxnt/actions/runs/50721146121)写入 base/5/1255 时用尽 32 MiB。改用 48 MiB 后，单独重放实际写入超过 4000 万字节，约在第 23.4 亿条指令处到达 pg_ctl。
+
+Windows x64、i5-10400、Go 1.27.5 下交替重放 PostgreSQL，使用全新卷和 2 亿条指令。复用解码结果缓冲区前三次耗时 36.92、34.05 和 35.07 秒，之后为 29.28、31.39 和 28.20 秒。同期另有一次较长重放。该测量覆盖部分引导过程。
 
 运行 `gh workflow run postgres-adminer.yml --ref main` 发起[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)使用上游原版 Compose 文件和固定清单的 PostgreSQL 19.0、Adminer 6.3.2。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后建立新会话读回数据。
 
@@ -18,9 +20,9 @@
 
 Windows x64 上的 LXNT Go 解释器以普通账户运行（`elevated=false Users=true Administrators=false`）。Docker CLI 27.5.1 和 Compose 2.40.1 从[拒绝 usr/bin/chage](https://github.com/Sanjeever/lxnt/actions/runs/50451369159) 推进到两个镜像都能拉取、打标签、检查和启动。set-ID 文件保留元数据并禁止执行。检查确认重启策略、数据库环境、私有 128 MiB /dev/shm、/var/lib/postgresql 上的[匿名卷](https://github.com/Sanjeever/lxnt/actions/runs/50486920347)和回环端口映射。管道所有者显式授权 POSTGRES_PASSWORD 和固定 Adminer 清单的端口转发。
 
-[一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50494817384)报告 `modified guest signal context is unsupported`。本地在 initdb 前也发生过一次。若再次出现，记录来宾信号和 ucontext 中变化的字段。PHP 通过 OPcache 加锁后报告 `Failed to listen on [::]:8080 (reason: php_network_getaddresses: getaddrinfo for :: failed: Name has no usable address)`。本地跟踪显示 socket(AF_INET6, SOCK_DGRAM, 0) 返回 EAFNOSUPPORT。宿主入口保持为 IPv4 回环地址。
+[一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50494817384)报告 `modified guest signal context is unsupported`。本地重放在 initdb 前捕获到信号 23 将 RSP 减 8 并修改 RIP。[信号跳转探针](https://github.com/Sanjeever/lxnt/actions/runs/50722334321)已在两端通过。PHP 通过 OPcache 加锁后报告 `Failed to listen on [::]:8080 (reason: php_network_getaddresses: getaddrinfo for :: failed: Name has no usable address)`。本地跟踪显示 socket(AF_INET6, SOCK_DGRAM, 0) 返回 EAFNOSUPPORT。宿主入口保持为 IPv4 回环地址。
 
-对照显式指定 `--forks 48 --dynamic-mib 224 --writable-mib 32 --volume-entries 512`。在 192 MiB 下，分配 159,858,688 字节共享内存失败。缩小缓冲区重试用完引导前最后两次 fork。在 224 MiB 下，[32 次 fork 的对照](https://github.com/Sanjeever/lxnt/actions/runs/50497250457)运行到 WAL 初始化。延长本地运行后，约用 7.02 亿条指令完成引导，第 33 次 fork 返回 EAGAIN。累计上限改为 48 次后，同时存活的后代仍限 16 个。本地运行到计时器失败时 RSS 峰值为 1,218,347,008 字节。
+对照显式指定 `--forks 48 --dynamic-mib 224 --writable-mib 48 --volume-entries 1024`。在 192 MiB 下，分配 159,858,688 字节共享内存失败。缩小缓冲区重试用完引导前最后两次 fork。在 224 MiB 下，[32 次 fork 的对照](https://github.com/Sanjeever/lxnt/actions/runs/50497250457)运行到 WAL 初始化。延长本地运行后，约用 7.02 亿条指令完成引导，第 33 次 fork 返回 EAGAIN。累计上限改为 48 次后，同时存活的后代仍限 16 个。本地运行到计时器失败时 RSS 峰值为 1,218,347,008 字节。
 
 [支持 pwritev 后](https://github.com/Sanjeever/lxnt/actions/runs/50497500642)，本地首次写入 WAL 段在偏移 16,722,317 字节处耗尽空间，其他文件占 16 MiB 配额中的 54,899 字节。改用 32 MiB 后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50499874546) 在创建 global/2677 时失败。本地跟踪显示卷有 256 个条目、18,994,803 字节，来宾文件表占用 10,731 项，上限 12,288 项。改用 512 项后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50500308359) 遇到 PSUBD。[支持 PSUBD 后](https://github.com/Sanjeever/lxnt/actions/runs/50500510368)耗尽六亿条指令。
 

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Restart a waiting pipe read after a guest signal handler registered with `SA_RESTART` returns.
+
 - Allow a forked guest process to start a new session with `setsid`, as required by PostgreSQL's `pg_ctl`.
 
 - Let guest signal handlers redirect execution by editing the saved stack and instruction pointers.
