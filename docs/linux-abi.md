@@ -102,6 +102,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `getdents64` | 217 | Each open directory enumerates `.`, `..` and its direct children with an independent cursor. |
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | [`gettimeofday`, `time`](../test/reference/probes/wall-time.s) | 96, 201 | Read wall time in seconds and microseconds or return whole seconds. Both accept a null result pointer. The timezone pointer must be null. |
+| [`timer_create`, `timer_settime`, `timer_delete`](../test/reference/probes/real-timer.s) | 222, 223, 226 | One relative CLOCK_BOOTTIME timer per process with SIGEV_THREAD_ID. Expiration queues SI_TIMER and the guest sigval on the selected thread. The maximum delay is 30 seconds or 600 with host cancellation. Fork starts without a timer and exec discards it. Periodic timers and absolute deadlines return ENOSYS. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
 | [`clock_nanosleep`](https://man7.org/linux/man-pages/man2/clock_nanosleep.2.html) | 230 | Relative sleeps up to 30 seconds on CLOCK_REALTIME and CLOCK_MONOTONIC yield to runnable guest tasks. A caught signal interrupts sleep with EINTR and optionally reports the remaining time. Absolute sleeps return ENOSYS. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |

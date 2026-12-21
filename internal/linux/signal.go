@@ -17,6 +17,7 @@ const (
 	sigPipe     = 13
 	sigIO       = 29
 	sigChild    = 17
+	siTimer     = -2
 )
 
 // 异步通知只保留所属进程的信号队列，避免延长整个地址空间的生命周期。
@@ -27,10 +28,12 @@ type signalQueue struct {
 }
 
 type signalInfo struct {
-	code   int32  // siginfo 的信号产生原因
-	pid    int32  // 发送者或已退出子进程的来宾 PID
-	uid    uint32 // 对应进程的来宾用户编号
-	status int32  // SIGCHLD 携带的退出码
+	code    int32  // siginfo 的信号产生原因
+	pid     int32  // 发送者或已退出子进程的来宾 PID
+	uid     uint32 // 对应进程的来宾用户编号
+	status  int32  // SIGCHLD 携带的退出码
+	timerID uint32 // SI_TIMER 的来宾计时器编号
+	value   uint64 // SI_TIMER 的附加值
 }
 
 func (t *Task) QueueSignal(sig int) {
@@ -78,6 +81,18 @@ func (t *Task) kill(pid, sig int32) int64 {
 	return 0
 }
 
+func (t *Task) findThread(tid int32) *thread {
+	if t.tid == tid {
+		return t.thread
+	}
+	for _, th := range t.threads {
+		if th.tid == tid {
+			return th
+		}
+	}
+	return nil
+}
+
 func (t *Task) tgkill(pid, tid, sig int32) int64 {
 	if pid <= 0 || tid <= 0 || sig < 0 || sig > 64 {
 		return einval
@@ -85,16 +100,7 @@ func (t *Task) tgkill(pid, tid, sig int32) int64 {
 	if pid != t.pid {
 		return enosys
 	}
-	target := t.thread
-	if tid != target.tid {
-		target = nil
-		for _, th := range t.threads {
-			if th.tid == tid {
-				target = th
-				break
-			}
-		}
-	}
+	target := t.findThread(tid)
 	if target == nil {
 		return -3
 	}
@@ -287,9 +293,14 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	}
 	source := q.info[sig-1]
 	le.PutUint32(info[8:], uint32(source.code))
-	le.PutUint32(info[16:], uint32(source.pid))
-	le.PutUint32(info[20:], source.uid)
-	le.PutUint32(info[24:], uint32(source.status))
+	if source.code == siTimer {
+		le.PutUint32(info[16:], source.timerID)
+		le.PutUint64(info[24:], source.value)
+	} else {
+		le.PutUint32(info[16:], uint32(source.pid))
+		le.PutUint32(info[20:], source.uid)
+		le.PutUint32(info[24:], uint32(source.status))
+	}
 	if err := t.Memory.Write(sp, raw[:]); err != nil {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}

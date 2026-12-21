@@ -102,6 +102,7 @@
 | `getdents64` | 217 | 每次打开目录时创建独立游标，依次返回 `.`、`..` 和直接子项。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | [`gettimeofday`、`time`](../test/reference/probes/wall-time.s) | 96、201 | 以秒和微秒读取实时时钟，或返回整秒数。两者均允许结果指针为空，时区指针须为空。 |
+| [`timer_create`、`timer_settime`、`timer_delete`](../test/reference/probes/real-timer.s) | 222、223、226 | 每进程支持一个使用 SIGEV_THREAD_ID 的相对 CLOCK_BOOTTIME 计时器。到期时向指定线程投递携带来宾 sigval 的 SI_TIMER 信号。默认最长 30 秒，宿主提供取消通道时最长 600 秒。fork 的子进程不继承，exec 清除计时器。周期计时和绝对截止时间返回 ENOSYS。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
 | [`clock_nanosleep`](https://man7.org/linux/man-pages/man2/clock_nanosleep.2.html) | 230 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 支持最长 30 秒的相对休眠，期间调度其他就绪的来宾任务。捕获信号后返回 EINTR，可按请求写回剩余时间。绝对时间休眠返回 ENOSYS。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |

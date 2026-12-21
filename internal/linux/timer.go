@@ -54,7 +54,104 @@ func (t *Task) interruptSleep(w *sleepWait, left time.Duration) {
 	complete(w.regs, -4) // EINTR，即使设置 SA_RESTART 也不重启休眠。
 }
 
-func (t *Task) AlarmArmed() bool { return !t.alarm.IsZero() }
+func (t *Task) AlarmArmed() bool {
+	return !t.alarm.IsZero() || t.timer != nil && !t.timer.until.IsZero()
+}
+
+// 一个来宾进程可持有一个单次 CLOCK_BOOTTIME 计时器，独立于 ITIMER_REAL。
+type threadTimer struct {
+	id     uint32    // 进程内的计时器编号
+	target *thread   // SIGEV_THREAD_ID 指定的来宾线程
+	sig    int       // 到期信号编号
+	value  uint64    // 交给信号处理器的来宾 sigval
+	until  time.Time // 未启用时为零值
+}
+
+func (t *Task) timerCreate(clock int32, event, out uint64) int64 {
+	if clock != 7 || event == 0 {
+		return enosys
+	}
+	var raw [64]byte
+	if t.Memory.Read(event, raw[:]) != nil {
+		return efault
+	}
+	le := binary.LittleEndian
+	if le.Uint32(raw[12:]) != 4 { // SIGEV_THREAD_ID
+		return enosys
+	}
+	sig := int(le.Uint32(raw[8:]))
+	target := t.findThread(int32(le.Uint32(raw[16:])))
+	if sig < 1 || sig > 64 || target == nil {
+		return einval
+	}
+	if t.timer != nil {
+		return eagain
+	}
+	var id [4]byte
+	le.PutUint32(id[:], t.nextTimer)
+	if t.Memory.Write(out, id[:]) != nil {
+		return efault
+	}
+	t.timer = &threadTimer{id: t.nextTimer, target: target, sig: sig, value: le.Uint64(raw[:])}
+	t.nextTimer++
+	return 0
+}
+
+func (t *Task) timerSettime(id, flags uint32, set, old uint64) int64 {
+	if t.timer == nil || t.timer.id != id {
+		return einval
+	}
+	if flags != 0 {
+		return enosys
+	}
+	var raw [32]byte
+	if set == 0 || t.Memory.Read(set, raw[:]) != nil {
+		return efault
+	}
+	le := binary.LittleEndian
+	sec, ns := le.Uint64(raw[16:]), le.Uint64(raw[24:])
+	if int64(le.Uint64(raw[:])) < 0 || le.Uint64(raw[8:]) >= 1e9 || int64(sec) < 0 || ns >= 1e9 {
+		return einval
+	}
+	limit := uint64(30)
+	if t.Stop != nil {
+		limit = 600
+	}
+	if [16]byte(raw[:16]) != [16]byte{} || sec > limit || sec == limit && ns != 0 {
+		return enosys
+	}
+	now, previous := time.Now(), t.timer.until
+	t.timer.until = time.Time{}
+	if sec != 0 || ns != 0 {
+		t.timer.until = now.Add(time.Duration(sec)*time.Second + time.Duration(ns))
+	}
+	if old != 0 {
+		clear(raw[:])
+		left := max(previous.Sub(now), 0)
+		le.PutUint64(raw[16:], uint64(left/time.Second))
+		le.PutUint64(raw[24:], uint64(left%time.Second))
+		if t.Memory.Write(old, raw[:]) != nil {
+			return efault
+		}
+	}
+	return 0
+}
+
+func (t *Task) expireTimer(timer *threadTimer) {
+	timer.until = time.Time{}
+	th := timer.target
+	if th.exited || t.actions[timer.sig-1].handler == 1 {
+		return
+	}
+	if th.directed == nil {
+		th.directed = &signalQueue{pid: t.pid}
+	}
+	bit := uint64(1) << (timer.sig - 1)
+	if th.directed.pending&bit == 0 {
+		th.directed.info[timer.sig-1] = signalInfo{code: siTimer, timerID: timer.id, value: timer.value}
+		th.directed.pending |= bit
+	}
+}
 
 // 单次 ITIMER_REAL 由调度器投递，不注册宿主信号，也不为每个进程创建定时线程。
 func (t *Task) setitimer(which int32, set, old uint64) int64 {

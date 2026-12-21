@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support the thread-directed one-shot timers PHP uses to limit request execution time.
+
 - Execute memory bit operations with signed register indices, including BTS when setting descriptor bits for `select`.
 
 - Send replies through connected TCP streams with `sendto`, including connections accepted on a forwarded port.

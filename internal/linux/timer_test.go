@@ -9,6 +9,94 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestThreadTimer(t *testing.T) {
+	mem := make(data, 512)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.SpawnThread = func(int32, uint64, uint64) {}
+	if task.clone([6]uint64{0xd0f00, 480}) != 2 {
+		t.Fatal("clone")
+	}
+	call := func(nr, a, b, c, d uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: a, cpu.RSI: b, cpu.RDX: c, cpu.R10: d}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want {
+			t.Fatalf("syscall %d got %d %v, want %d", nr, int64(r[cpu.RAX]), err, want)
+		}
+	}
+	le := binary.LittleEndian
+	le.PutUint64(mem[16:], 0x1234567887654321)
+	mem[24], mem[28], mem[32] = 35, 4, 3
+	call(222, 7, 16, 8, 0, einval)
+	mem[32] = 2
+	call(222, 7, 16, 510, 0, efault)
+	call(222, 7, 16, 8, 0, 0)
+	id := uint64(le.Uint32(mem[8:]))
+	call(222, 7, 16, 8, 0, eagain)
+	call(223, id, 0, 500, 0, efault)
+	le.PutUint64(mem[104:], 1e9)
+	call(223, id, 0, 80, 0, einval)
+	le.PutUint64(mem[104:], 0)
+	le.PutUint64(mem[96:], 600)
+	call(223, id, 0, 80, 0, enosys)
+	task.Stop = make(chan struct{})
+	mem[104] = 1
+	call(223, id, 0, 80, 0, enosys)
+	mem[104] = 0
+	call(223, id, 0, 80, 0, 0)
+	if !task.AlarmArmed() {
+		t.Fatal("timer not armed")
+	}
+	le.PutUint64(mem[96:], 0)
+	call(223, id, 0, 80, 120, 0)
+	if task.AlarmArmed() || le.Uint64(mem[136:]) < 598 || le.Uint64(mem[136:]) > 600 {
+		t.Fatal("disarm or remaining time")
+	}
+	task.actions[34].handler = 256
+	le.PutUint64(mem[104:], 2e6)
+	call(223, id, 0, 80, 0, 0)
+	time.Sleep(2 * time.Millisecond)
+	if tid, _, err := task.PollThread(); err != nil || tid != 2 || task.nextSignal(task.thread) != 35 ||
+		task.nextSignal(task.threads[0]) != 0 || task.AlarmArmed() {
+		t.Fatalf("wrong timer delivery: tid=%d sig=%d armed=%t err=%v", tid, task.nextSignal(task.thread), task.AlarmArmed(), err)
+	}
+	le.PutUint64(mem[160:], 1<<34)
+	if task.signalfd(-1, 160, 8, nonblockFlag) != 3 {
+		t.Fatal("signalfd")
+	}
+	if n, err := task.read(3, 192, 128); n != 128 || err != nil || mem[192] != 35 ||
+		int32(le.Uint32(mem[200:])) != -2 || uint64(le.Uint32(mem[216:])) != id ||
+		le.Uint64(mem[240:]) != le.Uint64(mem[16:]) {
+		t.Fatalf("timer siginfo: %d %v %x", n, err, mem[192:256])
+	}
+	call(226, id, 0, 0, 0, 0)
+	call(226, id, 0, 0, 0, einval)
+	call(223, id, 0, 80, 0, einval)
+}
+
+func TestThreadTimerLifetime(t *testing.T) {
+	mem := make(data, 160)
+	copy(mem, "tool\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "tool", Executable: true}})
+	mem[24], mem[28], mem[32], mem[96] = 36, 4, 1, 3
+	if task.timerCreate(7, 16, 8) != 0 || task.timerSettime(0, 0, 80, 0) != 0 {
+		t.Fatal("create and arm")
+	}
+	task.RunChild = func(child *Task) (uint8, error) {
+		if child.AlarmArmed() || child.timer != nil {
+			t.Fatal("fork inherited timer")
+		}
+		return 0, nil
+	}
+	if pid, err := task.fork(); pid != 2 || err != nil || !task.AlarmArmed() {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	task.ReplaceImage = func([]byte, []string, []string) error { return nil }
+	if task.execve(0, 0, 0) != 0 || task.AlarmArmed() || task.timer != nil {
+		t.Fatal("timer survived exec")
+	}
+}
+
 func TestClockNanosleep(t *testing.T) {
 	mem := make(data, 64)
 	task := NewTask(mem, io.Discard, io.Discard)

@@ -57,6 +57,11 @@ func (t *Task) readSignals(f *openFile, addr, count uint64) int64 {
 		le.PutUint32(record[12:], uint32(info.pid))
 		le.PutUint32(record[16:], info.uid)
 		le.PutUint32(record[40:], uint32(info.status))
+		if info.code == siTimer {
+			le.PutUint32(record[24:], info.timerID)
+			le.PutUint32(record[44:], uint32(info.value))
+			le.PutUint64(record[48:], info.value)
+		}
 		if addr+done < addr || t.Memory.Write(addr+done, record[:]) != nil {
 			if done == 0 {
 				return efault

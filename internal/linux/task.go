@@ -102,6 +102,9 @@ const (
 	sysTime          = 201
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
+	sysTimerCreate   = 222
+	sysTimerSettime  = 223
+	sysTimerDelete   = 226
 	sysClockGettime  = 228
 	sysClockSleep    = 230
 	sysExitGroup     = 231
@@ -198,6 +201,8 @@ type Task struct {
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
 	inbox        *signalQueue                           // 本进程的待处理信号
 	alarm        time.Time                              // 单次 ITIMER_REAL 截止时间，fork 不继承
+	timer        *threadTimer                           // 当前进程的定向通知计时器
+	nextTimer    uint32                                 // 下一个来宾计时器编号
 	Signals      <-chan int                             // 服务控制端向来宾 PID 1 提交的信号
 	RunChild     func(*Task) (uint8, error)             // 将子进程交给运行器
 	ReplaceImage func([]byte, []string, []string) error // 加载 execve 的新程序、参数和环境
@@ -440,6 +445,17 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.wallTime(c.args[0], false))
 	case sysSetitimer:
 		complete(r, t.setitimer(int32(c.args[0]), c.args[1], c.args[2]))
+	case sysTimerCreate:
+		complete(r, t.timerCreate(int32(c.args[0]), c.args[1], c.args[2]))
+	case sysTimerSettime:
+		complete(r, t.timerSettime(uint32(c.args[0]), uint32(c.args[1]), c.args[2], c.args[3]))
+	case sysTimerDelete:
+		if t.timer == nil || t.timer.id != uint32(c.args[0]) {
+			complete(r, einval)
+		} else {
+			t.timer = nil
+			complete(r, 0)
+		}
 	case sysGettimeofday:
 		if c.args[1] != 0 {
 			complete(r, enosys)

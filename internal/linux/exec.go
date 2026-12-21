@@ -70,6 +70,7 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	}
 	// 新映像就绪后才能丢弃旧进程状态。关闭管道端点也必须更新引用计数。
 	t.clearChildTID = 0
+	t.timer = nil
 	t.threads = nil
 	t.frame = nil
 	t.altStack = alternateStack{}
