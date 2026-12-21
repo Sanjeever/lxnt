@@ -16,6 +16,22 @@ func (s *tcpStream) connectedUnix() bool {
 	return s != nil && s.unix != nil && s.rx != nil
 }
 
+func (t *Task) sendUnix(f *openFile, args [6]uint64) (int64, error) {
+	const msgNoSignal = 0x4000
+	flags := uint32(args[3])
+	if f.stream.unix == nil || flags&^msgNoSignal != 0 || args[4] != 0 {
+		return enosys, nil
+	}
+	p := f.stream.tx
+	if p == nil {
+		return enotconn, nil
+	}
+	if (p.writers == 0 || p.readers == 0) && (flags&msgNoSignal != 0 || t.actions[sigPipe-1].handler == 1) {
+		return epipe, nil
+	}
+	return t.writeStream(f, []buffer{{args[1], args[2]}})
+}
+
 func (t *Task) unixPath(addr uint64, size int32) (string, int64) {
 	var raw [110]byte
 	if size < 3 || size > int32(len(raw)) {

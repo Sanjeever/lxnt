@@ -52,6 +52,10 @@ _start:
     syscall
     test %rax, %rax
     jne fail
+    call socket_error
+    test %eax, %eax
+    jne fail
+    movl $110, length(%rip)
     mov %ebx, %edi
     lea peer(%rip), %rsi
     lea length(%rip), %rdx
@@ -72,7 +76,10 @@ _start:
     mov %r12d, %edi
     lea path(%rip), %rsi
     mov $5, %edx
-    mov $1, %eax
+    mov $0x4000, %r10d
+    xor %r8d, %r8d
+    xor %r9d, %r9d
+    mov $44, %eax
     syscall
     cmp $5, %rax
     jne fail
@@ -86,8 +93,51 @@ _start:
     jne fail
     cmpb $108, peer+4(%rip)
     jne fail
+    # 对端关闭时留下未读数据，两个查询应依次得到 ECONNRESET 和 0。
+    mov %r12d, %edi
+    lea path(%rip), %rsi
+    mov $1, %edx
+    mov $1, %eax
+    syscall
+    cmp $1, %rax
+    jne fail
+    mov %r13d, %edi
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    call socket_error
+    cmp $104, %eax
+    jne fail
+    call socket_error
+    test %eax, %eax
+    jne fail
+    mov %r12d, %edi
+    lea path(%rip), %rsi
+    mov $1, %edx
+    mov $0x4000, %r10d
+    xor %r8d, %r8d
+    mov $44, %eax
+    syscall
+    cmp $-32, %rax
+    jne fail
     xor %edi, %edi
     jmp finish
+socket_error:
+    movl $4, length(%rip)
+    mov %r12d, %edi
+    mov $1, %esi
+    mov $4, %edx
+    lea peer(%rip), %r10
+    lea length(%rip), %r8
+    mov $55, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $4, length(%rip)
+    jne fail
+    mov peer(%rip), %eax
+    ret
 fail:
     mov $1, %edi
 finish:

@@ -58,12 +58,13 @@
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。IPv6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 可连接本地监听端或同一私有网络内的通配地址监听端。每个方向缓冲 64 KiB。私有网络连接可立即完成。尚不支持非阻塞回环连接和阻塞式 accept。 |
+| `sendto` | 44 | 通过已连接的 Unix 域流发送数据，目标地址须为空。标志支持 0 和 MSG_NOSIGNAL。使用 MSG_NOSIGNAL 时，对端关闭后发送返回 EPIPE，不投递信号。 |
 | `recvfrom` | 45 | 标志为 0 且不请求源地址时接收流数据，复用 read 的就绪和内存检查。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。[Unix 域流套接字](../test/reference/probes/unix-stream.s)使用来宾进程树共享的临时路径，路径保留到 unlink。尚不支持抽象地址和持久卷内路径。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址。未绑定的 IPv4 流返回 0.0.0.0:0，未命名的 Unix 域流仅返回地址族。未连接时查询对端返回 ENOTCONN。 |
 | [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | 用有容量限制的来宾队列创建互连的 AF_UNIX 流端点。支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。 |
-| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。 |
+| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。Unix 域流可用 SO_ERROR 读取并清除待处理的连接重置错误。 |
 | [`clone`](https://man7.org/linux/man-pages/man2/clone.2.html) | 56 | [创建进程](../test/reference/probes/clone-process.s)时支持 SIGCHLD 和空栈指针，CHILD_SETTID、CHILD_CLEARTID 可选。子进程独享地址空间，计入 fork 配额。每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程默认共享 16 次 fork 配额，包含嵌套调用。拉取会话可用 `--forks` 将累计上限设为最多 64 次，同时存活的后代最多 16 个。子进程独享内存，共享打开的文件和指令预算。子进程在 epoll 或 wait4 阻塞时父进程可恢复。各父进程独立回收直接子进程。 |
 | [`vfork`](https://man7.org/linux/man-pages/man2/vfork.2.html) | 58 | 单线程父进程暂停到子进程退出或成功执行 exec。子进程借用父进程地址空间，使用独立描述符表。[带 CLONE_VM、CLONE_VFORK 和 SIGCHLD 的 clone](../test/reference/probes/clone-vfork.s) 遵循相同规则，可指定子进程栈。MAP_STACK 不改变匿名映射的大小和权限。与 fork 共用配额。[Linux 探针](../test/reference/probes/vfork.s) |

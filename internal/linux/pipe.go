@@ -98,6 +98,7 @@ type pipe struct {
 	data    bytes.Buffer // 尚未被读端消费的数据
 	readers int          // 仍持有读端的引用数
 	writers int          // 仍持有写端的引用数
+	reset   bool         // Unix 流的对端丢弃了未读数据，等待读取 ECONNRESET
 	async   bool         // 读端启用异步输入通知
 	owner   *signalQueue // F_SETOWN 选定的 SIGIO 接收队列
 }
@@ -193,6 +194,10 @@ func (t *Task) readPipe(p *pipe, addr, count uint64) (int64, error) {
 		return 0, nil
 	}
 	if p.data.Len() == 0 {
+		if p.reset {
+			p.reset = false
+			return econnreset, nil
+		}
 		if p.writers != 0 {
 			return 0, errors.New("guest pipe read would block")
 		}

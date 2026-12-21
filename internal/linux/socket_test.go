@@ -8,6 +8,37 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestUnixSendto(t *testing.T) {
+	mem := make(data, 32)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socketpair(afUnix, sockStream|sockNonblock, 0, 0) != 0 {
+		t.Fatal("socketpair")
+	}
+	send := func(fd, addr, flags, dest uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 44, cpu.RDI: fd, cpu.RSI: addr, cpu.RDX: 4, cpu.R10: flags, cpu.R8: dest, cpu.R9: 0}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("sendto fd=%d flags=%#x: %d %v, want %d", fd, flags, int64(r[cpu.RAX]), err, want)
+		}
+	}
+	send(5, 0, 0, 0, ebadf)
+	send(1, 0, 0, 0, enotsock)
+	send(3, 0, 1, 0, enosys)
+	send(3, 0, 0, 8, enosys)
+	send(3, 32, 0, 0, efault)
+	copy(mem[8:], "testdata")
+	send(3, 8, 0x4000, 0, 4)
+	send(3, 12, 0, 0, 4)
+	if n, err := task.read(4, 16, 8); n != 8 || err != nil || string(mem[16:24]) != "testdata" {
+		t.Fatalf("read: %d %v %q", n, err, mem[16:24])
+	}
+	task.close(4)
+	send(3, 8, 0x4000, 0, epipe)
+	if task.inbox != nil {
+		t.Fatal("MSG_NOSIGNAL queued a signal")
+	}
+}
+
 func TestStreamRecvfrom(t *testing.T) {
 	mem := make(data, 32)
 	task := NewTask(mem, io.Discard, io.Discard)

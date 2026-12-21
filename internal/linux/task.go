@@ -46,6 +46,7 @@ const (
 	sysSocket        = 41
 	sysConnect       = 42
 	sysAccept        = 43
+	sysSendto        = 44
 	sysRecvfrom      = 45
 	sysShutdown      = 48
 	sysBind          = 49
@@ -564,6 +565,20 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			complete(r, 0)
 		} else {
 			complete(r, einval)
+		}
+	case sysSendto:
+		fd := uint32(c.args[0])
+		switch t.descriptor(fd) {
+		case closedFD:
+			complete(r, ebadf)
+		case socketFD:
+			result, err := t.sendUnix(t.fds[fd].openFile, c.args)
+			if err != nil {
+				return 0, false, err
+			}
+			complete(r, result)
+		default:
+			complete(r, enotsock)
 		}
 	case sysWrite, sysWritev:
 		write := t.write

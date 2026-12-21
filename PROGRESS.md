@@ -6,6 +6,8 @@
 
 ## Resume here
 
+[Windows at `bd51d96`](https://github.com/Sanjeever/lxnt/actions/runs/50751938154) started the temporary server and ran psql. PostgreSQL reported `could not enable SIGALRM timer: Function not implemented` and psql reported `could not get socket error status: Function not implemented`. In a local replay of docker_setup_db, Unix connect succeeded, getsockopt(SO_ERROR) returned ENOSYS and sendto with MSG_NOSIGNAL failed after fixing SO_ERROR. With both supported, psql received the server's timer error. Trace the 60-second authentication timer and repeat the comparison.
+
 [Windows at `d15a3e8`](https://github.com/Sanjeever/lxnt/actions/runs/50750659842) passed the [300000 ms epoll wait](https://github.com/Sanjeever/lxnt/actions/runs/50749728236). The temporary server reported ready on its Unix socket. With `--instructions 2400000000 --forks 48`, PostgreSQL reported `could not fork "autovacuum launcher" process: Resource temporarily unavailable`. pg_ctl printed `server started`, then the entrypoint failed to fork. Final database readiness, Adminer, restart readback and teardown remain open.
 
 On a copy of an initialized Windows volume, running the image's docker_temp_server_start and docker_setup_db functions with 11 forks reproduced both failures. With 24 forks, 60 million instructions ran out in child 16. With more instructions, psql connected but getsockopt(SO_ERROR) returned ENOSYS. This replay used 16 forks and 145,814,228 instructions. The comparison now requests 64 cumulative forks and 2.6 billion instructions for the extra work after initdb. It still caps live descendants at 16. Check the fresh Compose run against the isolated failure.

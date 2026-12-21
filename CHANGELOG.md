@@ -10,7 +10,7 @@
 
 - Let guest processes request a signal when their parent exits with `prctl(PR_SET_PDEATHSIG)`.
 
-- Let guest processes listen and exchange data over Unix domain stream sockets at temporary guest paths.
+- Let guest processes listen and exchange data over Unix domain stream sockets at temporary guest paths. Clients can query `SO_ERROR` and use `sendto` with `MSG_NOSIGNAL`.
 
 - Support `fsync` and `fdatasync` on in-memory files in private /dev/shm and temporary files outside a mounted image volume, including PostgreSQL socket lock files.
 

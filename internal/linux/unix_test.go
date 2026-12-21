@@ -7,6 +7,35 @@ import (
 	"testing"
 )
 
+func TestUnixSocketError(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socketpair(afUnix, sockStream, 0, 0) != 0 || task.dup2(3, 5) != 5 {
+		t.Fatal("open Unix stream pair")
+	}
+	check := func(fd uint64, want uint32) {
+		t.Helper()
+		mem[16] = 4
+		binary.LittleEndian.PutUint32(mem[8:], 999)
+		rc := task.socketCall(call{sysGetsockopt, [6]uint64{fd, solSocket, 4, 8, 16}})
+		if got := binary.LittleEndian.Uint32(mem[8:]); rc != 0 || got != want || mem[16] != 4 {
+			t.Fatalf("SO_ERROR on %d: rc=%d got=%d want=%d", fd, rc, got, want)
+		}
+	}
+	check(3, 0)
+	if n, err := task.write(3, 8, 4); n != 4 || err != nil || task.close(4) != 0 {
+		t.Fatal("close peer with unread data")
+	}
+	if task.fds[3].stream.events(0)&pollErr == 0 {
+		t.Fatal("reset not reported")
+	}
+	check(5, 104)
+	check(3, 0)
+	if task.fds[3].stream.events(0)&pollErr != 0 {
+		t.Fatal("reset still pending")
+	}
+}
+
 func TestUnixPathLimits(t *testing.T) {
 	mem := make(data, 64)
 	copy(mem, "\x01\x00vol/a\x00")

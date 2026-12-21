@@ -173,6 +173,9 @@ func (s *tcpStream) events(events uint16) uint16 {
 		return events&out | hup
 	}
 	var ready uint16
+	if s.rx.reset {
+		ready |= pollErr
+	}
 	if s.rx.data.Len() > 0 || s.rx.writers == 0 {
 		ready |= events & in
 	}

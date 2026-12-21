@@ -6,6 +6,8 @@
 
 ## 从这里接续
 
+[Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。本机重放 docker_setup_db 时，Unix 域连接成功，getsockopt(SO_ERROR) 返回 ENOSYS。支持 SO_ERROR 后，带 MSG_NOSIGNAL 的 sendto 失败。两者都支持后，psql 收到服务端的计时器错误。接续时跟踪 60 秒认证计时器并复跑对照。
+
 [Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)，临时服务器在 Unix 套接字上报告就绪。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。正式数据库就绪、Adminer、重启读回和清理仍待验收。
 
 本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。增加指令后，psql 连接成功，但 getsockopt(SO_ERROR) 返回 ENOSYS。这次重放累计 fork 16 次，执行 145,814,228 条指令。为容纳 initdb 后的操作，对照现显式申请累计 64 次 fork 和 26 亿条指令，同时存活的后代仍限 16 个。接续时对照从空卷启动 Compose 的结果和单独重放的失败点。

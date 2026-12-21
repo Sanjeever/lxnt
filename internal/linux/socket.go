@@ -16,6 +16,7 @@ const (
 	solSocket     = 1
 	soReuseAddr   = 2
 	soType        = 3
+	soError       = 4
 	soAcceptConn  = 30
 	soProtocol    = 38
 	soDomain      = 39
@@ -23,6 +24,7 @@ const (
 	eafnosupport  = -97
 	eaddrinuse    = -98
 	eaddrnotavail = -99
+	econnreset    = -104
 	enotconn      = -107
 	eisconn       = -106
 	econnrefused  = -111
@@ -58,6 +60,9 @@ func (s *tcpStream) ref(delta int) {
 		s.host.Close()
 	}
 	if s.rx != nil {
+		if s.unix != nil && s.rx.data.Len() != 0 {
+			s.tx.reset = true
+		}
 		s.rx.readers = 0
 		s.tx.writers = 0
 		s.tx.notifyInput()
@@ -75,6 +80,10 @@ func (s *tcpStream) ref(delta int) {
 		}
 		pending.rx.readers = 0
 		pending.tx.writers = 0
+		if pending.unix != nil {
+			pending.tx.reset = true
+			pending.tx.notifyInput()
+		}
 	}
 	s.root.pending -= len(s.queue)
 	if s.unix != nil {
@@ -267,6 +276,14 @@ func (t *Task) socketCall(c call) int64 {
 		return 0
 	}
 	switch option {
+	case soError:
+		if s.unix == nil {
+			return enosys
+		}
+		if s.rx != nil && s.rx.reset {
+			binary.LittleEndian.PutUint32(b[:], -econnreset)
+			s.rx.reset = false
+		}
 	case soType:
 		b[0] = sockStream
 	case soProtocol:
