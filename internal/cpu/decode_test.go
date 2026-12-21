@@ -38,6 +38,23 @@ func TestDecodeAfterCodeChange(t *testing.T) {
 	}
 }
 
+func TestDecodeAfterCachedJump(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0xeb, 28}) // jmp 30
+	copy(b[30:], code{0x0f, 5})
+	c := New(b, 0, 0, 4)
+	c.decoder.seen = decodeSlots - 1
+	if err := c.Run(); err != nil || c.IP != 32 {
+		t.Fatalf("first jump: ip=%d err=%v", c.IP, err)
+	}
+	// 命中跳转指令后，末尾被截断的指令不能沿用上次成功解码的结果。
+	c.IP = 0
+	b[30] = 0xb8 // mov eax, imm32
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "fetch at") || c.IP != 30 || c.Remaining() != 0 {
+		t.Fatalf("short fetch: ip=%d remaining=%d err=%v", c.IP, c.Remaining(), err)
+	}
+}
+
 func TestDecodeAcrossProtectedPage(t *testing.T) {
 	m := new(loader.Memory)
 	b := make([]byte, 8192)
