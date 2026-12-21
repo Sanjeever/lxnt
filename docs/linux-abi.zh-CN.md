@@ -56,7 +56,7 @@
 | `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
-| `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。此时不创建宿主套接字。IPv6 返回 EAFNOSUPPORT。 |
+| `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。私有网络启用授权转发后，AF_INET6 流可在转发端口的 `[::]` 上监听并接收 IPv4 映射连接。未绑定的 IPv6 数据报套接字支持地址和类型查询。尚不支持 IPv6 外连和 UDP 数据传输。未启用转发时 AF_INET6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 可连接本地监听端或同一私有网络内的通配地址监听端。每个方向缓冲 64 KiB。私有网络连接可立即完成。尚不支持非阻塞回环连接和阻塞式 accept。 |
 | `sendto` | 44 | 通过已连接的 Unix 域流发送数据，目标地址须为空。标志支持 0 和 MSG_NOSIGNAL。使用 MSG_NOSIGNAL 时，对端关闭后发送返回 EPIPE，不投递信号。 |
 | `recvfrom` | 45 | 标志为 0 且不请求源地址时接收流数据，复用 read 的就绪和内存检查。 |

@@ -233,6 +233,9 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	switch c.number {
 	case sysRecvfrom:
 		switch t.descriptor(uint32(c.args[0])) {
+		case udp6FD:
+			complete(r, enosys)
+			return 0, false, nil
 		case closedFD:
 			complete(r, ebadf)
 			return 0, false, nil
@@ -575,6 +578,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysSendto:
 		fd := uint32(c.args[0])
 		switch t.descriptor(fd) {
+		case udp6FD:
+			complete(r, enosys)
 		case closedFD:
 			complete(r, ebadf)
 		case socketFD:
@@ -819,6 +824,9 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 
 func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	kind := t.descriptor(fd)
+	if kind == udp6FD {
+		return enosys, nil
+	}
 	if kind == signalFD {
 		return t.readSignals(t.fds[fd].openFile, addr, count), nil
 	}
@@ -981,6 +989,8 @@ func (t *Task) iovecs(addr, count uint64) ([]buffer, int64) {
 func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 	var dst io.Writer
 	switch t.descriptor(fd) {
+	case udp6FD:
+		return enosys, nil
 	case socketFD:
 		if conn := t.fds[fd].stream.host; conn != nil {
 			dst = conn

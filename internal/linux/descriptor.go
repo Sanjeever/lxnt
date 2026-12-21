@@ -74,6 +74,7 @@ const (
 	epollFD
 	signalFD
 	socketFD
+	udp6FD // 未绑定的 IPv6 数据报描述符
 )
 
 const (

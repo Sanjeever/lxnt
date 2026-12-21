@@ -6,15 +6,17 @@
 
 ## 从这里接续
 
-[Windows 在 `f804098` 上](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)完成临时数据库检查点并输出 `server stopped`。紧接着的 here-document 报 `cat: standard output: Function not implemented`。本机用镜像内的 Bash 和 cat 重放，fstat(1) 返回 ENOSYS。支持标准流和管道元数据后，同一命令完整输出初始化提示并继续执行。接续时从空卷复跑 Compose，核对提示之后的数据库就绪消息，再检查宿主首次访问 Adminer 的结果。
+[Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)从空卷完成初始化，停止临时数据库并输出 `PostgreSQL init process complete`。PID 1 在 IPv4 端口 5432 监听并报告就绪。宿主首次访问时报 `Adminer HTTP 0 Failed to connect to 127.0.0.1:8080`。[上一次失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)源于 cat 调用 fstat(1) 返回 ENOSYS。
+
+支持 IPv4 映射监听后，本机使用固定摘要的 Adminer 镜像和回环转发重放，输出 `PHP 8.6.1 Development Server (http://[::]:8080) started`。首次 select(5, …) 请求等待一秒，返回 ENOSYS。接续时验证读写就绪，再复测宿主请求和完整对照。登录、事务、重启读回和清理仍待验收。
 
 [Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。
 
-支持 clock_nanosleep 相对休眠后，本机 Windows 重放输出 `server stopped`。在同一 shell 启动 postgres 后，IPv4 端口 5432 开始监听，数据库报告就绪。重放累计执行 224,433,918 条指令后，子进程 27 报 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`。接续时比较[支持休眠前的对照](https://github.com/Sanjeever/lxnt/actions/runs/50753505224)和下次从空卷启动的完整结果，核对宿主首次 HTTP 请求和服务日志。
+支持 clock_nanosleep 相对休眠后解决了 [pg_ctl 超时](https://github.com/Sanjeever/lxnt/actions/runs/50753505224)。本机在数据库就绪后延长重放，累计执行 224,433,918 条指令时，子进程 27 报 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`。
 
-[Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)，临时服务器在 Unix 套接字上报告就绪。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。正式数据库就绪、Adminer、重启读回和清理仍待验收。
+[Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。
 
-本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。增加指令后，psql 连接成功，但 getsockopt(SO_ERROR) 返回 ENOSYS。这次重放累计 fork 16 次，执行 145,814,228 条指令。为容纳 initdb 后的操作，对照现显式申请累计 64 次 fork 和 26 亿条指令，同时存活的后代仍限 16 个。接续时对照从空卷启动 Compose 的结果和单独重放的失败点。
+本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。运行至套接字错误时累计 fork 16 次，执行 145,814,228 条指令。为容纳 initdb 后的操作，对照显式申请累计 64 次 fork 和 26 亿条指令，同时存活的后代仍限 16 个。
 
 [Windows 在 `9bbf7ab` 上](https://github.com/Sanjeever/lxnt/actions/runs/50748795385)越过 [Unix 套接字创建失败](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)，输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`。子进程 48 至 53 报 `FATAL: could not request parent death signal: Function not implemented`。单独重放时跟踪到 prctl(1, 30) 返回 ENOSYS。[父进程退出信号探针](https://github.com/Sanjeever/lxnt/actions/runs/50749728952)已在两端通过。
 
@@ -26,7 +28,7 @@ Windows x64、i5-10400、Go 1.27.5 下交替重放 PostgreSQL，使用全新卷�
 
 运行 `gh workflow run postgres-adminer.yml --ref main` 发起[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)使用上游原版 Compose 文件和固定清单的 PostgreSQL 19.0、Adminer 6.3.2。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后建立新会话读回数据。
 
-[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532) 在 `docker compose restart db` 前后都读到 `lxnt-adminer-19-restart`。容器 ID 不变，启动时间变化。服务日志、匿名卷清理和端口复用检查均通过。Windows 尚未达到数据库就绪、Adminer 登录和重启读回步骤。
+[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532) 在 `docker compose restart db` 前后都读到 `lxnt-adminer-19-restart`。容器 ID 不变，启动时间变化。服务日志、匿名卷清理和端口复用检查均通过。
 
 Windows x64 上的 LXNT Go 解释器以普通账户运行（`elevated=false Users=true Administrators=false`）。Docker CLI 27.5.1 和 Compose 2.40.1 从[拒绝 usr/bin/chage](https://github.com/Sanjeever/lxnt/actions/runs/50451369159) 推进到两个镜像都能拉取、打标签、检查和启动。set-ID 文件保留元数据并禁止执行。检查确认重启策略、数据库环境、私有 128 MiB /dev/shm、/var/lib/postgresql 上的[匿名卷](https://github.com/Sanjeever/lxnt/actions/runs/50486920347)和回环端口映射。管道所有者显式授权 POSTGRES_PASSWORD 和固定 Adminer 清单的端口转发。
 

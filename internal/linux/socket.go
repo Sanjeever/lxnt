@@ -10,7 +10,9 @@ const (
 	afInet        = 2
 	afInet6       = 10
 	sockStream    = 1
+	sockDgram     = 2
 	ipprotoTCP    = 6
+	ipprotoUDP    = 17
 	sockNonblock  = nonblockFlag
 	sockCloexec   = cloexecFlag
 	solSocket     = 1
@@ -34,6 +36,7 @@ const (
 // 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
 	unix      *unixSocket  // 非空时使用来宾 Unix 域地址
+	mapped    bool         // IPv6 通配监听及其接受的 IPv4 映射连接
 	reuseAddr bool         // SO_REUSEADDR 开关
 	wildcard  bool         // 绑定来宾通配地址
 	port      uint16       // 本地来宾端口
@@ -112,6 +115,9 @@ func (t *Task) ipv4Address(addr uint64, size int32) (uint32, uint16, int64) {
 }
 
 func (t *Task) bind(s *tcpStream, addr uint64, size int32) int64 {
+	if s.mapped {
+		return t.bindMapped(s, addr, size)
+	}
 	ip, port, errno := t.ipv4Address(addr, size)
 	if errno != 0 {
 		return errno
@@ -156,12 +162,17 @@ func (t *Task) reservePort(s *tcpStream, port uint16) int64 {
 
 func (t *Task) socket(domain, kind, protocol uint32) int64 {
 	if domain == afInet6 {
-		return eafnosupport
+		if t.Ingress == nil || t.Ingress.endpoint == nil || t.Ingress.Forward == nil {
+			return eafnosupport
+		}
+		if kind&^(sockNonblock|sockCloexec) == sockDgram && (protocol == 0 || protocol == ipprotoUDP) {
+			return t.install(0, &openFile{kind: udp6FD, flags: 2 | kind&sockNonblock}, kind&sockCloexec != 0)
+		}
 	}
-	if kind&15 != sockStream || domain != afInet && domain != afUnix {
+	if kind&15 != sockStream || domain != afInet && domain != afInet6 && domain != afUnix {
 		return enosys
 	}
-	if protocol != 0 && (domain != afInet || protocol != ipprotoTCP) {
+	if protocol != 0 && (domain == afUnix || protocol != ipprotoTCP) {
 		return enosys
 	}
 	if kind&^(sockStream|sockNonblock|sockCloexec) != 0 {
@@ -171,6 +182,7 @@ func (t *Task) socket(domain, kind, protocol uint32) int64 {
 	if domain == afUnix {
 		f.stream.unix = new(unixSocket)
 	}
+	f.stream.mapped = domain == afInet6
 	return t.install(0, f, kind&sockCloexec != 0)
 }
 
@@ -193,6 +205,8 @@ func (t *Task) socketCall(c call) int64 {
 	switch t.descriptor(fd) {
 	case closedFD:
 		return ebadf
+	case udp6FD:
+		return t.unboundUDP6(c)
 	case socketFD:
 	default:
 		return enotsock
@@ -226,6 +240,9 @@ func (t *Task) socketCall(c call) int64 {
 	case sysListen:
 		return t.listen(s, int32(c.args[1]))
 	case sysConnect:
+		if s.mapped {
+			return enosys
+		}
 		return t.connect(f, c.args[1], int32(c.args[2]))
 	case sysAccept, sysAccept4:
 		var flags uint32
@@ -247,7 +264,7 @@ func (t *Task) socketCall(c call) int64 {
 		if s.peer == 0 {
 			return enotconn
 		}
-		return t.socketAddress(s.peerAddress(), s.peer, c.args[1], c.args[2])
+		return t.streamAddress(s, s.peerAddress(), s.peer, c.args[1], c.args[2])
 	case sysGetsockname:
 		ip := uint32(loopback)
 		if s.wildcard && s.peer == 0 {
@@ -255,7 +272,7 @@ func (t *Task) socketCall(c call) int64 {
 		} else if stream, ok := s.host.(*privateStream); ok {
 			ip = stream.rx.reader.ip
 		}
-		return t.socketAddress(ip, s.port, c.args[1], c.args[2])
+		return t.streamAddress(s, ip, s.port, c.args[1], c.args[2])
 	}
 	if uint32(c.args[1]) != solSocket {
 		return enosys
@@ -294,6 +311,8 @@ func (t *Task) socketCall(c call) int64 {
 		b[0] = afInet
 		if s.unix != nil {
 			b[0] = afUnix
+		} else if s.mapped {
+			b[0] = afInet6
 		}
 	case soAcceptConn:
 		if s.backlog != 0 {
@@ -316,7 +335,10 @@ func (s *tcpStream) peerAddress() uint32 {
 	return loopback
 }
 
-func (t *Task) socketAddress(ip uint32, port uint16, buf, length uint64) int64 {
+func (t *Task) streamAddress(s *tcpStream, ip uint32, port uint16, buf, length uint64) int64 {
+	if s.mapped {
+		return t.mappedAddress(ip, port, buf, length)
+	}
 	var addr [16]byte
 	binary.LittleEndian.PutUint16(addr[:], afInet)
 	if port != 0 {

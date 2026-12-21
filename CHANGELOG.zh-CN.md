@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 私有网络转发的端口支持来宾通过 `[::]` 监听并接收 IPv4 连接。宿主入口仍使用 IPv4 回环地址。
+
 - `fstat` 可读取来宾管道和标准流的元数据，GNU cat 可将 shell 的 here-document 内容写入容器日志。
 
 - 来宾进程调用 `clock_nanosleep` 休眠时，其他进程可继续运行。PostgreSQL 可在 `pg_ctl` 等待期间处理停机请求。

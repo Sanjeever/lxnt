@@ -64,7 +64,7 @@ func (t *Task) connect(f *openFile, addr uint64, size int32) int64 {
 		client.peer = port
 		client.rx = &pipe{readers: 1, writers: 1}
 		client.tx = &pipe{readers: 1, writers: 1}
-		server := &tcpStream{port: port, peer: client.port, rx: client.tx, tx: client.rx, reuseAddr: listener.reuseAddr}
+		server := &tcpStream{port: port, peer: client.port, rx: client.tx, tx: client.rx, reuseAddr: listener.reuseAddr, mapped: listener.mapped}
 		listener.queue = append(listener.queue, server)
 		t.pending++
 		return 0
@@ -101,7 +101,7 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 		if peer.unix != nil {
 			errno = t.unixAddress(peer.unix.peer, addr, length)
 		} else {
-			errno = t.socketAddress(peer.peerAddress(), peer.peer, addr, length)
+			errno = t.streamAddress(peer, peer.peerAddress(), peer.peer, addr, length)
 		}
 		if errno != 0 {
 			t.close(uint32(fd))

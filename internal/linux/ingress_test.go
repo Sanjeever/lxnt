@@ -44,6 +44,96 @@ func TestSendfileToPublishedSocket(t *testing.T) {
 	}
 }
 
+func TestForwardMappedWildcard(t *testing.T) {
+	mem := make(data, 128)
+	n := new(Network)
+	server, client := n.Attach(), n.Attach()
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Ingress = server.Ingress()
+	task.Ingress.GuestPort = 8383
+	defer task.CloseDescriptors()
+	if task.socket(afInet6, sockStream, 0) != eafnosupport {
+		t.Fatal("no host forward")
+	}
+	other := new(Network)
+	front := other.Attach()
+	forward, err := front.listen(8383, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+	task.Ingress.Forward = forward
+	if task.socket(afInet6, 2|sockCloexec, 0) != 3 || task.fcntl(3, 1, 0) != 1 {
+		t.Fatal("create IPv6 datagram descriptor")
+	}
+	check := func(nr int32, args [6]uint64, want int64) {
+		t.Helper()
+		if got, err := task.handleSocket(call{nr, args}); err != nil || got != want {
+			t.Fatalf("socket call %d %v: %d %v, want %d", nr, args, got, err, want)
+		}
+	}
+	mem[32] = 28
+	check(sysGetsockname, [6]uint64{3, 40, 32}, 0)
+	if mem[40] != afInet6 || mem[32] != 28 {
+		t.Fatal("unbound datagram address")
+	}
+	check(sysConnect, [6]uint64{3, 0, 28}, enosys)
+	if n, err := task.write(3, 0, 1); n != enosys || err != nil {
+		t.Fatal("unexpected datagram transfer")
+	}
+	if task.close(3) != 0 || task.socket(afInet6, sockStream|sockNonblock, ipprotoTCP) != 3 {
+		t.Fatal("create listener")
+	}
+	mem[0] = afInet6
+	binary.BigEndian.PutUint16(mem[2:], 8384)
+	check(sysBind, [6]uint64{3, 0, 28}, eaddrnotavail)
+	binary.BigEndian.PutUint16(mem[2:], 8383)
+	mem[23] = 1
+	check(sysBind, [6]uint64{3, 0, 28}, eaddrnotavail)
+	mem[23] = 0
+	check(sysBind, [6]uint64{3, 0, 8}, einval)
+	check(sysBind, [6]uint64{3, 110, 28}, efault)
+	check(sysBind, [6]uint64{3, 0, 28}, 0)
+	check(sysGetsockname, [6]uint64{3, 40, 32}, 0)
+	if !bytes.Equal(mem[40:68], mem[:28]) {
+		t.Fatalf("wildcard name: %x", mem[40:68])
+	}
+	check(sysListen, [6]uint64{3, 8}, 0)
+	conn := client.connect(server.ip, 8383, 4356, nil)
+	if conn == nil {
+		t.Fatal("private connection failed")
+	}
+	defer conn.Close()
+	check(sysAccept, [6]uint64{3, 40, 32}, 4)
+	if mem[32] != 28 || mem[40] != afInet6 || binary.BigEndian.Uint16(mem[42:]) != 4356 ||
+		binary.BigEndian.Uint16(mem[58:]) != 0xffff || binary.BigEndian.Uint32(mem[60:]) != client.ip {
+		t.Fatalf("mapped peer: %x", mem[40:68])
+	}
+	check(sysGetpeername, [6]uint64{4, 72, 32}, 0)
+	if !bytes.Equal(mem[40:68], mem[72:100]) {
+		t.Fatal("accepted peer changed")
+	}
+	check(sysGetsockname, [6]uint64{4, 72, 32}, 0)
+	if binary.BigEndian.Uint32(mem[92:]) != server.ip {
+		t.Fatal("wrong local address")
+	}
+	incoming := other.Attach().connect(front.ip, 8383, 6543, nil)
+	if incoming == nil {
+		t.Fatal("queue forwarded connection")
+	}
+	defer incoming.Close()
+	check(sysAccept, [6]uint64{3, 40, 32}, 5)
+	if binary.BigEndian.Uint16(mem[42:]) != 6543 || binary.BigEndian.Uint16(mem[58:]) != 0xffff {
+		t.Fatal("missing mapped forward")
+	}
+	if _, err := incoming.Write([]byte("GET")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := task.read(5, 80, 3); err != nil || n != 3 || string(mem[80:83]) != "GET" {
+		t.Fatalf("forwarded request: %d %v", n, err)
+	}
+}
+
 func TestPublishedWildcard(t *testing.T) {
 	mem := make(data, 64)
 	mem[0], mem[32] = afInet, 16

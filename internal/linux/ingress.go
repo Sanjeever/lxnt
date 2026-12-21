@@ -62,7 +62,7 @@ func (t *Task) handleSocket(c call) (int64, error) {
 			if err != nil {
 				return 0, fmt.Errorf("accept on guest port %d: %w", s.port, err)
 			}
-			s.queue = append(s.queue, &tcpStream{port: s.port, peer: peer, host: conn, reuseAddr: s.reuseAddr})
+			s.queue = append(s.queue, &tcpStream{port: s.port, peer: peer, host: conn, reuseAddr: s.reuseAddr, mapped: s.mapped})
 			t.pending++
 		}
 	case sysShutdown:

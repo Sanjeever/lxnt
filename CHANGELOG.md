@@ -6,6 +6,8 @@
 
 ### Added
 
+- Accept IPv4 connections on a guest `[::]` listener at a privately forwarded port. The host endpoint stays on IPv4 loopback.
+
 - Report guest pipe and standard stream metadata through `fstat`, allowing GNU cat to copy a shell here-document to the container log.
 
 - Let guest processes sleep with `clock_nanosleep` while other processes run. PostgreSQL can process a shutdown request while `pg_ctl` waits.

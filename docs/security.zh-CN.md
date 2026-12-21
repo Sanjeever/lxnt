@@ -20,6 +20,8 @@
 
 ## 本地 Docker API
 
+启用授权的 `--forward` 后，来宾可在指定 TCP 端口绑定 IPv6 通配地址 `[::]`。LXNT 将 IPv4 连接的对端地址表示为 IPv4 映射的 IPv6 地址。宿主仍在 127.0.0.1 监听，不打开宿主 IPv6 或 UDP 套接字。
+
 拉取会话中，管道启动者可在 `--cpu-vendor` 或 `--allow-pull` 前指定 `--writable-mib <MiB>`。每个容器的可写文件预算为 1 至 48 MiB，包含恢复的卷数据，默认 16 MiB。卷归档可额外使用最多 1 MiB 存放元数据。保存时新旧归档可能同时存在。私有 /dev/shm 挂载单独计费。
 
 管道启动者可在 `--cpu-vendor` 或 `--allow-pull` 前指定 `--dynamic-mib <MiB>`。拉取镜像后，每个地址空间的堆和动态映射默认共用 64 MiB，可设置为 1 至 224 MiB。fork 和 exec 沿用该上限。fork 可能复制私有页，总开销可随存活进程数增加。镜像、栈和来宾文件各有独立上限。
