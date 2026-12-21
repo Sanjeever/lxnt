@@ -6,6 +6,8 @@
 
 ### Added
 
+- Allow epoll timeouts above 30 seconds in services that the host can cancel. PostgreSQL workers can now wait for five minutes or wake earlier on an event.
+
 - Let guest processes request a signal when their parent exits with `prctl(PR_SET_PDEATHSIG)`.
 
 - Let guest processes listen and exchange data over Unix domain stream sockets at temporary guest paths.

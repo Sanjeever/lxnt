@@ -156,7 +156,8 @@ type eventWait struct {
 func (t *Task) waitEvents(r *cpu.Registers, args [6]uint64) {
 	fd, addr, count, timeout := uint32(args[0]), args[1], int32(args[2]), int32(args[3])
 	n := t.epollWait(fd, addr, count, timeout)
-	if n != enosys || timeout == 0 || timeout > 30000 {
+	// 服务可由宿主随时取消。没有停止通道的调用仍限制定时等待，避免长期占用 CLI。
+	if n != enosys || timeout == 0 || timeout > 30000 && t.Stop == nil {
 		complete(r, n)
 		return
 	}

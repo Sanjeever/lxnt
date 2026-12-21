@@ -62,6 +62,51 @@ func TestEpollTimeout(t *testing.T) {
 	}
 }
 
+func TestLongServiceEpollWait(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	mem[8] = 1
+	if task.pipe(0) != 0 || task.epollCreate(0) != 5 || task.epollCtl(5, epollAdd, 3, 8) != 0 {
+		t.Fatal("set up pipe and epoll")
+	}
+	wait := func(timeout uint64) *cpu.Registers {
+		t.Helper()
+		r := &cpu.Registers{cpu.RAX: sysEpollWait, cpu.RDI: 5, cpu.RSI: 32, cpu.RDX: 1, cpu.R10: timeout}
+		if _, _, err := task.Handle(r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := wait(30001); int64(r[cpu.RAX]) != enosys {
+		t.Fatal("long wait without a stop channel")
+	}
+	stop := make(chan struct{})
+	task.Stop = stop
+	start := time.Now()
+	r := wait(300000)
+	id, until, err := task.PollThread()
+	if err != nil || id != 0 || until.Before(start.Add(5*time.Minute)) || until.After(time.Now().Add(5*time.Minute)) {
+		t.Fatalf("long wait: %d %v %v", id, until, err)
+	}
+	if n, err := task.write(4, 0, 1); n != 1 || err != nil {
+		t.Fatal("write to watched pipe")
+	}
+	if id, _, err := task.PollThread(); err != nil || id != 1 || r[cpu.RAX] != 1 || mem[32] != 1 {
+		t.Fatalf("pipe wake: %d %d %v", id, r[cpu.RAX], err)
+	}
+	if n, err := task.read(3, 0, 1); n != 1 || err != nil {
+		t.Fatal("drain watched pipe")
+	}
+	wait(1<<31 - 1)
+	if id, until, err := task.PollThread(); err != nil || id != 0 || until.IsZero() {
+		t.Fatalf("maximum timeout: %d %v %v", id, until, err)
+	}
+	close(stop)
+	if _, err := task.NextThread(); err != ErrStopped {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
 func TestStopEpollWait(t *testing.T) {
 	task := NewTask(make(data, 64), io.Discard, io.Discard)
 	stop := make(chan struct{})
