@@ -5,6 +5,9 @@ fds: .skip 8
 buf: .skip 2
 status: .skip 4
 metadata: .skip 144
+readset: .skip 8
+writeset: .skip 8
+timeout: .skip 16
 .text
 .global _start
 _start:
@@ -31,6 +34,24 @@ _start:
     cmp %r12, metadata(%rip)
     jne fail
     cmp %r13, metadata+8(%rip)
+    jne fail
+    mov fds(%rip), %ecx
+    bts %rcx, readset(%rip)
+    mov fds+4(%rip), %ecx
+    bts %rcx, writeset(%rip)
+    mov writeset(%rip), %r12
+    lea 1(%rcx), %edi
+    lea readset(%rip), %rsi
+    lea writeset(%rip), %rdx
+    xor %r10d, %r10d
+    lea timeout(%rip), %r8
+    mov $23, %eax
+    syscall
+    cmp $1, %rax
+    jne fail
+    cmpq $0, readset(%rip)
+    jne fail
+    cmp %r12, writeset(%rip)
     jne fail
     mov $57, %eax
     syscall

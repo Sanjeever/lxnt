@@ -157,6 +157,9 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				}
 			}
 			if p := next.pollWait; p != nil {
+				if p.sets != nil {
+					t.selectRemaining(p)
+				}
 				complete(p.regs, -4)
 				next.pollWait = nil
 			}
@@ -201,12 +204,15 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 		}
 		if p := next.pollWait; p != nil {
 			var n int64
-			if p.poll {
+			waiting := p.until.IsZero() || time.Now().Before(p.until)
+			if p.sets != nil {
+				n = t.selectReady(p, waiting)
+			} else if p.poll {
 				n = t.poll(p.addr, uint32(p.count), 0)
 			} else {
 				n = t.epollWait(p.fd, p.addr, p.count, 0)
 			}
-			if n == 0 && (p.until.IsZero() || time.Now().Before(p.until)) {
+			if n == 0 && waiting {
 				blocked = true
 				if !p.until.IsZero() && (until.IsZero() || p.until.Before(until)) {
 					until = p.until

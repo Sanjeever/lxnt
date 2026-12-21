@@ -145,6 +145,7 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 }
 
 type eventWait struct {
+	sets  *fdSelection   // select 在等待前保存的三个描述符集合
 	poll  bool           // 使用 pollfd 数组而非 epoll 实例
 	fd    uint32         // 等待中的 epoll 描述符
 	addr  uint64         // 结果数组的来宾地址

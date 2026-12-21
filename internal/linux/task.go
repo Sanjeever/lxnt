@@ -35,6 +35,7 @@ const (
 	sysWritev        = 20
 	sysAccess        = 21
 	sysPipe          = 22
+	sysSelect        = 23
 	sysShmget        = 29
 	sysShmat         = 30
 	sysShmctl        = 31
@@ -491,6 +492,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))
+	case sysSelect:
+		t.selectFDs(r, c.args)
 	case sysPoll:
 		addr, count, timeout := c.args[0], uint32(c.args[1]), int32(c.args[2])
 		n := t.poll(addr, count, 0)
