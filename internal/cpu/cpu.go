@@ -216,6 +216,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
 			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
+				x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
 				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV,
 				x86asm.CMOVA, x86asm.CMOVAE, x86asm.CMOVB, x86asm.CMOVBE, x86asm.CMOVE, x86asm.CMOVNE, x86asm.CMOVO, x86asm.CMOVNO,

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Execute memory bit operations with signed register indices, including BTS when setting descriptor bits for `select`.
+
 - Send replies through connected TCP streams with `sendto`, including connections accepted on a forwarded port.
 
 - Wait for readable and writable guest descriptors with `select`, including incoming connections on a forwarded listener.

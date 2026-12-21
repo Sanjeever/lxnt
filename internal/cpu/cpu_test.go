@@ -966,6 +966,39 @@ type readOnly struct{ code }
 
 func (readOnly) Write(uint64, []byte) error { return io.ErrClosedPipe }
 
+func TestMemoryBitRegisterOffset(t *testing.T) {
+	for _, tc := range []struct {
+		op       code
+		index    uint64
+		at       int
+		old, new byte
+		carry    uint64
+	}{
+		{code{0x48, 0x0f, 0xab, 0x0f}, 67, 24, 0, 8, 0},
+		{code{0x48, 0x0f, 0xa3, 0x0f}, ^uint64(0), 15, 128, 128, 1},
+		{code{0x0f, 0xb3, 0x0f}, 0xffffffe0, 12, 3, 2, 1},
+		{code{0x66, 0x0f, 0xbb, 0x0f}, 0xffef, 13, 1, 129, 0},
+	} {
+		b := make(code, 32)
+		copy(b, tc.op)
+		b[tc.at] = tc.old
+		c := New(b, 0, 0, 1)
+		c.Regs[RDI], c.Regs[RCX], c.flags = 16, tc.index, 0x247^tc.carry
+		if err := c.Run(); !errors.Is(err, ErrLimit) || b[tc.at] != tc.new || c.flags != 0x246|tc.carry {
+			t.Errorf("op %x index %#x: %x flags %#x, %v", tc.op, tc.index, b, c.flags, err)
+		}
+	}
+	mem := readOnly{make(code, 24)}
+	copy(mem.code, code{0x48, 0x0f, 0xab, 0x0f})
+	for index, want := range map[uint64]error{64: io.ErrClosedPipe, 128: io.EOF} {
+		c := New(mem, 0, 0, 1)
+		c.Regs[RDI], c.Regs[RCX], c.flags = 8, index, 0x247
+		if err := c.Run(); !errors.Is(err, want) || c.IP != 0 || c.flags != 0x247 {
+			t.Fatalf("fault at bit %d: ip=%d flags=%#x %v", index, c.IP, c.flags, err)
+		}
+	}
+}
+
 func TestMemoryBitTest(t *testing.T) {
 	for _, tc := range []struct {
 		index byte

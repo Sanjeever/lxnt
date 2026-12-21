@@ -61,7 +61,7 @@ PINSRW replaces one 16-bit word in an XMM register with a word from memory or th
 
 The [x87 remainder probe](../test/reference/probes/remainder.s) checks FPREM and FNSTSW against Linux. Finite operands use the extended significands directly, with quotient bits recorded in the status word. An exponent gap of at least 64 sets C2 and requires another step. Zero divisors and unsupported values stop execution.
 
-BT, BTR and BTS support register operands and immediate bit indices into memory. All three copy the selected bit to CF. BT reads the operand without writing it back. BTR clears the bit and BTS sets it. Both accept LOCK on memory destinations. A failed memory write leaves the flags unchanged.
+BT, BTR, BTS and BTC copy the selected bit to CF. For memory operands a signed register index can address preceding or following words. An immediate index selects a bit within the operand. BT reads the operand without writing it back. BTR clears the bit, BTS sets it and BTC toggles it. BTR and BTS accept LOCK on memory destinations. A failed memory write leaves the flags unchanged.
 
 The interpreter runs guest threads serially and completes each load or store before the next instruction. This satisfies MFENCE ordering. A backend that buffers stores or runs threads in parallel must enforce the barrier separately.
 

@@ -82,9 +82,13 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 		case x86asm.CMPXCHG, x86asm.CMPXCHG8B:
 			return c.compareExchange(inst, dest, next)
 		case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
-			// 寄存器位偏移可以跨越当前内存操作数，不能按立即数取模。
-			if _, ok := inst.Args[1].(x86asm.Imm); !ok {
-				return unsupported(c.IP, inst)
+			if index, ok := c.register(inst.Args[1]); ok {
+				// 有符号位偏移先定位包含该位的字，字内位号仍由 operate 取模。
+				shift := 64 - 8*inst.MemBytes
+				offset := int64(index.read()<<shift) >> shift
+				delta := (offset >> 3) &^ int64(inst.MemBytes-1)
+				dest = x86asm.Mem{Disp: int64(c.linear(dest, next)) + delta}
+				inst.Args[0] = dest
 			}
 			fallthrough
 		default:
