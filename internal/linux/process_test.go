@@ -9,6 +9,64 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestParentDeathSignal(t *testing.T) {
+	mem := make(data, 16)
+	root := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	prctl := func(task *Task, option, arg uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 157, cpu.RDI: option, cpu.RSI: arg}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("prctl(%d, %d) = %d, %v, want %d", option, arg, int64(r[cpu.RAX]), err, want)
+		}
+	}
+	fork := func(task *Task) *Task {
+		t.Helper()
+		var child *Task
+		task.RunChild = func(c *Task) (uint8, error) {
+			child = c
+			child.Memory = mem
+			return 0, ErrChildRunning
+		}
+		if pid, err := task.fork(); err != nil || pid < 0 {
+			t.Fatalf("fork: %d, %v", pid, err)
+		}
+		return child
+	}
+	parent := fork(root)
+	prctl(parent, 1, 10, 0)
+	child := fork(parent)
+	mem[4] = 99
+	prctl(child, 2, 4, 0)
+	if binary.LittleEndian.Uint32(mem[4:]) != 0 {
+		t.Fatal("fork inherited parent death signal")
+	}
+	prctl(child, 1, 30, 0)
+	prctl(child, 1, 65, einval)
+	prctl(child, 2, 14, efault)
+	prctl(child, 2, 4, 0)
+	if binary.LittleEndian.Uint32(mem[4:]) != 30 {
+		t.Fatal("lost signal after failed prctl")
+	}
+	cleared := fork(parent)
+	prctl(cleared, 1, 12, 0)
+	prctl(cleared, 1, 0, 0)
+	dropped := fork(parent)
+	prctl(dropped, 1, 12, 0)
+	if dropped.setID(&dropped.uid, 42) != 0 {
+		t.Fatal("drop privileges")
+	}
+	child.blocked = 1 << 29
+	root.FinishChild(parent, 0)
+	if cleared.inbox != nil || dropped.inbox != nil || child.inbox == nil || child.inbox.pending != 1<<29 ||
+		child.inbox.info[29].pid != parent.pid || child.nextSignal(child.thread) != 0 {
+		t.Fatal("wrong recipient, sender, or pending signal")
+	}
+	child.blocked = 0
+	if child.nextSignal(child.thread) != 30 {
+		t.Fatal("missing signal after unblocking")
+	}
+}
+
 func TestCreateSession(t *testing.T) {
 	root := NewTask(make(data, 16), io.Discard, io.Discard)
 	setsid := func(task *Task, want int64) {

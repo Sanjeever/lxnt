@@ -6,7 +6,7 @@
 
 ## 从这里接续
 
-[Windows 在 `51a8ac2` 上](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)通过锁文件同步，随后报 `FATAL: could not create any Unix-domain sockets`。本机 Windows 使用已初始化的卷副本并关闭 TCP，单独运行 postgres，跟踪到 socket(AF_UNIX, SOCK_STREAM, 0) 返回 ENOSYS。支持路径套接字后，bind、chmod(0777) 和 listen 均成功。PostgreSQL 输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`，随后子进程报 `FATAL: could not request parent death signal: Function not implemented`。接续时复跑完整对照，跟踪 prctl 和子进程退出。数据库就绪、Adminer、重启读回和清理仍待验收。
+[Windows 在 `9bbf7ab` 上](https://github.com/Sanjeever/lxnt/actions/runs/50748795385)越过 [Unix 套接字创建失败](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)，输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`。子进程 48 至 53 报 `FATAL: could not request parent death signal: Function not implemented`。本机 Windows 使用已初始化的卷副本并关闭 TCP，单独运行 postgres，跟踪到 prctl(1, 30) 返回 ENOSYS。支持父进程退出信号后，工作进程在描述符 5 上请求等待 300000 毫秒，反复报 `ERROR: epoll_wait() failed: Function not implemented`。接续时复跑完整对照，检查可取消服务中的长时间等待。数据库就绪、Adminer、重启读回和清理仍待验收。
 
 此前将 8192 字节管道读取暂停至 SIGALRM 触发，可复现 [Broken pipe](https://github.com/Sanjeever/lxnt/actions/runs/50722334729)。支持 [SA_RESTART](https://github.com/Sanjeever/lxnt/actions/runs/50723711873) 后，Windows 在相同时序下完成初始化。PID 47 写入 69 字节套接字锁文件，随后描述符 6 上的 fsync 返回 ENOSYS，与 [Compose 失败](https://github.com/Sanjeever/lxnt/actions/runs/50746576636)一致。单独重放时写入全部 68 字节，修复前后 fsync 从 ENOSYS 变为 0。
 

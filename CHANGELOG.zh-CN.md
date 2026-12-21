@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 来宾进程可通过 `prctl(PR_SET_PDEATHSIG)` 请求在父进程退出时接收信号。
+
 - 来宾进程可在临时路径上监听 Unix 域流套接字并交换数据。
 
 - 支持对私有 /dev/shm 内的文件和已挂载镜像卷外的临时文件执行 `fsync` 和 `fdatasync`，包括 PostgreSQL 套接字锁文件。

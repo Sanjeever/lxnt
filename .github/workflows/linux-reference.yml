@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork setsid denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd signal-redirect lockfile unix-stream shared-segment fallocate shared-file pipe-read pipe-ignored pipe-restart real-timer; do
+          for probe in vfork clone-process clone-vfork setsid parent-signal denywrite fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd signal-redirect lockfile unix-stream shared-segment fallocate shared-file pipe-read pipe-ignored pipe-restart real-timer; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -165,6 +165,8 @@ jobs:
           if ($LASTEXITCODE) { throw "clone-vfork exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/setsid
           if ($LASTEXITCODE) { throw "setsid exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/parent-signal
+          if ($LASTEXITCODE) { throw "parent-signal exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/directory-fd
           if ($LASTEXITCODE) { throw "directory-fd exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/directory-mode

@@ -16,6 +16,7 @@ type thread struct {
 	gid           uint32         // 线程的来宾主组编号
 	groups        *[]uint32      // 升序且不可变的来宾附加组，更新时替换
 	tid           int32          // 来宾线程编号
+	parentSignal  int            // 创建本线程的父线程退出时向进程投递的信号
 	clearChildTID uint64         // 线程退出时清零并唤醒等待者的来宾地址
 	blocked       uint64         // 当前生效的信号掩码
 	waiting       bool           // 正在等待 futex 唤醒
@@ -90,6 +91,9 @@ func (t *Task) exitThread() error {
 		t.wake(t.clearChildTID, false, 1)
 	}
 	i := slices.Index(t.threads, t.thread)
+	if t.tid == t.pid {
+		t.notifyChildren()
+	}
 	t.exited = true
 	t.threads = slices.Delete(t.threads, i, i+1)
 	return nil

@@ -91,6 +91,7 @@ const (
 	sysRtSigpending  = 127
 	sysRtSigsuspend  = 130
 	sysSigaltstack   = 131
+	sysPrctl         = 157
 	sysArchPrctl     = 158
 	sysSetrlimit     = 160
 	sysGettid        = 186
@@ -343,6 +344,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysGetppid:
 		complete(r, int64(t.parent))
+	case sysPrctl:
+		complete(r, t.prctl(int32(c.args[0]), c.args[1]))
 	case sysSetsid:
 		if t.sid == t.pid {
 			complete(r, eperm)
@@ -590,6 +593,7 @@ func (t *Task) setID(current *uint32, requested uint32) int64 {
 		return eperm
 	}
 	*current = requested
+	t.parentSignal = 0
 	return 0
 }
 

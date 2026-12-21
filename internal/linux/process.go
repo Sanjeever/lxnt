@@ -37,12 +37,63 @@ type childWait struct {
 	regs *cpu.Registers // 唤醒时写回 wait4 结果的线程寄存器
 }
 
+func (t *Task) prctl(option int32, arg uint64) int64 {
+	switch option {
+	case 1: // PR_SET_PDEATHSIG
+		sig := int32(arg)
+		if sig < 0 || sig > 64 {
+			return einval
+		}
+		if sig > 31 {
+			return enosys
+		}
+		t.parentSignal = int(sig)
+	case 2: // PR_GET_PDEATHSIG
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], uint32(t.parentSignal))
+		if t.Memory.Write(arg, b[:]) != nil {
+			return efault
+		}
+	default:
+		return enosys
+	}
+	return 0
+}
+
+// 只有主线程能 fork。父线程退出时，每个设置了信号的子线程都向其所属进程发送通知。
+func (t *Task) notifyChildren() {
+	info := signalInfo{pid: t.pid, uid: t.uid}
+	for _, child := range t.processes {
+		if child.parent != t.pid {
+			continue
+		}
+		if len(child.threads) == 0 {
+			if child.parentSignal != 0 {
+				child.queueSignal(child.parentSignal, info)
+			}
+			continue
+		}
+		for _, th := range child.threads {
+			if th.parentSignal != 0 {
+				child.queueSignal(th.parentSignal, info)
+			}
+		}
+	}
+}
+
+func (t *Task) finishProcess() {
+	if t.tid == t.pid || slices.ContainsFunc(t.threads, func(th *thread) bool { return th.tid == t.pid }) {
+		t.notifyChildren()
+	}
+	t.CloseDescriptors()
+	delete(t.processes, t.pid)
+}
+
 func (t *Task) FinishChild(child *Task, status uint8) {
 	if t.vforkChild == child {
 		t.vforkChild = nil
 	}
-	child.CloseDescriptors()
-	delete(t.processes, child.pid)
+	child.finishProcess()
 	for i := range t.children {
 		if t.children[i].pid == child.pid {
 			t.children[i] = childExit{pid: child.pid, status: status}
@@ -109,8 +160,7 @@ func (t *Task) startChild(flags, stack, tidAddr uint64) (int64, error) {
 		return int64(child.pid), nil
 	}
 	t.vforkChild = nil
-	child.CloseDescriptors()
-	delete(t.processes, child.pid)
+	child.finishProcess()
 	if err != nil {
 		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}
