@@ -21,7 +21,7 @@ case "$1" in
     export DOCKER_CONFIG="$(cygpath -aw "$out/config")"
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
-    "$LXNT_CLI" api --pipe --instructions 1200000000 --forks 48 --dynamic-mib 224 --writable-mib 32 --cpu-vendor intel --large-images --allow-env POSTGRES_PASSWORD \
+    "$LXNT_CLI" api --pipe --instructions 1600000000 --forks 48 --dynamic-mib 224 --writable-mib 32 --cpu-vendor intel --large-images --allow-env POSTGRES_PASSWORD \
       --forward "$adminer" 8080:8080 --volume-root "$out/volumes" --volume-entries 512 \
       --allow-pull "$postgres" "$adminer" > "$out/endpoint" &
     pid=$!
