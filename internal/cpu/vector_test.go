@@ -412,6 +412,48 @@ func TestScalarComparison(t *testing.T) {
 	}
 }
 
+func TestTruncatePackedSingles(t *testing.T) {
+	for _, tc := range []struct {
+		input [4]float32
+		want  [4]int32
+	}{
+		{[4]float32{-2.75, 3.99, -0.5, 2147483520}, [4]int32{-2, 3, 0, 2147483520}},
+		{[4]float32{1 << 31, -2147483904, 42, float32(math.Inf(1))},
+			[4]int32{math.MinInt32, math.MinInt32, 42, math.MinInt32}},
+		{[4]float32{float32(math.NaN()), -1 << 31, 0.9, -1.5}, [4]int32{math.MinInt32, math.MinInt32, 0, -1}},
+	} {
+		for _, modRM := range []byte{0xc0, 0xc1, 0x07} {
+			mem := make(code, 32)
+			copy(mem, code{0xf3, 0x0f, 0x5b, modRM, 0x0f, 5})
+			c := New(mem, 0, 0, 2)
+			c.Regs[RDI], c.flags = 16, 0x247
+			var want [16]byte
+			for i, v := range tc.input {
+				binary.LittleEndian.PutUint32(mem[16+4*i:], math.Float32bits(v))
+				binary.LittleEndian.PutUint32(want[4*i:], uint32(tc.want[i]))
+			}
+			copy(c.xmm[1][:], mem[16:])
+			if modRM == 0xc0 {
+				c.xmm[0] = c.xmm[1]
+			}
+			if err := c.Run(); err != nil || c.xmm[0] != want || !bytes.Equal(c.xmm[1][:], mem[16:]) || c.flags != 0x247 {
+				t.Fatalf("cvttps2dq %x (%v): xmm0=%x flags=%x err=%v", modRM, tc.input, c.xmm[0], c.flags, err)
+			}
+		}
+	}
+}
+
+func TestTruncatePackedSinglesFault(t *testing.T) {
+	mem := make(code, 31)
+	copy(mem, code{0xf3, 0x0f, 0x5b, 0x07})
+	c := New(mem, 0, 0, 1)
+	c.Regs[RDI] = 16
+	copy(c.xmm[0][:], "0123456789abcdef")
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[0][:]) != "0123456789abcdef" {
+		t.Fatalf("cvttps2dq fault: ip=%x xmm0=%x err=%v", c.IP, c.xmm[0], err)
+	}
+}
+
 func TestTruncateSingleToInteger(t *testing.T) {
 	for _, tc := range []struct {
 		value          float32

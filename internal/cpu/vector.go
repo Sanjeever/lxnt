@@ -85,13 +85,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				if width == 4 {
 					v = float64(math.Float32frombits(binary.LittleEndian.Uint32(value[:])))
 				}
-				v = math.Trunc(v)
-				limit := uint64(1) << (inst.DataSize - 1)
-				if math.IsNaN(v) || v < -float64(limit) || v >= float64(limit) {
-					reg.write(limit)
-				} else {
-					reg.write(uint64(int64(v)))
-				}
+				reg.write(truncateSigned(v, inst.DataSize))
 				return nil
 			}
 			reg.write(binary.LittleEndian.Uint64(value[:]))
@@ -105,6 +99,11 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		case x86asm.PINSRW:
 			offset := 2 * int(inst.Args[2].(x86asm.Imm)&7)
 			copy(reg[offset:], value[:2])
+		case x86asm.CVTTPS2DQ:
+			for i := 0; i < 16; i += 4 {
+				v := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))
+				binary.LittleEndian.PutUint32(reg[i:], uint32(truncateSigned(float64(v), 32)))
+			}
 		case x86asm.MOVHPS, x86asm.MOVHPD:
 			copy(reg[8:], value[:8])
 		case x86asm.MOVLPD, x86asm.MOVHLPS:
@@ -354,6 +353,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+// 默认屏蔽浮点异常。无效转换返回目标宽度的最小有符号整数。
+func truncateSigned(v float64, bits int) uint64 {
+	v = math.Trunc(v)
+	limit := uint64(1) << (bits - 1)
+	if math.IsNaN(v) || v < -float64(limit) || v >= float64(limit) {
+		return limit
+	}
+	return uint64(int64(v))
 }
 
 func laneArithmetic[T float32 | float64](op x86asm.Op, a, b T) T {
