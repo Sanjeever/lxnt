@@ -6,7 +6,7 @@
 
 ### Added
 
-- Interleave low 32-bit lanes with UNPCKLPS during PostgreSQL post-bootstrap initialization.
+- Execute UNPCKLPS and the XMM form of PINSRW during PostgreSQL post-bootstrap initialization.
 
 - Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds.
 

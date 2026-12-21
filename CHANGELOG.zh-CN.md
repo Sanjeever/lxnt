@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 支持 PostgreSQL 引导后初始化使用的 UNPCKLPS，按 32 位交错排列低半部数据。
+- 支持 PostgreSQL 引导后初始化使用的 UNPCKLPS 和 XMM 形式的 PINSRW。
 
 - 支持最长 30 秒的单次实时时钟计时器，到期后向来宾投递 SIGALRM。
 

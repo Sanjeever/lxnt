@@ -246,6 +246,31 @@ func TestPackedByteMask(t *testing.T) {
 	}
 }
 
+func TestInsertWord(t *testing.T) {
+	// 使用 PostgreSQL 中的指令编码，让非对齐源恰好剩两个可读字节。
+	mem := code{0x66, 0x0f, 0xc4, 0x01, 0, 0x0f, 5, 'a', 'b'}
+	c := New(mem, 0, 0, 2)
+	c.Regs[RCX], c.flags = 7, 0x247
+	copy(c.xmm[0][:], "0123456789ABCDEF")
+	if err := c.Run(); err != nil || string(c.xmm[0][:]) != "ab23456789ABCDEF" || c.flags != 0x247 {
+		t.Fatalf("pinsrw memory: xmm0=%x flags=%x err=%v", c.xmm[0], c.flags, err)
+	}
+
+	c = New(mem, 0, 0, 2)
+	c.Regs[RCX], c.flags = 8, 0x247
+	copy(c.xmm[0][:], "0123456789ABCDEF")
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[0][:]) != "0123456789ABCDEF" || c.flags != 0x247 {
+		t.Fatalf("pinsrw fault: ip=%x xmm0=%x flags=%x err=%v", c.IP, c.xmm[0], c.flags, err)
+	}
+
+	c = New(code{0x66, 0x45, 0x0f, 0xc4, 0xc1, 0xff, 0x0f, 5}, 0, 0, 2)
+	c.Regs[R9] = 0xdeadbeef6261
+	copy(c.xmm[8][:], "0123456789ABCDEF")
+	if err := c.Run(); err != nil || string(c.xmm[8][:]) != "0123456789ABCDab" || c.Regs[R9] != 0xdeadbeef6261 {
+		t.Fatalf("pinsrw register: xmm8=%x r9=%x err=%v", c.xmm[8], c.Regs[R9], err)
+	}
+}
+
 func TestUnpackLowSingles(t *testing.T) {
 	for _, modRM := range []byte{0xc1, 0x07, 0xc0} {
 		b := make(code, 32)

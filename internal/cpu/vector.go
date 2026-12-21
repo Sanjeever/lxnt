@@ -12,6 +12,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	var value [16]byte
 	width := 16
 	switch inst.Op {
+	case x86asm.PINSRW:
+		width = 2
 	case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 		width = inst.DataSize / 8
 		if width != 4 && width != 8 {
@@ -97,6 +99,9 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
+		case x86asm.PINSRW:
+			offset := 2 * (byte(inst.Args[2].(x86asm.Imm)) & 7)
+			copy(reg[offset:], value[:2])
 		case x86asm.MOVHPS, x86asm.MOVHPD:
 			copy(reg[8:], value[:8])
 		case x86asm.MOVLPD, x86asm.MOVHLPS:
