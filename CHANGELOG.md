@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let guest processes listen and exchange data over Unix domain stream sockets at temporary guest paths.
+
 - Support `fsync` and `fdatasync` on in-memory files in private /dev/shm and temporary files outside a mounted image volume, including PostgreSQL socket lock files.
 
 - Restart a waiting pipe read after a guest signal handler registered with `SA_RESTART` returns.

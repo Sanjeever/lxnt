@@ -18,7 +18,8 @@ type File struct {
 	Source        ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限
 	Text          *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
-	Created       bool         // 来宾创建或持久卷恢复的普通文件或目录
+	Created       bool         // 来宾创建或持久卷恢复的文件系统节点
+	socket        *unixSocket  // 来宾路径绑定，最后一个描述符关闭后仍保留节点
 	Mode          uint32       // 来宾权限和特殊模式位
 	nullDevice    bool         // 读到 EOF 并丢弃写入的空设备
 	shm           bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
@@ -172,6 +173,9 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 			return enotdir
 		}
 		f := &t.Files[node-1]
+		if f.socket != nil {
+			return -6 // ENXIO
+		}
 		perm := f.access(t.Identity())
 		writable := (f.Created || f.nullDevice) && perm&2 != 0
 		if flags&(3|truncate) != 0 && !writable || flags&3 != 1 && perm&4 == 0 {
@@ -195,14 +199,7 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		if int(node) > len(t.Files) {
 			t.Files = append(t.Files, File{})
 		}
-		owner := Owner{UID: t.uid, GID: t.gid}
-		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: &owner, shm: t.inShm(missing)}
-		if dir := findNode(t.Files, parent(missing)); dir != 0 {
-			d := t.Files[dir-1]
-			if d.Mode&0o2000 != 0 && d.Owner != nil {
-				owner.GID = d.Owner.GID
-			}
-		}
+		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: t.newFileOwner(missing), shm: t.inShm(missing)}
 		t.FilesChanged = true
 	} else if flags&truncate != 0 && !t.Files[node-1].nullDevice {
 		f := &t.Files[node-1]
@@ -212,6 +209,17 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		f.Data = nil
 	}
 	return fd
+}
+
+func (t *Task) newFileOwner(name string) *Owner {
+	owner := &Owner{UID: t.uid, GID: t.gid}
+	if dir := findNode(t.Files, parent(name)); dir != 0 {
+		d := &t.Files[dir-1]
+		if d.Mode&02000 != 0 && d.Owner != nil {
+			owner.GID = d.Owner.GID
+		}
+	}
+	return owner
 }
 
 func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
@@ -269,7 +277,7 @@ func (t *Task) ioctl(fd, request uint32, addr uint64) int64 {
 	flag := uint32(nonblockFlag)
 	if request == fioasync {
 		flag = asyncFlag
-		if s := t.fds[fd].stream; s == nil || !s.localPair {
+		if s := t.fds[fd].stream; !s.connectedUnix() {
 			return enosys
 		}
 	} else if request != fionbio {
@@ -305,7 +313,7 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 	case 4: // F_SETFL
 		entry := t.fds[fd].openFile
 		mutable := uint32(nonblockFlag)
-		if entry.stream != nil && entry.stream.localPair {
+		if entry.stream.connectedUnix() {
 			mutable |= asyncFlag
 		}
 		// musl 可附带 O_LARGEFILE。F_SETFL 不改访问模式和该标志。
@@ -320,7 +328,7 @@ func (t *Task) fcntl(fd, cmd uint32, arg uint64) int64 {
 		return t.setLock(t.fds[fd].openFile, cmd, arg)
 	case 8, 9: // F_SETOWN, F_GETOWN
 		s := t.fds[fd].stream
-		if s == nil || !s.localPair {
+		if !s.connectedUnix() {
 			return enosys
 		}
 		if cmd == 9 {
@@ -382,6 +390,8 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 			}
 			if f.Directory {
 				kind = 4
+			} else if f.socket != nil {
+				kind = 12
 			} else if f.nullDevice {
 				kind = 2
 			} else if f.Link != "" {

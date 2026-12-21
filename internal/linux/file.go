@@ -163,7 +163,7 @@ func (t *Task) chmod(addr uint64, mode uint32) int64 {
 	}
 	f := &t.Files[node-1]
 	// 普通文件的权限范围与卷归档一致。执行授权仍取决于导入时的元数据。
-	if !f.Directory && mode&03022 != 0 {
+	if !f.Directory && f.socket == nil && mode&03022 != 0 {
 		return enosys
 	}
 	if t.uid != 0 {
@@ -214,6 +214,10 @@ func (t *Task) LoadFiles(files []File) {
 			continue
 		}
 		if f.Created {
+			if f.socket != nil {
+				// 重启保留路径，不能沿用上一次执行的监听器。
+				files[i].socket = new(unixSocket)
+			}
 			if f.Owner == nil {
 				owner := Owner{UID: t.uid, GID: t.gid}
 				files[i].Owner = &owner

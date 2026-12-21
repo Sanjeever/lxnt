@@ -33,6 +33,9 @@ func (t *Task) handleSocket(c call) (int64, error) {
 		return t.socketCall(c), nil
 	}
 	s := t.fds[fd].stream
+	if s.unix != nil {
+		return t.socketCall(c), nil
+	}
 	switch c.number {
 	case sysListen:
 		result := t.socketCall(c)

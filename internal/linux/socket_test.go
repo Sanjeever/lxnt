@@ -165,7 +165,7 @@ func TestStreamOptions(t *testing.T) {
 		t.Fatal("IPv6 should report an unavailable address family")
 	}
 	if task.socket(afInet, sockStream, 0) != 3 || task.socket(afInet, 0x101, 0) != einval ||
-		task.socket(1, sockStream, 0) != enosys || task.socket(afInet, 2, 0) != enosys {
+		task.socket(afUnix, sockStream, ipprotoTCP) != enosys || task.socket(afInet, 2, 0) != enosys {
 		t.Fatal("socket arguments")
 	}
 	for _, tc := range []struct {

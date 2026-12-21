@@ -88,14 +88,22 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 	if fd < 0 {
 		return fd
 	}
-	// 已接收端仍持有本地端口，即使随后关闭监听描述符。
-	peer.root = t.guestRoot
-	t.ports[peer.port] = append(t.ports[peer.port], peer)
+	if peer.unix == nil {
+		// 已接收端仍持有本地端口，即使随后关闭监听描述符。
+		peer.root = t.guestRoot
+		t.ports[peer.port] = append(t.ports[peer.port], peer)
+	}
 	s.queue[0] = nil
 	s.queue = s.queue[1:]
 	t.pending--
 	if addr != 0 {
-		if errno := t.socketAddress(peer.peerAddress(), peer.peer, addr, length); errno != 0 {
+		var errno int64
+		if peer.unix != nil {
+			errno = t.unixAddress(peer.unix.peer, addr, length)
+		} else {
+			errno = t.socketAddress(peer.peerAddress(), peer.peer, addr, length)
+		}
+		if errno != 0 {
 			t.close(uint32(fd))
 			return errno
 		}

@@ -31,7 +31,7 @@ const (
 
 // 绑定表属于本次执行。父子进程共享端口，最后一个引用关闭时释放。
 type tcpStream struct {
-	localPair bool         // 端点属于来宾 AF_UNIX 套接字对
+	unix      *unixSocket  // 非空时使用来宾 Unix 域地址
 	reuseAddr bool         // SO_REUSEADDR 开关
 	wildcard  bool         // 绑定来宾通配地址
 	port      uint16       // 本地来宾端口
@@ -62,6 +62,9 @@ func (s *tcpStream) ref(delta int) {
 		s.tx.writers = 0
 		s.tx.notifyInput()
 	}
+	if s.unix != nil {
+		s.unix.bound = nil
+	}
 	if s.root == nil {
 		return
 	}
@@ -74,6 +77,9 @@ func (s *tcpStream) ref(delta int) {
 		pending.tx.writers = 0
 	}
 	s.root.pending -= len(s.queue)
+	if s.unix != nil {
+		return
+	}
 	group := slices.DeleteFunc(s.root.ports[s.port], func(peer *tcpStream) bool { return peer == s })
 	if len(group) == 0 {
 		delete(s.root.ports, s.port)
@@ -143,13 +149,19 @@ func (t *Task) socket(domain, kind, protocol uint32) int64 {
 	if domain == afInet6 {
 		return eafnosupport
 	}
-	if domain != afInet || kind&15 != sockStream || protocol != 0 && protocol != ipprotoTCP {
+	if kind&15 != sockStream || domain != afInet && domain != afUnix {
+		return enosys
+	}
+	if protocol != 0 && (domain != afInet || protocol != ipprotoTCP) {
 		return enosys
 	}
 	if kind&^(sockStream|sockNonblock|sockCloexec) != 0 {
 		return einval
 	}
 	f := &openFile{kind: socketFD, flags: 2 | kind&sockNonblock, stream: new(tcpStream)}
+	if domain == afUnix {
+		f.stream.unix = new(unixSocket)
+	}
 	return t.install(0, f, kind&sockCloexec != 0)
 }
 
@@ -163,8 +175,8 @@ func (t *Task) socketpair(domain, kind, protocol uint32, addr uint64) int64 {
 	a, b := &pipe{readers: 1, writers: 1}, &pipe{readers: 1, writers: 1}
 	flags := 2 | kind&sockNonblock
 	return t.installPair(addr, kind&sockCloexec != 0,
-		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{localPair: true, rx: a, tx: b}},
-		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{localPair: true, rx: b, tx: a}})
+		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{unix: new(unixSocket), rx: a, tx: b}},
+		&openFile{kind: socketFD, flags: flags, stream: &tcpStream{unix: new(unixSocket), rx: b, tx: a}})
 }
 
 func (t *Task) socketCall(c call) int64 {
@@ -178,13 +190,25 @@ func (t *Task) socketCall(c call) int64 {
 	}
 	f := t.fds[fd].openFile
 	s := f.stream
-	if s.localPair {
+	if s.unix != nil {
 		switch c.number {
-		case sysGetpeername, sysGetsockname:
-			return t.socketResult(c.args[1], c.args[2], []byte{afUnix, 0}, true)
-		case sysShutdown, sysGetsockopt:
-		default:
-			return enosys
+		case sysBind:
+			return t.bindUnix(s, c.args[1], int32(c.args[2]))
+		case sysListen:
+			if s.unix.path == "" || s.rx != nil {
+				return einval
+			}
+			s.backlog = min(int(uint32(c.args[1]))+1, maxPending)
+			return 0
+		case sysConnect:
+			return t.connectUnix(f, c.args[1], int32(c.args[2]))
+		case sysGetsockname:
+			return t.unixAddress(s.unix.path, c.args[1], c.args[2])
+		case sysGetpeername:
+			if s.rx == nil {
+				return enotconn
+			}
+			return t.unixAddress(s.unix.peer, c.args[1], c.args[2])
 		}
 	}
 	switch c.number {
@@ -246,12 +270,12 @@ func (t *Task) socketCall(c call) int64 {
 	case soType:
 		b[0] = sockStream
 	case soProtocol:
-		if !s.localPair {
+		if s.unix == nil {
 			b[0] = ipprotoTCP
 		}
 	case soDomain:
 		b[0] = afInet
-		if s.localPair {
+		if s.unix != nil {
 			b[0] = afUnix
 		}
 	case soAcceptConn:
