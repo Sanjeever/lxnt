@@ -472,28 +472,37 @@ func TestScalarSingle(t *testing.T) {
 	}
 }
 
-func TestMinimumScalarDouble(t *testing.T) {
+func TestScalarDoubleMinMax(t *testing.T) {
 	const negativeZero = 1 << 63
 	const signalingNaN = 0x7ff0000000000042
 	one, minusTwo := math.Float64bits(1), math.Float64bits(-2)
-	for _, tc := range []struct{ a, b, want uint64 }{
-		{minusTwo, one, minusTwo}, {one, minusTwo, minusTwo},
-		{0, negativeZero, negativeZero}, {negativeZero, 0, 0},
-		{signalingNaN, one, one}, {one, signalingNaN, signalingNaN},
+	for _, tc := range []struct{ a, b, minimum, maximum uint64 }{
+		{minusTwo, one, minusTwo, one}, {one, minusTwo, minusTwo, one},
+		{0, negativeZero, negativeZero, negativeZero}, {negativeZero, 0, 0, 0},
+		{signalingNaN, one, one, one}, {one, signalingNaN, signalingNaN, signalingNaN},
 	} {
-		for _, modRM := range []byte{0xca, 0x0f} {
-			mem := make(code, 15)
-			copy(mem, code{0xf2, 0x0f, 0x5d, modRM, 0x0f, 5})
+		for _, test := range []struct {
+			op  code
+			low uint64
+		}{
+			{code{0xf2, 0x0f, 0x5d, 0xca}, tc.minimum},
+			{code{0xf2, 0x0f, 0x5d, 0x0f}, tc.minimum},
+			{code{0xf2, 0x0f, 0x5f, 0xca}, tc.maximum},
+			{code{0xf2, 0x0f, 0x5f, 0x8d, 0x18, 0xff, 0xff, 0xff}, tc.maximum},
+		} {
+			mem := make(code, 19)
+			copy(mem, test.op)
+			copy(mem[len(test.op):], code{0x0f, 5})
 			c := New(mem, 0, 0, 2)
-			c.Regs[RDI], c.flags = 7, 0x247
+			c.Regs[RDI], c.Regs[RBP], c.flags = 11, 11+232, 0x247
 			binary.LittleEndian.PutUint64(c.xmm[1][:], tc.a)
 			copy(c.xmm[1][8:], "ABCDEFGH")
-			binary.LittleEndian.PutUint64(mem[7:], tc.b)
-			copy(c.xmm[2][:], mem[7:])
+			binary.LittleEndian.PutUint64(mem[11:], tc.b)
+			copy(c.xmm[2][:], mem[11:])
 			want := c.xmm
-			binary.LittleEndian.PutUint64(want[1][:], tc.want)
+			binary.LittleEndian.PutUint64(want[1][:], test.low)
 			if err := c.Run(); err != nil || c.xmm != want || c.flags != 0x247 {
-				t.Fatalf("minsd %x (%x, %x): xmm1=%x flags=%x err=%v", modRM, tc.a, tc.b, c.xmm[1], c.flags, err)
+				t.Fatalf("min/max %x (%x, %x): xmm1=%x flags=%x err=%v", test.op, tc.a, tc.b, c.xmm[1], c.flags, err)
 			}
 		}
 	}

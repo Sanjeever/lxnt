@@ -53,7 +53,7 @@ The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, 
 
 Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTSD2SS, CVTTSS2SI, CVTTSD2SI, COMISS, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result. CMPSS writes a mask to the low 32 bits. Packed single-precision operations include ANDPS, ANDNPS, ORPS and SHUFPS. UNPCKLPS and UNPCKLPD interleave the low halves of two operands in 32-bit and 64-bit lanes respectively.
 
-MINSD compares the low doubles and selects the second operand on equality or an unordered comparison. This preserves the selected zero sign or NaN payload. The upper 64 bits of the destination remain unchanged.
+MINSD and MAXSD compare the low doubles and select the second operand on equality or an unordered comparison. This preserves the selected zero sign or NaN payload. The upper 64 bits of the destination remain unchanged.
 
 PINSRW replaces one 16-bit word in an XMM register with a word from memory or the low 16 bits of a general-purpose register. PEXTRW copies a word from XMM to memory or zero-extends it into a general-purpose register. Both use the low three bits of the immediate to select the word. MOVUPD transfers all 16 bytes between XMM registers or between a register and memory without requiring alignment.
 
