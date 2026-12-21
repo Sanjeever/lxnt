@@ -271,6 +271,37 @@ func TestInsertWord(t *testing.T) {
 	}
 }
 
+func TestExtractWord(t *testing.T) {
+	mem := code{
+		0x66, 0x0f, 0xc5, 0xc0, 1, // pextrw eax,xmm0,1
+		0x66, 0x45, 0x0f, 0xc5, 0xc1, 0xff, // pextrw r8d,xmm9,255
+		0x0f, 5,
+	}
+	c := New(mem, 0, 0, 3)
+	c.Regs[RAX], c.Regs[R8], c.flags = ^uint64(0), ^uint64(0), 0x247
+	copy(c.xmm[0][:], "01a\xff456789abcdef")
+	copy(c.xmm[9][:], "ABCDEFGHIJKLMNOP")
+	before := c.xmm
+	if err := c.Run(); err != nil || c.Regs[RAX] != 0xff61 || c.Regs[R8] != 0x504f || c.xmm != before || c.flags != 0x247 {
+		t.Fatalf("pextrw: rax=%x r8=%x flags=%x err=%v", c.Regs[RAX], c.Regs[R8], c.flags, err)
+	}
+}
+
+func TestExtractWordToMemory(t *testing.T) {
+	mem := code{0x66, 0x0f, 0x3a, 0x15, 0x07, 3, 0x0f, 5, 42, 0, 0}
+	c := New(mem, 0, 0, 2)
+	c.Regs[RDI] = 9
+	copy(c.xmm[0][:], "0123456789abcdef")
+	if err := c.Run(); err != nil || string(mem[8:]) != "*67" {
+		t.Fatalf("pextrw memory: %x err=%v", mem, err)
+	}
+	c = New(mem, 0, 0, 1)
+	c.Regs[RDI] = 10
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || string(mem[8:]) != "*67" {
+		t.Fatalf("pextrw fault: ip=%x memory=%x err=%v", c.IP, mem, err)
+	}
+}
+
 func TestUnpackLowSingles(t *testing.T) {
 	for _, modRM := range []byte{0xc1, 0x07, 0xc0} {
 		b := make(code, 32)
