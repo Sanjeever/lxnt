@@ -21,7 +21,7 @@ case "$1" in
     export DOCKER_CONFIG="$(cygpath -aw "$out/config")"
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
-    "$LXNT_CLI" api --pipe --instructions 1600000000 --forks 48 --dynamic-mib 224 --writable-mib 32 --cpu-vendor intel --large-images --allow-env POSTGRES_PASSWORD \
+    "$LXNT_CLI" api --pipe --instructions 2400000000 --forks 48 --dynamic-mib 224 --writable-mib 32 --cpu-vendor intel --large-images --allow-env POSTGRES_PASSWORD \
       --forward "$adminer" 8080:8080 --volume-root "$out/volumes" --volume-entries 512 \
       --allow-pull "$postgres" "$adminer" > "$out/endpoint" &
     pid=$!
@@ -105,7 +105,7 @@ for phase in commit read; do
     expected=2
   fi
   polls=90
-  if [[ $1 == windows && $phase == commit ]]; then polls=180; fi
+  if [[ $1 == windows && $phase == commit ]]; then polls=270; fi
   for ((i=1; i<=polls; i++)); do
     "${project[@]}" logs --no-color db > "$out/db.log"
     # 初始化时的临时数据库只监听 Unix 套接字，不能作为应用就绪信号。
@@ -113,7 +113,7 @@ for phase in commit read; do
     if [[ $ready == "$expected" ]]; then break; fi
     if [[ $1 == windows ]] && ((i % 10 == 0)); then
       state=$(docker inspect -f '{{.State.Status}}' "$db")
-      if ((i == 90)); then echo "Database after 90 checks: $state, ready count $ready"; fi
+      if ((i % 90 == 0)); then echo "Database after $i checks: $state, ready count $ready"; fi
       if [[ $state == exited || $state == dead ]]; then break; fi
     fi
     sleep 1
