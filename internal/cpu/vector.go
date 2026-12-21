@@ -26,7 +26,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return unsupported(c.IP, inst)
 		}
 		width = 8
-	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD,
+	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD,
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
@@ -147,7 +147,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			case a == b:
 				c.flags |= zeroFlag
 			}
-		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD:
+		case x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD:
 			for i := 0; i < width; i += 8 {
 				a := math.Float64frombits(binary.LittleEndian.Uint64(reg[i:]))
 				b := math.Float64frombits(binary.LittleEndian.Uint64(value[i:]))
@@ -353,6 +353,12 @@ func laneArithmetic[T float32 | float64](op x86asm.Op, a, b T) T {
 		return a * b
 	case x86asm.DIVSS, x86asm.DIVPS, x86asm.DIVSD, x86asm.DIVPD:
 		return a / b
+	case x86asm.MINSD:
+		// 相等或无序时保留第二个操作数的符号位和 NaN 载荷。
+		if a < b {
+			return a
+		}
+		return b
 	}
 	panic("unexpected floating point operation")
 }

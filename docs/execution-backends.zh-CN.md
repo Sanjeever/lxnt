@@ -55,6 +55,8 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。
 
+MINSD 比较低 64 位的双精度数。相等或无序时选择第二个操作数，保留其零值符号或 NaN 载荷。目标寄存器的高 64 位保持不变。
+
 PINSRW 用内存中的一个字或通用寄存器的低 16 位替换 XMM 寄存器中的一个 16 位字。PEXTRW 从 XMM 提取一个字，写入内存或零扩展后写入通用寄存器。两条指令均用立即数的低三位选择字的位置。MOVUPD 在 XMM 寄存器之间或寄存器与内存之间传送全部 16 字节，无需内存对齐。
 
 BT、BTR 和 BTS 支持寄存器操作数和立即数索引的内存操作数，均将选定位复制到 CF。BT 读取后无需写回。BTR 将该位清零，BTS 将该位置一。两者的内存目标均支持 LOCK 前缀。写回内存失败时保留原标志。
