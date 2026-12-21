@@ -53,7 +53,7 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 [x87 余数探针](../test/reference/probes/remainder.s)在 Linux 对照 FPREM 和 FNSTSW。有限数直接使用扩展精度有效数计算，商的低位写入状态字。指数差达到 64 时设置 C2，来宾须继续执行下一步。除数为零或数值不受支持时停止执行。
 
-标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。
+标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。UNPCKHPD 交错排列两个操作数的高 64 位。
 
 MINSD 和 MAXSD 比较低 64 位的双精度数。相等或无序时选择第二个操作数，保留其零值符号或 NaN 载荷。SQRTSD 保留负零，对负数返回 x86 规定的不定值静默 NaN。三条指令均保留目标寄存器的高 64 位。
 

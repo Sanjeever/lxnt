@@ -302,7 +302,7 @@ func TestExtractWordToMemory(t *testing.T) {
 	}
 }
 
-func TestUnpackLowFloats(t *testing.T) {
+func TestUnpackFloats(t *testing.T) {
 	for _, tc := range []struct {
 		op   code
 		want string
@@ -313,6 +313,9 @@ func TestUnpackLowFloats(t *testing.T) {
 		{code{0x66, 0x0f, 0x14, 0xc0}, "0123456701234567"},
 		{code{0x66, 0x0f, 0x14, 0xc1}, "01234567abcdefgh"},
 		{code{0x66, 0x0f, 0x14, 0x07}, "01234567abcdefgh"},
+		{code{0x66, 0x0f, 0x15, 0xc0}, "89ABCDEF89ABCDEF"},
+		{code{0x66, 0x0f, 0x15, 0xc1}, "89ABCDEFijklmnop"},
+		{code{0x66, 0x0f, 0x15, 0x07}, "89ABCDEFijklmnop"},
 	} {
 		b := make(code, 32)
 		copy(b, tc.op)

@@ -218,8 +218,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			unpack(reg, value, 2, inst.Op == x86asm.PUNPCKHWD)
 		case x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.UNPCKLPS:
 			unpack(reg, value, 4, inst.Op == x86asm.PUNPCKHDQ)
-		case x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ, x86asm.UNPCKLPD:
-			unpack(reg, value, 8, inst.Op == x86asm.PUNPCKHQDQ)
+		case x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ, x86asm.UNPCKLPD, x86asm.UNPCKHPD:
+			unpack(reg, value, 8, inst.Op == x86asm.PUNPCKHQDQ || inst.Op == x86asm.UNPCKHPD)
 		case x86asm.PSRLW, x86asm.PSLLW:
 			count := min(binary.LittleEndian.Uint64(value[:8]), 16)
 			for i := 0; i < 16; i += 2 {
