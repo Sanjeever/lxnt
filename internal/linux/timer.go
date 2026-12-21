@@ -26,8 +26,11 @@ func (t *Task) setitimer(which int32, set, old uint64) int64 {
 	if int64(interval) < 0 || usec >= 1000000 || int64(seconds) < 0 || micros >= 1000000 {
 		return einval
 	}
-	// 与阻塞 poll 相同，单次宿主等待最多 30 秒。
-	if interval != 0 || usec != 0 || seconds > 30 || seconds == 30 && micros != 0 {
+	limit := uint64(30)
+	if t.Stop != nil {
+		limit = 60
+	}
+	if interval != 0 || usec != 0 || seconds > limit || seconds == limit && micros != 0 {
 		return enosys
 	}
 	now, previous := time.Now(), t.alarm

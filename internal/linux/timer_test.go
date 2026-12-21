@@ -53,6 +53,25 @@ func TestRealTimer(t *testing.T) {
 	}
 }
 
+func TestServiceRealTimer(t *testing.T) {
+	mem := make(data, 96)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Stop = make(chan struct{})
+	le := binary.LittleEndian
+	le.PutUint64(mem[32:], 60)
+	start := time.Now()
+	if task.setitimer(0, 16, 0) != 0 || task.alarm.Before(start.Add(time.Minute)) || task.alarm.After(time.Now().Add(time.Minute)) {
+		t.Fatalf("one-minute timer: %v", task.alarm)
+	}
+	le.PutUint64(mem[40:], 1)
+	if task.setitimer(0, 16, 0) != enosys || task.setitimer(0, 0, 64) != 0 || task.AlarmArmed() {
+		t.Fatal("timer limit or disarm")
+	}
+	if sec := le.Uint64(mem[80:]); sec < 58 || sec > 60 {
+		t.Fatalf("remaining seconds: %d", sec)
+	}
+}
+
 func TestRealTimerSignal(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

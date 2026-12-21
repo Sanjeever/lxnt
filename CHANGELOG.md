@@ -28,7 +28,7 @@
 
 - Execute CVTTPS2DQ, UNPCKLPS, UNPCKLPD, UNPCKHPD, unaligned MOVUPD transfers and the XMM forms of PINSRW and PEXTRW during PostgreSQL post-bootstrap initialization.
 
-- Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds.
+- Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds, or 60 seconds in cancellable services such as PostgreSQL.
 
 - Set the volume entry limit with `--volume-entries` in pull sessions. Files and directories share the default 256 entries or up to 1024 with explicit authorization.
 

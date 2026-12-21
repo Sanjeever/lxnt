@@ -6,7 +6,7 @@
 
 ## 从这里接续
 
-[Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。本机重放 docker_setup_db 时，Unix 域连接成功，getsockopt(SO_ERROR) 返回 ENOSYS。支持 SO_ERROR 后，带 MSG_NOSIGNAL 的 sendto 失败。两者都支持后，psql 收到服务端的计时器错误。接续时跟踪 60 秒认证计时器并复跑对照。
+[Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。接续时核对 Compose 时序，验证让休眠进程交还执行权的效果。
 
 [Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)，临时服务器在 Unix 套接字上报告就绪。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。正式数据库就绪、Adminer、重启读回和清理仍待验收。
 

@@ -91,7 +91,7 @@
 | [`getgroups`、`setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115、116 | 线程继承用于权限检查的附加组。来宾 UID 0 可替换调用线程的附加组列表，上限为 65,536 个组编号。 |
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
-| [`setitimer`](../test/reference/probes/real-timer.s) | 38 | 设置最长 30 秒的单次 ITIMER_REAL、取消计时或读取原计时器的剩余时间。到期后调度器向来宾投递 SIGALRM。exec 保留计时器，fork 的子进程从未启用状态开始。周期计时和 CPU 计时返回 ENOSYS。 |
+| [`setitimer`](../test/reference/probes/real-timer.s) | 38 | 设置单次 ITIMER_REAL、取消计时或读取原计时器的剩余时间。默认最长 30 秒，宿主提供取消通道时最长 60 秒。到期后调度器向来宾投递 SIGALRM。exec 保留计时器，fork 的子进程从未启用状态开始。周期计时和 CPU 计时返回 ENOSYS。 |
 | `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。尚不支持 SS_AUTODISARM 和嵌套信号帧。 |
 | [`prctl`](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) | 157 | 通过 PR_SET_PDEATHSIG 和 PR_GET_PDEATHSIG 设置或查询[父进程退出信号](../test/reference/probes/parent-signal.s)。标准信号入队时携带退出父进程的来宾 PID。传入 0 可清除设置。fork 后子进程及凭据变化时清除设置，普通 exec 保留。PID 1 退出时结束本次运行。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |

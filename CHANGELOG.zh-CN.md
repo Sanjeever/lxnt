@@ -28,7 +28,7 @@
 
 - 支持 PostgreSQL 引导后初始化使用的 CVTTPS2DQ、UNPCKLPS、UNPCKLPD、UNPCKHPD、非对齐传送指令 MOVUPD 和 XMM 形式的 PINSRW、PEXTRW。
 
-- 支持最长 30 秒的单次实时时钟计时器，到期后向来宾投递 SIGALRM。
+- 单次实时时钟计时器默认最长 30 秒，PostgreSQL 等可取消服务最长 60 秒。到期后向来宾投递 SIGALRM。
 
 - 拉取会话可用 `--volume-entries` 设置卷条目数上限。文件和目录默认共用 256 项，显式授权后最多 1024 项。
 
