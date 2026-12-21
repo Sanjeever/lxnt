@@ -6,13 +6,15 @@
 
 ## 从这里接续
 
-本机 Windows 使用已初始化的卷副本并关闭 TCP，单独运行 postgres。工作进程在描述符 5 上请求等待 300000 毫秒，反复报 `ERROR: epoll_wait() failed: Function not implemented`。可取消服务支持长时间等待后，单独运行的服务器在第 5 次 fork 后输出 `database system is ready to accept connections`，随后又启动 3 个子进程。宿主在第 30 秒取消运行，共执行 34,510,907 条指令。接续时比较[上一次对照](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)和下次从空卷启动 Compose 的结果，检查剩余 fork 和指令预算。正式数据库就绪、Adminer、重启读回和清理仍待验收。
+[Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)，临时服务器在 Unix 套接字上报告就绪。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。正式数据库就绪、Adminer、重启读回和清理仍待验收。
+
+本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。增加指令后，psql 连接成功，但 getsockopt(SO_ERROR) 返回 ENOSYS。这次重放累计 fork 16 次，执行 145,814,228 条指令。为容纳 initdb 后的操作，对照现显式申请累计 64 次 fork 和 26 亿条指令，同时存活的后代仍限 16 个。接续时对照从空卷启动 Compose 的结果和单独重放的失败点。
 
 [Windows 在 `9bbf7ab` 上](https://github.com/Sanjeever/lxnt/actions/runs/50748795385)越过 [Unix 套接字创建失败](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)，输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`。子进程 48 至 53 报 `FATAL: could not request parent death signal: Function not implemented`。单独重放时跟踪到 prctl(1, 30) 返回 ENOSYS。[父进程退出信号探针](https://github.com/Sanjeever/lxnt/actions/runs/50749728952)已在两端通过。
 
 此前将 8192 字节管道读取暂停至 SIGALRM 触发，可复现 [Broken pipe](https://github.com/Sanjeever/lxnt/actions/runs/50722334729)。支持 [SA_RESTART](https://github.com/Sanjeever/lxnt/actions/runs/50723711873) 后，Windows 在相同时序下完成初始化。PID 47 写入 69 字节套接字锁文件，随后描述符 6 上的 fsync 返回 ENOSYS，与 [Compose 失败](https://github.com/Sanjeever/lxnt/actions/runs/50746576636)一致。单独重放时写入全部 68 字节，修复前后 fsync 从 ENOSYS 变为 0。
 
-脚本显式申请 24 亿条指令。此前 Windows 初始化先后耗尽 [8 亿](https://github.com/Sanjeever/lxnt/actions/runs/50710988267)、[12 亿](https://github.com/Sanjeever/lxnt/actions/runs/50715547118)和 [16 亿](https://github.com/Sanjeever/lxnt/actions/runs/50720562808)条指令，可用 `--instructions` 复现。Windows 首次启动最多检查 270 次，并记录原有第 90 和 180 次的状态。Linux 和重启仍检查 90 次。卷内达到 512 项时，[创建 template0](https://github.com/Sanjeever/lxnt/actions/runs/50720741076) 在 base/4/4156 失败，本机跟踪记录到 29,219,481 字节。增加到 1024 项后，[复制 postgres 数据库](https://github.com/Sanjeever/lxnt/actions/runs/50721146121)写入 base/5/1255 时用尽 32 MiB。改用 48 MiB 后，单独重放实际写入超过 4000 万字节，约在第 23.4 亿条指令处到达 pg_ctl。
+此前 Windows 初始化先后耗尽 [8 亿](https://github.com/Sanjeever/lxnt/actions/runs/50710988267)、[12 亿](https://github.com/Sanjeever/lxnt/actions/runs/50715547118)和 [16 亿](https://github.com/Sanjeever/lxnt/actions/runs/50720562808)条指令，可用 `--instructions` 复现。Windows 首次启动最多检查 270 次，并记录原有第 90 和 180 次的状态。Linux 和重启仍检查 90 次。卷内达到 512 项时，[创建 template0](https://github.com/Sanjeever/lxnt/actions/runs/50720741076) 在 base/4/4156 失败，本机跟踪记录到 29,219,481 字节。增加到 1024 项后，[复制 postgres 数据库](https://github.com/Sanjeever/lxnt/actions/runs/50721146121)写入 base/5/1255 时用尽 32 MiB。改用 48 MiB 后，单独重放实际写入超过 4000 万字节，约在第 23.4 亿条指令处到达 pg_ctl。
 
 Windows x64、i5-10400、Go 1.27.5 下交替重放 PostgreSQL，使用全新卷和 2 亿条指令。复用解码结果缓冲区前三次耗时 36.92、34.05 和 35.07 秒，之后为 29.28、31.39 和 28.20 秒。同期另有一次较长重放。该测量覆盖部分引导过程。
 
@@ -24,7 +26,7 @@ Windows x64 上的 LXNT Go 解释器以普通账户运行（`elevated=false User
 
 [一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50494817384)报告 `modified guest signal context is unsupported`。本地重放在 initdb 前捕获到信号 23 将 RSP 减 8 并修改 RIP。[信号跳转探针](https://github.com/Sanjeever/lxnt/actions/runs/50722334321)已在两端通过。PHP 通过 OPcache 加锁后报告 `Failed to listen on [::]:8080 (reason: php_network_getaddresses: getaddrinfo for :: failed: Name has no usable address)`。本地跟踪显示 socket(AF_INET6, SOCK_DGRAM, 0) 返回 EAFNOSUPPORT。宿主入口保持为 IPv4 回环地址。
 
-对照显式指定 `--forks 48 --dynamic-mib 224 --writable-mib 48 --volume-entries 1024`。在 192 MiB 下，分配 159,858,688 字节共享内存失败。缩小缓冲区重试用完引导前最后两次 fork。在 224 MiB 下，[32 次 fork 的对照](https://github.com/Sanjeever/lxnt/actions/runs/50497250457)运行到 WAL 初始化。延长本地运行后，约用 7.02 亿条指令完成引导，第 33 次 fork 返回 EAGAIN。累计上限改为 48 次后，同时存活的后代仍限 16 个。本地运行到计时器失败时 RSS 峰值为 1,218,347,008 字节。
+对照显式指定 `--dynamic-mib 224 --writable-mib 48 --volume-entries 1024`。在 192 MiB 下，分配 159,858,688 字节共享内存失败。缩小缓冲区重试用完引导前最后两次 fork。在 224 MiB 下，[32 次 fork 的对照](https://github.com/Sanjeever/lxnt/actions/runs/50497250457)运行到 WAL 初始化。延长本地运行后，约用 7.02 亿条指令完成引导，第 33 次 fork 返回 EAGAIN。本地运行到计时器失败时 RSS 峰值为 1,218,347,008 字节。
 
 [支持 pwritev 后](https://github.com/Sanjeever/lxnt/actions/runs/50497500642)，本地首次写入 WAL 段在偏移 16,722,317 字节处耗尽空间，其他文件占 16 MiB 配额中的 54,899 字节。改用 32 MiB 后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50499874546) 在创建 global/2677 时失败。本地跟踪显示卷有 256 个条目、18,994,803 字节，来宾文件表占用 10,731 项，上限 12,288 项。改用 512 项后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50500308359) 遇到 PSUBD。[支持 PSUBD 后](https://github.com/Sanjeever/lxnt/actions/runs/50500510368)耗尽六亿条指令。
 
