@@ -6,6 +6,8 @@
 
 ### 新增
 
+- `fstat` 可读取来宾管道和标准流的元数据，GNU cat 可将 shell 的 here-document 内容写入容器日志。
+
 - 来宾进程调用 `clock_nanosleep` 休眠时，其他进程可继续运行。PostgreSQL 可在 `pg_ctl` 等待期间处理停机请求。
 
 - 宿主可取消的服务支持超过 30 秒的 epoll 超时。PostgreSQL 工作进程可设置五分钟等待，事件到达时提前唤醒。

@@ -94,7 +94,9 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 }
 
 type pipe struct {
+	inode   uint64       // 两端和重复描述符共享的来宾管道编号
 	uid     uint32       // 建立管道的来宾用户，重新打开时校验
+	gid     uint32       // 建立管道时的来宾主组
 	data    bytes.Buffer // 尚未被读端消费的数据
 	readers int          // 仍持有读端的引用数
 	writers int          // 仍持有写端的引用数
@@ -125,7 +127,8 @@ func (t *Task) pipe2(addr uint64, flags uint32) int64 {
 	if flags&^(nonblockFlag|cloexecFlag) != 0 {
 		return einval
 	}
-	p := &pipe{uid: t.uid}
+	t.lastPipe++
+	p := &pipe{uid: t.uid, gid: t.gid, inode: uint64(stderrFD) + t.lastPipe}
 	return t.installPair(addr, flags&cloexecFlag != 0,
 		&openFile{kind: pipeReadFD, pipe: p, flags: flags & nonblockFlag},
 		&openFile{kind: pipeWriteFD, flags: 1 | flags&nonblockFlag, pipe: p})

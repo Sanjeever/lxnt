@@ -158,6 +158,7 @@ type guestRoot struct {
 	Ingress      *Ingress                 // 本次运行授权的回环端口和就绪通知
 	Stop         <-chan struct{}          // 整棵进程树共享的宿主取消请求
 	lastID       int32                    // 最近分配的来宾 PID 或 TID
+	lastPipe     uint64                   // 本次运行分配的匿名管道序号
 	processes    map[int32]*Task          // 同一次运行内可接收信号的进程
 	forks        int32                    // 所有后代已消耗的 fork 次数
 	forkBudget   int32                    // 本次执行的累计 fork 上限
@@ -424,6 +425,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		switch t.descriptor(fd) {
 		case rootFD, fileFD:
 			complete(r, t.statNode(t.fds[fd].node, c.args[1]))
+		case stdinFD, stdoutFD, stderrFD, pipeReadFD, pipeWriteFD:
+			complete(r, t.statPipe(t.fds[fd].openFile, c.args[1]))
 		case closedFD:
 			complete(r, ebadf)
 		default:

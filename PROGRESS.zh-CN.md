@@ -6,6 +6,8 @@
 
 ## 从这里接续
 
+[Windows 在 `f804098` 上](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)完成临时数据库检查点并输出 `server stopped`。紧接着的 here-document 报 `cat: standard output: Function not implemented`。本机用镜像内的 Bash 和 cat 重放，fstat(1) 返回 ENOSYS。支持标准流和管道元数据后，同一命令完整输出初始化提示并继续执行。接续时从空卷复跑 Compose，核对提示之后的数据库就绪消息，再检查宿主首次访问 Adminer 的结果。
+
 [Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。
 
 支持 clock_nanosleep 相对休眠后，本机 Windows 重放输出 `server stopped`。在同一 shell 启动 postgres 后，IPv4 端口 5432 开始监听，数据库报告就绪。重放累计执行 224,433,918 条指令后，子进程 27 报 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`。接续时比较[支持休眠前的对照](https://github.com/Sanjeever/lxnt/actions/runs/50753505224)和下次从空卷启动的完整结果，核对宿主首次 HTTP 请求和服务日志。

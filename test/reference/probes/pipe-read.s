@@ -4,6 +4,7 @@ msg: .ascii "xy"
 fds: .skip 8
 buf: .skip 2
 status: .skip 4
+metadata: .skip 144
 .text
 .global _start
 _start:
@@ -11,6 +12,25 @@ _start:
     lea fds(%rip), %rdi
     syscall
     test %rax, %rax
+    jne fail
+    mov $5, %eax
+    mov fds(%rip), %edi
+    lea metadata(%rip), %rsi
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $010600, metadata+24(%rip)
+    jne fail
+    mov metadata(%rip), %r12
+    mov metadata+8(%rip), %r13
+    mov $5, %eax
+    mov fds+4(%rip), %edi
+    syscall
+    test %rax, %rax
+    jne fail
+    cmp %r12, metadata(%rip)
+    jne fail
+    cmp %r13, metadata+8(%rip)
     jne fail
     mov $57, %eax
     syscall

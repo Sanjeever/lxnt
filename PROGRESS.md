@@ -6,6 +6,8 @@
 
 ## Resume here
 
+[Windows at `f804098`](https://github.com/Sanjeever/lxnt/actions/runs/50754534678) completed the temporary server checkpoint and printed `server stopped`. The next here-document failed at `cat: standard output: Function not implemented`. In a local replay with the image's Bash and cat, fstat(1) returned ENOSYS. With standard stream and pipe metadata the same command printed the complete initialization message and continued. Repeat Compose from an empty volume and check for readiness after the message, then inspect the first Adminer request.
+
 [Windows at `bd51d96`](https://github.com/Sanjeever/lxnt/actions/runs/50751938154) started the temporary server and ran psql. PostgreSQL reported `could not enable SIGALRM timer: Function not implemented` and psql reported `could not get socket error status: Function not implemented`. The isolated replay passed docker_setup_db with Unix stream SO_ERROR, sendto and a 60-second ITIMER_REAL. During docker_temp_server_stop, clock_nanosleep returned ENOSYS 600 times. pg_ctl reported `server does not shut down` before PostgreSQL processed the fast shutdown signal and completed its checkpoint.
 
 With relative clock_nanosleep, the local Windows replay printed `server stopped`. Starting postgres in the same shell then reached IPv4 port 5432 and readiness. Later, child 27 stopped at `unsupported prefix at 0x5555004a60f8: MINSS X4, X1` after 224,433,918 instructions across the replay. Compare the [pre-sleep run](https://github.com/Sanjeever/lxnt/actions/runs/50753505224) and the next full run from an empty volume. Check the first host HTTP request and service logs.

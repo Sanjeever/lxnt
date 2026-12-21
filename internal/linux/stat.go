@@ -299,6 +299,21 @@ func (t *Task) stat(addr, out uint64) int64 {
 	return t.statNode(node, out)
 }
 
+func (t *Task) statPipe(f *openFile, out uint64) int64 {
+	// 标准流是来宾根进程启动时已有的管道，重定向后按打开文件而非描述符编号取身份。
+	ino, uid, gid := uint64(f.kind), t.rootOwner.UID, t.rootOwner.GID
+	if p := f.pipe; p != nil {
+		ino, uid, gid = p.inode, p.uid, p.gid
+	}
+	var buf [144]byte
+	le := binary.LittleEndian
+	le.PutUint64(buf[:], 2) // 来宾管道文件系统，与普通文件分开。
+	le.PutUint64(buf[8:], ino)
+	le.PutUint64(buf[16:], 1)
+	le.PutUint32(buf[24:], 0o010600)
+	return t.writeStat(out, &buf, uid, gid)
+}
+
 func (t *Task) statNode(node uint16, out uint64) int64 {
 	// Linux x86-64 struct stat。设备和 inode 编号属于当前来宾。
 	var buf [144]byte
@@ -347,6 +362,11 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		le.PutUint64(buf[48:], uint64(size))
 		le.PutUint64(buf[64:], uint64(size+511)/512)
 	}
+	return t.writeStat(out, &buf, uid, gid)
+}
+
+func (t *Task) writeStat(out uint64, buf *[144]byte, uid, gid uint32) int64 {
+	le := binary.LittleEndian
 	le.PutUint32(buf[28:], uid)
 	le.PutUint32(buf[32:], gid)
 	le.PutUint64(buf[56:], 4096)

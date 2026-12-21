@@ -6,6 +6,8 @@
 
 ### Added
 
+- Report guest pipe and standard stream metadata through `fstat`, allowing GNU cat to copy a shell here-document to the container log.
+
 - Let guest processes sleep with `clock_nanosleep` while other processes run. PostgreSQL can process a shutdown request while `pg_ctl` waits.
 
 - Allow epoll timeouts above 30 seconds in services that the host can cancel. PostgreSQL workers can now wait for five minutes or wake earlier on an event.

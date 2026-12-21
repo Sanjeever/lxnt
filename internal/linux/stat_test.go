@@ -11,6 +11,40 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestStatPipeIdentity(t *testing.T) {
+	mem := make(data, 192)
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	stat := func(fd uint64, uid, gid uint32) uint64 {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 5, cpu.RDI: fd, cpu.RSI: 16}
+		if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 0 {
+			t.Fatalf("fstat(%d): %d %v", fd, int64(r[cpu.RAX]), err)
+		}
+		b := mem[16:]
+		le := binary.LittleEndian
+		if le.Uint64(b) == 1 || le.Uint64(b[16:]) != 1 || le.Uint32(b[24:]) != 010600 ||
+			le.Uint32(b[28:]) != uid || le.Uint32(b[32:]) != gid || le.Uint64(b[48:]) != 0 || le.Uint64(b[56:]) != 4096 {
+			t.Fatalf("unexpected pipe metadata: %x", b[:72])
+		}
+		return le.Uint64(b[8:])
+	}
+	stdout := stat(1, 0, 0)
+	if stdout == stat(2, 0, 0) || task.setID(&task.gid, 42) != 0 || task.setID(&task.uid, 7) != 0 || task.pipe(0) != 0 {
+		t.Fatal("standard streams or pipe setup")
+	}
+	if task.dup2(3, 0) != 0 || task.dup2(1, 5) != 5 || task.close(1) != 0 || task.pipe(0) != 0 {
+		t.Fatal("descriptor reuse")
+	}
+	ino := stat(0, 7, 42)
+	if ino == stdout || stat(5, 0, 0) != stdout || stat(3, 7, 42) != ino || stat(4, 7, 42) != ino || stat(1, 7, 42) == ino {
+		t.Fatal("pipe identity changed across dup or descriptor reuse")
+	}
+	r := cpu.Registers{cpu.RAX: 5, cpu.RDI: 0, cpu.RSI: 64}
+	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != efault {
+		t.Fatalf("invalid stat buffer: %d %v", int64(r[cpu.RAX]), err)
+	}
+}
+
 func TestStatCurrentExecutable(t *testing.T) {
 	mem := make(data, 512)
 	copy(mem, "/app\x00/proc/self/exe\x00")
