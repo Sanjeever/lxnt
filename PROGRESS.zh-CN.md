@@ -6,11 +6,13 @@
 
 ## 从这里接续
 
-[Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)从空卷完成初始化，停止临时数据库并输出 `PostgreSQL init process complete`。PID 1 在 IPv4 端口 5432 监听并报告就绪。宿主首次访问时报 `Adminer HTTP 0 Failed to connect to 127.0.0.1:8080`。[上一次失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)源于 cat 调用 fstat(1) 返回 ENOSYS。
+[Windows 在 `9ef3a29` 上](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296)从空卷完成初始化，停止临时数据库并以 PID 1 在 5432 端口启动 PostgreSQL。数据库就绪后，PHP 接受了首次宿主 IPv4 回环连接。客户端报 `Adminer HTTP 0 Operation timed out after 15000 milliseconds with 0 bytes received`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638112913) 已通过重启读回和清理。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50760390403) 通过。Windows 登录、事务、重启读回和清理仍待验收。
 
-[Windows 在 `94c59d9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50758430135)接受宿主首次请求，随后报 `Missing Adminer form token`。本机收到的 HTTP 200 正文包含 `Could not create timer: Function not implemented (38)`。PHP 请求 CLOCK_BOOTTIME、SIGEV_THREAD_ID、信号 35 和 600 秒超时。支持计时器后，本机 Windows 延长诊断客户端超时，连接建立约 35 秒后收到 2517 字节。原对照仍使用 15 秒超时。
+本机 Windows 使用固定摘要的 Adminer 镜像单独运行两次，客户端均未请求压缩，并将诊断等待时间延长到 15 秒以上。两次从接受连接到响应均约 41 秒。原始命令返回 HTTP 200，正文为 2517 字节错误页。另一次跟踪显示，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后，返回 5753 字节登录页，包含令牌。此前请求压缩时客户端报告 gzip 解码错误。上述诊断均不计入验收。
 
-这次重放中，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后出现登录字段和令牌，但客户端报告 gzip 解码错误。这改变了镜像命令，无法作为验收证据。[ABI](docs/linux-abi.zh-CN.md) 要求 PROT_EXEC 对应可执行的导入内容。来宾 JIT 支持方案确定前，保留现有边界和原始项目。登录、事务、重启读回和清理仍待验收。
+[ABI](docs/linux-abi.zh-CN.md) 要求 PROT_EXEC 对应可执行的导入内容。支持 JIT 前需确认是否授权解释器执行来宾私有匿名页中的代码。保留原始 PHP 命令和 15 秒对照，分别检查首次响应耗时与表单内容。
+
+[Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)修复 [cat 的 fstat 失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)后达到数据库就绪。[在 `94c59d9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50758430135)，Adminer 接受请求，客户端报 `Missing Adminer form token`。本机 PHP 报 `Could not create timer: Function not implemented (38)`。它请求 CLOCK_BOOTTIME、SIGEV_THREAD_ID、信号 35 和 600 秒超时。
 
 [Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。
 
