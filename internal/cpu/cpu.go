@@ -187,7 +187,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
 			case x86asm.CBW, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
-				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
+				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PINSRW, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UCOMISD, x86asm.COMISD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ,
@@ -277,7 +277,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
+		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
 			x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.CVTSI2SS, x86asm.CVTTSS2SI, x86asm.DIVSS, x86asm.CVTSS2SD,
 			x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS,
 			x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,

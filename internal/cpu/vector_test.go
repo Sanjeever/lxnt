@@ -658,6 +658,31 @@ func TestVectorTransfer(t *testing.T) {
 	}
 }
 
+func TestMoveUnalignedPackedDouble(t *testing.T) {
+	mem := make(code, 51)
+	copy(mem, code{
+		0x66, 0x41, 0x0f, 0x10, 0x46, 0x18, // movupd xmm0,[r14+24]
+		0x66, 0x0f, 0x10, 0xd0, // movupd xmm2,xmm0
+		0x66, 0x0f, 0x11, 0x17, // movupd [rdi],xmm2
+		0x0f, 5,
+	})
+	copy(mem[35:], "0123456789abcdef")
+	c := New(mem, 0, 0, 4)
+	c.Regs[R14], c.Regs[RDI], c.flags = 11, 17, 0x247
+	if err := c.Run(); err != nil || string(mem[17:33]) != "0123456789abcdef" ||
+		c.xmm[0] != c.xmm[2] || c.flags != 0x247 || mem[16] != 0 || mem[33] != 0 {
+		t.Fatalf("movupd: memory=%x xmm0=%x xmm2=%x err=%v", mem, c.xmm[0], c.xmm[2], err)
+	}
+	for _, ip := range []uint64{0, 10} {
+		c := New(mem, ip, 0, 1)
+		c.Regs[R14], c.Regs[RDI] = 12, 36
+		before := bytes.Clone(mem)
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != ip || c.xmm[0] != [16]byte{} || !bytes.Equal(mem, before) {
+			t.Fatalf("movupd fault at %d: %v", ip, err)
+		}
+	}
+}
+
 func TestVectorFaults(t *testing.T) {
 	c := New(code{0x0f, 0x10, 0x00}, 0, 0, 1)
 	c.xmm[0][0] = 1

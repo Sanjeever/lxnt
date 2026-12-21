@@ -30,7 +30,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
-	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVDQU
+	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU
 	switch src := inst.Args[1].(type) {
 	case x86asm.Imm:
 		switch inst.Op {

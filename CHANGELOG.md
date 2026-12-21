@@ -6,7 +6,7 @@
 
 ### Added
 
-- Execute UNPCKLPS and the XMM form of PINSRW during PostgreSQL post-bootstrap initialization.
+- Execute UNPCKLPS, the XMM form of PINSRW and unaligned MOVUPD transfers during PostgreSQL post-bootstrap initialization.
 
 - Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds.
 
