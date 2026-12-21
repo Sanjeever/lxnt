@@ -4,12 +4,27 @@ mask: .quad 8192
 empty: .quad 0
 action: .quad handler, 0x04000000, restorer, 0
 timer: .quad 0, 0, 0, 10000
+delay: .quad 0, 2000000
+invalid: .quad 0, 1000000000
 .bss
 previous: .skip 32
 seen: .skip 4
 .text
 .global _start
 _start:
+    mov $230, %eax
+    xor %edi, %edi
+    xor %esi, %esi
+    lea invalid(%rip), %rdx
+    xor %r10d, %r10d
+    syscall
+    cmp $-22, %rax
+    jne fail
+    mov $230, %eax
+    lea delay(%rip), %rdx
+    syscall
+    test %rax, %rax
+    jne fail
     mov $14, %eax
     xor %edi, %edi
     lea mask(%rip), %rsi

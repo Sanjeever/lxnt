@@ -9,6 +9,50 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestClockNanosleep(t *testing.T) {
+	mem := make(data, 64)
+	task := NewTask(mem, io.Discard, io.Discard)
+	le := binary.LittleEndian
+	sleep := func(clock, flags, addr, remain uint64) *cpu.Registers {
+		t.Helper()
+		r := &cpu.Registers{cpu.RAX: 230, cpu.RDI: clock, cpu.RSI: flags, cpu.RDX: addr, cpu.R10: remain}
+		if _, _, err := task.Handle(r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for _, tc := range []struct {
+		sec, ns, addr uint64
+		want          int64
+	}{{0, 0, 16, 0}, {0, 1e9, 16, einval}, {^uint64(0), 0, 16, einval}, {30, 1, 16, enosys}, {0, 0, 60, efault}} {
+		le.PutUint64(mem[16:], tc.sec)
+		le.PutUint64(mem[24:], tc.ns)
+		if got := int64(sleep(0, 0, tc.addr, 0)[cpu.RAX]); got != tc.want {
+			t.Fatalf("sleep %+v: %d", tc, got)
+		}
+	}
+	le.PutUint64(mem[24:], 2e6)
+	start := time.Now()
+	r := sleep(0, 0, 16, 60)
+	if id, err := task.NextThread(); id != 1 || err != nil || r[cpu.RAX] != 0 || time.Since(start) < 2*time.Millisecond {
+		t.Fatalf("sleep returned early: %d %v %d", id, err, r[cpu.RAX])
+	}
+	if int64(sleep(1, 1, 16, 0)[cpu.RAX]) != enosys {
+		t.Fatal("accepted absolute sleep")
+	}
+	task.actions[13] = signalAction{handler: 256, flags: 0x10000000}
+	le.PutUint64(mem[16:], 10)
+	r = sleep(1, 0, 16, 32)
+	if id, until, err := task.PollThread(); id != 0 || until.IsZero() || err != nil {
+		t.Fatalf("sleep did not yield: %d %v %v", id, until, err)
+	}
+	task.QueueSignal(14)
+	if id, _, err := task.PollThread(); id != 1 || err != nil || int64(r[cpu.RAX]) != -4 ||
+		le.Uint64(mem[32:]) < 8 || le.Uint64(mem[32:]) > 10 || le.Uint64(mem[40:]) >= 1e9 {
+		t.Fatalf("interrupted sleep: %d %v %d %x", id, err, int64(r[cpu.RAX]), mem[32:48])
+	}
+}
+
 func TestRealTimer(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

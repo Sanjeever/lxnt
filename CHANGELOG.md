@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let guest processes sleep with `clock_nanosleep` while other processes run. PostgreSQL can process a shutdown request while `pg_ctl` waits.
+
 - Allow epoll timeouts above 30 seconds in services that the host can cancel. PostgreSQL workers can now wait for five minutes or wake earlier on an event.
 
 - Let guest processes request a signal when their parent exits with `prctl(PR_SET_PDEATHSIG)`.

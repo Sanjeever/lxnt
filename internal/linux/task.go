@@ -102,6 +102,7 @@ const (
 	sysGetdents64    = 217
 	sysSetTidAddress = 218
 	sysClockGettime  = 228
+	sysClockSleep    = 230
 	sysExitGroup     = 231
 	sysEpollWait     = 232
 	sysEpollCtl      = 233
@@ -440,6 +441,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysClockGettime:
 		complete(r, t.clockGettime(int32(c.args[0]), c.args[1]))
+	case sysClockSleep:
+		t.clockNanosleep(r, c.args)
 	case sysGetrlimit, sysSetrlimit:
 		if c.args[1] == 0 {
 			complete(r, efault)

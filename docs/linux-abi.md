@@ -102,6 +102,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `set_tid_address` | 218 | Record clear_child_tid and return the TID. On thread exit with surviving siblings, clear the word and wake one shared waiter. |
 | [`gettimeofday`, `time`](../test/reference/probes/wall-time.s) | 96, 201 | Read wall time in seconds and microseconds or return whole seconds. Both accept a null result pointer. The timezone pointer must be null. |
 | `clock_gettime` | 228 | CLOCK_REALTIME and CLOCK_MONOTONIC write a Linux x86-64 timespec. The monotonic origin is shared across one guest invocation. |
+| [`clock_nanosleep`](https://man7.org/linux/man-pages/man2/clock_nanosleep.2.html) | 230 | Relative sleeps up to 30 seconds on CLOCK_REALTIME and CLOCK_MONOTONIC yield to runnable guest tasks. A caught signal interrupts sleep with EINTR and optionally reports the remaining time. Absolute sleeps return ENOSYS. |
 | `exit_group` | 231 | End the thread group. The first fixture has one thread. |
 | `tgkill` | 234 | Signal a thread in the same guest process. A second pending real-time signal of the same number returns EAGAIN. A caught signal can interrupt a futex wait with EINTR. |
 | [`mmap` on /dev/shm](../test/reference/probes/shared-file.s) | 9 | Non-fixed MAP_SHARED on O_RDWR files shares the requested range across fork and descriptor I/O. Allocate the range before mapping. Execution, growth and truncation while mapped are unsupported. |

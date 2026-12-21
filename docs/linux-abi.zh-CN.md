@@ -102,6 +102,7 @@
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |
 | [`gettimeofday`、`time`](../test/reference/probes/wall-time.s) | 96、201 | 以秒和微秒读取实时时钟，或返回整秒数。两者均允许结果指针为空，时区指针须为空。 |
 | `clock_gettime` | 228 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 写入 Linux x86-64 timespec。同一次来宾执行中的所有进程共享单调时钟原点。 |
+| [`clock_nanosleep`](https://man7.org/linux/man-pages/man2/clock_nanosleep.2.html) | 230 | CLOCK_REALTIME 和 CLOCK_MONOTONIC 支持最长 30 秒的相对休眠，期间调度其他就绪的来宾任务。捕获信号后返回 EINTR，可按请求写回剩余时间。绝对时间休眠返回 ENOSYS。 |
 | `exit_group` | 231 | 结束整个线程组。首个测试程序只有一个线程。 |
 | `tgkill` | 234 | 向同一来宾进程的指定线程发送信号。相同编号的实时信号仍在等待投递时再次发送返回 EAGAIN。捕获信号可以中断 futex 等待并返回 EINTR。 |
 | [/dev/shm 文件的 `mmap`](../test/reference/probes/shared-file.s) | 9 | 以 O_RDWR 打开的文件支持非固定地址 MAP_SHARED，可在 fork 后共享数据，描述符读写也能看到变化。映射前须分配所需范围。禁止执行，映射期间暂不支持扩容和截断。 |

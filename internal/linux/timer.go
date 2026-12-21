@@ -3,7 +3,56 @@ package linux
 import (
 	"encoding/binary"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+type sleepWait struct {
+	until  time.Time      // 相对休眠在宿主单调时钟上的截止时间
+	remain uint64         // 被信号中断时接收剩余时间的来宾地址
+	regs   *cpu.Registers // 恢复执行时写回系统调用结果
+}
+
+func (t *Task) clockNanosleep(r *cpu.Registers, args [6]uint64) {
+	// CLOCK_REALTIME 和 CLOCK_MONOTONIC 的相对休眠都不受墙上时钟调整影响。
+	if uint32(args[0]) > 1 || uint32(args[1]) != 0 {
+		complete(r, enosys)
+		return
+	}
+	var raw [16]byte
+	if t.Memory.Read(args[2], raw[:]) != nil {
+		complete(r, efault)
+		return
+	}
+	sec, ns := binary.LittleEndian.Uint64(raw[:]), binary.LittleEndian.Uint64(raw[8:])
+	if int64(sec) < 0 || ns >= 1e9 {
+		complete(r, einval)
+		return
+	}
+	if sec > 30 || sec == 30 && ns != 0 {
+		complete(r, enosys)
+		return
+	}
+	if sec == 0 && ns == 0 {
+		complete(r, 0)
+		return
+	}
+	t.trackWait()
+	t.sleep = &sleepWait{time.Now().Add(time.Duration(sec)*time.Second + time.Duration(ns)), args[3], r}
+}
+
+func (t *Task) interruptSleep(w *sleepWait, left time.Duration) {
+	if w.remain != 0 {
+		var raw [16]byte
+		binary.LittleEndian.PutUint64(raw[:], uint64(left/time.Second))
+		binary.LittleEndian.PutUint64(raw[8:], uint64(left%time.Second))
+		if t.Memory.Write(w.remain, raw[:]) != nil {
+			complete(w.regs, efault)
+			return
+		}
+	}
+	complete(w.regs, -4) // EINTR，即使设置 SA_RESTART 也不重启休眠。
+}
 
 func (t *Task) AlarmArmed() bool { return !t.alarm.IsZero() }
 
