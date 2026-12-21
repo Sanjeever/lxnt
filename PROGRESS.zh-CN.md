@@ -8,7 +8,7 @@
 
 [Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)从空卷完成初始化，停止临时数据库并输出 `PostgreSQL init process complete`。PID 1 在 IPv4 端口 5432 监听并报告就绪。宿主首次访问时报 `Adminer HTTP 0 Failed to connect to 127.0.0.1:8080`。[上一次失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)源于 cat 调用 fstat(1) 返回 ENOSYS。
 
-支持 IPv4 映射监听后，本机使用固定摘要的 Adminer 镜像和回环转发重放，输出 `PHP 8.6.1 Development Server (http://[::]:8080) started`。首次 select(5, …) 请求等待一秒，返回 ENOSYS。支持 select 后，PHP 接受宿主连接并读到 96 字节请求。发送 115 字节 HTTP 200 响应头时，已连接流上的 sendto 返回 ENOSYS，宿主读到 EOF。接续时在完整对照中检查响应和登录表单。登录、事务、重启读回和清理仍待验收。
+支持 IPv4 映射监听和 select 后，本机使用固定摘要的 Adminer 镜像和回环转发重放，PHP 接受宿主连接并读到 96 字节请求。首次 sendto 返回 ENOSYS。支持 TCP sendto 后，宿主收到 HTTP 200，正文为 123 字节的错误页，内容为 `Could not create timer: Function not implemented (38)`。接续时排查 timer_create，并在完整对照中检查登录表单。登录、事务、重启读回和清理仍待验收。
 
 [Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。
 

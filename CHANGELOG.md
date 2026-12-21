@@ -6,6 +6,8 @@
 
 ### Added
 
+- Send replies through connected TCP streams with `sendto`, including connections accepted on a forwarded port.
+
 - Wait for readable and writable guest descriptors with `select`, including incoming connections on a forwarded listener.
 
 - Accept IPv4 connections on a guest `[::]` listener at a privately forwarded port. The host endpoint stays on IPv4 loopback.

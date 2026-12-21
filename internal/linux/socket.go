@@ -328,6 +328,22 @@ func (t *Task) socketCall(c call) int64 {
 	return t.socketResult(buf, length, b[:], false)
 }
 
+func (t *Task) sendto(fd uint32, args [6]uint64) (int64, error) {
+	const msgNoSignal = 0x4000
+	s := t.fds[fd].stream
+	flags := uint32(args[3])
+	if args[4] != 0 || flags != 0 && (s.unix == nil || flags != msgNoSignal) {
+		return enosys, nil
+	}
+	if s.tx == nil && s.host == nil {
+		return enotconn, nil
+	}
+	if p := s.tx; p != nil && (p.writers == 0 || p.readers == 0) && (flags == msgNoSignal || t.actions[sigPipe-1].handler == 1) {
+		return epipe, nil
+	}
+	return t.write(fd, args[1], args[2])
+}
+
 func (s *tcpStream) peerAddress() uint32 {
 	if stream, ok := s.host.(*privateStream); ok {
 		return stream.peerIP

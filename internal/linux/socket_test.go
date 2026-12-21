@@ -8,6 +8,27 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestSendtoConnectedStream(t *testing.T) {
+	task := NewTask(data("hello"), io.Discard, io.Discard)
+	if task.socket(afInet, sockStream, 0) != 3 {
+		t.Fatal("socket")
+	}
+	client := new(fileClient)
+	task.fds[3].stream.host = client
+	for _, tc := range []struct {
+		addr, flags, dest uint64
+		want              int64
+	}{{4, 0, 0, efault}, {0, 0, 1, enosys}, {0, 1, 0, enosys}, {1, 0, 0, 2}} {
+		r := cpu.Registers{cpu.RAX: 44, cpu.RDI: 3, cpu.RSI: tc.addr, cpu.RDX: 4, cpu.R10: tc.flags, cpu.R8: tc.dest}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("sendto %+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if client.output.String() != "el" {
+		t.Fatalf("sent %q", client.output.String())
+	}
+}
+
 func TestUnixSendto(t *testing.T) {
 	mem := make(data, 32)
 	task := NewTask(mem, io.Discard, io.Discard)

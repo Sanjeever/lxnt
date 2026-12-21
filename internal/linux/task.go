@@ -586,7 +586,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		case closedFD:
 			complete(r, ebadf)
 		case socketFD:
-			result, err := t.sendUnix(t.fds[fd].openFile, c.args)
+			result, err := t.sendto(fd, c.args)
 			if err != nil {
 				return 0, false, err
 			}

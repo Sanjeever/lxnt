@@ -59,7 +59,7 @@
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。私有网络启用授权转发后，AF_INET6 流可在转发端口的 `[::]` 上监听并接收 IPv4 映射连接。未绑定的 IPv6 数据报套接字支持地址和类型查询。尚不支持 IPv6 外连和 UDP 数据传输。未启用转发时 AF_INET6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 可连接本地监听端或同一私有网络内的通配地址监听端。每个方向缓冲 64 KiB。私有网络连接可立即完成。尚不支持非阻塞回环连接和阻塞式 accept。 |
-| `sendto` | 44 | 通过已连接的 Unix 域流发送数据，目标地址须为空。标志支持 0 和 MSG_NOSIGNAL。使用 MSG_NOSIGNAL 时，对端关闭后发送返回 EPIPE，不投递信号。 |
+| `sendto` | 44 | 通过已连接的流发送数据，目标地址须为空，标志为 0。Unix 域流还支持 MSG_NOSIGNAL，对端关闭后发送返回 EPIPE，不投递信号。 |
 | `recvfrom` | 45 | 标志为 0 且不请求源地址时接收流数据，复用 read 的就绪和内存检查。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。[Unix 域流套接字](../test/reference/probes/unix-stream.s)使用来宾进程树共享的临时路径，路径保留到 unlink。尚不支持抽象地址和持久卷内路径。 |
