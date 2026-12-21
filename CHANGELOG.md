@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let guest signal handlers redirect execution by editing the saved stack and instruction pointers.
+
 - Return EPIPE to guests that ignore SIGPIPE when writing to a pipe with no readers.
 
 - Execute unsigned byte multiplication with MUL during PostgreSQL initialization.

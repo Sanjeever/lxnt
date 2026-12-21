@@ -43,7 +43,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `brk` | 12 | Start at the page boundary after the ELF. Grow and shrink by page, returning the old break on failure. The default dynamic page budget is 64 MiB per address space. |
 | `rt_sigaction` | 13 | Query and register per-process actions. Fork copies them. Exec resets caught signals and preserves ignored signals. Delivery uses a guest restorer and honors SA_ONSTACK. |
 | `rt_sigprocmask` | 14 | Read or update the task’s 64-bit signal mask. SIGKILL and SIGSTOP remain unblocked. |
-| `rt_sigreturn` | 15 | Restore the saved CPU state and mask. Nested delivery and edits to the saved context are unsupported. |
+| [`rt_sigreturn`](../test/reference/probes/signal-redirect.s) | 15 | Restore the saved CPU state and mask, including guest edits to RSP and RIP. Other context edits and nested delivery remain unsupported. |
 | `ioctl` | 16 | FIONBIO toggles the shared nonblocking flag on pipes and sockets. Standard streams and directories return ENOTTY for terminal queries. |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | Read a regular file at a nonnegative 64-bit offset without moving the shared cursor. Streams return ESPIPE. |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | Write to a writable guest file at a nonnegative offset without moving the shared cursor. O_APPEND forces a write at EOF. |

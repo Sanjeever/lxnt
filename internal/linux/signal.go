@@ -310,10 +310,18 @@ func (t *Task) sigreturn(r *cpu.Registers) error {
 	if f == nil || r[cpu.RSP] != f.addr || t.Memory.Read(f.addr, context[:]) != nil {
 		return errors.New("invalid guest signal return frame")
 	}
+	// x86-64 ucontext 中的 mcontext 从偏移 40 开始，RSP 和 RIP 紧邻。
+	// 恢复的是来宾地址，后续取指和栈访问仍由解释器检查权限。
+	const spOffset = 40 + 15*8
+	const ipOffset = spOffset + 8
+	sp := binary.LittleEndian.Uint64(context[spOffset:])
+	ip := binary.LittleEndian.Uint64(context[ipOffset:])
+	copy(context[spOffset:ipOffset+8], f.context[spOffset:ipOffset+8])
 	if context != f.context {
 		return errors.New("modified guest signal context is unsupported")
 	}
 	*f.active = f.saved
+	f.active.Regs[cpu.RSP], f.active.IP = sp, ip
 	t.altStack = f.stack
 	t.blocked, t.frame = f.mask, nil
 	return nil

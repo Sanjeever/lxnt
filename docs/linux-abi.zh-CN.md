@@ -43,7 +43,7 @@
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。每个地址空间的动态页预算默认为 64 MiB。 |
 | `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。投递时使用来宾恢复入口，按 SA_ONSTACK 选择备用栈。 |
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
-| `rt_sigreturn` | 15 | 恢复保存的 CPU 状态和信号掩码。暂不支持嵌套投递或修改保存的上下文。 |
+| [`rt_sigreturn`](../test/reference/probes/signal-redirect.s) | 15 | 恢复保存的 CPU 状态和信号掩码，应用来宾对 RSP 和 RIP 的修改。暂不支持改写其他上下文字段或嵌套投递信号。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |

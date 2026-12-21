@@ -107,6 +107,32 @@ func TestSuspendAndSignalReturn(t *testing.T) {
 	}
 }
 
+func TestSignalReturnRedirectsGuestCall(t *testing.T) {
+	mem := signalMemory{make(data, 4096)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[22] = signalAction{handler: 256, flags: 0x04000004, restorer: 512}
+	task.QueueSignal(23)
+	c := cpu.New(mem, 768, 4000, 2)
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	// 处理器在原栈压入返回地址，让 sigreturn 先转入另一段来宾代码。
+	uc := mem.data[c.Regs[cpu.RDX]:]
+	le := binary.LittleEndian
+	le.PutUint64(mem.data[3992:], le.Uint64(uc[168:]))
+	le.PutUint64(uc[160:], 3992)
+	le.PutUint64(uc[168:], 900)
+	mem.data[900] = 0xc3 // ret
+	copy(mem.data[768:], []byte{0x0f, 5})
+	c.Regs[cpu.RSP] += 8
+	if err := task.sigreturn(&c.Regs); err != nil || c.IP != 900 || c.Regs[cpu.RSP] != 3992 {
+		t.Fatalf("redirect: ip=%#x sp=%#x err=%v", c.IP, c.Regs[cpu.RSP], err)
+	}
+	if err := c.Run(); err != nil || c.IP != 770 || c.Regs[cpu.RSP] != 4000 || c.Remaining() != 0 {
+		t.Fatalf("resume: ip=%#x sp=%#x err=%v", c.IP, c.Regs[cpu.RSP], err)
+	}
+}
+
 func TestSignalFrameFaults(t *testing.T) {
 	mem := signalMemory{make(data, 2048)}
 	task := NewTask(mem, io.Discard, io.Discard)
@@ -121,8 +147,9 @@ func TestSignalFrameFaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Regs[cpu.RSP] += 8
+	binary.LittleEndian.PutUint64(mem.data[c.Regs[cpu.RSP]+168:], 1000)
 	mem.data[c.Regs[cpu.RSP]+40]++
-	if err := task.sigreturn(&c.Regs); err == nil {
+	if err := task.sigreturn(&c.Regs); err == nil || c.IP != 256 || task.frame == nil {
 		t.Fatal("accepted a modified signal context")
 	}
 }
