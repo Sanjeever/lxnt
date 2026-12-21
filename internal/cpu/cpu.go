@@ -302,24 +302,34 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.MUL:
-			if inst.DataSize != 64 && inst.DataSize != 32 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
-				return unsupported(c.IP, inst)
+			// F6 的字节操作数宽度由操作码决定，DataSize 仍可能是 32。
+			width := inst.MemBytes * 8
+			if reg, ok := c.register(inst.Args[0]); ok {
+				width = bits.Len64(reg.mask)
 			}
-			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
+			if width != 8 && width != 32 && width != 64 {
 				return unsupported(c.IP, inst)
 			}
 			value, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
-			if inst.DataSize == 32 {
+			var upper uint64
+			switch width {
+			case 8:
+				product := (c.Regs[RAX] & 0xff) * value
+				c.Regs[RAX] = c.Regs[RAX]&^0xffff | product
+				upper = product >> 8
+			case 32:
 				hi, lo := bits.Mul32(uint32(c.Regs[RAX]), uint32(value))
-				c.Regs[RDX], c.Regs[RAX] = uint64(hi), uint64(lo)
-			} else {
-				c.Regs[RDX], c.Regs[RAX] = bits.Mul64(c.Regs[RAX], value)
+				upper, c.Regs[RAX] = uint64(hi), uint64(lo)
+				c.Regs[RDX] = upper
+			case 64:
+				upper, c.Regs[RAX] = bits.Mul64(c.Regs[RAX], value)
+				c.Regs[RDX] = upper
 			}
 			c.flags &^= 1 | overflowFlag
-			if c.Regs[RDX] != 0 {
+			if upper != 0 {
 				c.flags |= 1 | overflowFlag
 			}
 		case x86asm.CDQ:

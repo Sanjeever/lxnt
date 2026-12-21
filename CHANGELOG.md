@@ -6,6 +6,8 @@
 
 ### Added
 
+- Execute unsigned byte multiplication with MUL during PostgreSQL initialization.
+
 - Support the scalar double operations MINSD, MAXSD and SQRTSD during PostgreSQL post-bootstrap initialization.
 
 - Execute CVTTPS2DQ, UNPCKLPS, UNPCKLPD, unaligned MOVUPD transfers and the XMM forms of PINSRW and PEXTRW during PostgreSQL post-bootstrap initialization.

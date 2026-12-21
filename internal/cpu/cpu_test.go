@@ -876,6 +876,30 @@ func TestUnsignedDivision(t *testing.T) {
 	}
 }
 
+func TestUnsignedByteProduct(t *testing.T) {
+	for _, tc := range []struct {
+		modRM     byte
+		ax, flags uint64
+	}{
+		{0xe1, 0x01fe, 0x801}, // mul cl
+		{0xe4, 0x00ff, 0},     // mul ah
+		{0x27, 0xfe01, 0x801}, // mul byte ptr [rdi]
+	} {
+		c := New(code{0xf6, tc.modRM, 0x0f, 5, 0xff}, 0, 0, 2)
+		c.Regs[RAX], c.Regs[RCX], c.Regs[RDX], c.Regs[RDI] = 0xabcdef12345601ff, 0xfe02, 42, 4
+		c.flags = 0x202 | (tc.flags ^ 0x801)
+		if err := c.Run(); err != nil || c.Regs[RAX] != 0xabcdef1234560000|tc.ax || c.Regs[RDX] != 42 || c.flags&0x801 != tc.flags {
+			t.Fatalf("mul byte %x: regs=%x flags=%x err=%v", tc.modRM, c.Regs, c.flags, err)
+		}
+	}
+	c := New(code{0xf6, 0x27}, 0, 0, 1)
+	c.Regs[RDI], c.Regs[RAX], c.flags = 2, 0x1234, 0xa03
+	before := c.Regs
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs != before || c.flags != 0xa03 {
+		t.Fatalf("mul byte fault: regs=%x flags=%x err=%v", c.Regs, c.flags, err)
+	}
+}
+
 func TestUnsignedProduct(t *testing.T) {
 	for _, tc := range []struct{ input, hi, lo, flags uint64 }{{1000, 0, 2000, 0}, {0xffffffff, 1, 0xfffffffe, 0x801}} {
 		c := New(code{0xf7, 0xe2, 0x0f, 5}, 0, 0, 2)
