@@ -6,7 +6,7 @@
 
 ## 从这里接续
 
-[Windows 在 `d5dfeb4` 上](https://github.com/Sanjeever/lxnt/actions/runs/50721785214)完成引导后初始化，输出 `syncing data to disk ... ok`。随后临时服务器启动失败，报 `pg_ctl: could not start server due to setsid() failure: Function not implemented`。后续重启提示数据目录权限不足。[Windows 在 `0bc5e06` 上](https://github.com/Sanjeever/lxnt/actions/runs/50723045873)开始启动 PostgreSQL 19.0，报 `FATAL: could not write lock file "/var/run/postgresql/.s.PGSQL.5432.lock": Function not implemented`。接续时先核对推送 CI 及 pipe-restart 探针，再运行原项目，跟踪锁文件操作，尤其是卷外文件同步。数据库就绪、Adminer、重启读回和清理仍待验收。
+[Windows 在 `fcdaf33` 上](https://github.com/Sanjeever/lxnt/actions/runs/50746576636)输出 `syncing data to disk ... ok` 后再次遇到[临时服务器启动失败](https://github.com/Sanjeever/lxnt/actions/runs/50723045873)。PostgreSQL 报 `FATAL: could not write lock file "/var/run/postgresql/.s.PGSQL.5432.lock": Function not implemented`。本机 Windows 使用已初始化的卷副本并关闭 TCP，单独运行 postgres，写入全部 68 字节后，描述符 6 上的 fsync 返回 ENOSYS。支持临时文件同步后，fsync 返回 0。随后 socket(AF_UNIX, SOCK_STREAM, 0) 返回 ENOSYS，PostgreSQL 报 `FATAL: could not create any Unix-domain sockets`。接续时复跑完整对照，跟踪临时服务器按路径创建套接字的过程。数据库就绪、Adminer、重启读回和清理仍待验收。
 
 [另一次 Windows 对照](https://github.com/Sanjeever/lxnt/actions/runs/50722334729)在引导后初始化时报告 `could not write to child process: Broken pipe`。本机 Windows 重放在阻塞读取 8192 字节时暂停至真实计时器到期，复现同一错误。当时管道为空，仍有一个写端，SIGALRM 处置标志为 0x14000004。LXNT 在设置 SA_RESTART 时仍返回 EINTR。解释器现从 read 系统调用恢复，需复测该时序。启动早期另一次信号 23 仅改写 RSP 和 RIP。[信号返回探针](https://github.com/Sanjeever/lxnt/actions/runs/50722334321)已在两端验证跳转。
 

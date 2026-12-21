@@ -392,8 +392,15 @@ func (t *Task) syncFile(fd uint32) int64 {
 	case closedFD:
 		return ebadf
 	case fileFD:
-		f := t.Files[t.fds[fd].node-1]
-		if !f.Created || !t.inVolume(f.Name) {
+		f := &t.Files[t.fds[fd].node-1]
+		if !f.Created {
+			return enosys
+		}
+		if !t.inVolume(f.Name) {
+			// 私有共享内存和挂载卷之外的临时文件直接写入内存，无需提交卷归档。
+			if f.shm || t.SyncVolume != nil && t.VolumeDir != "" && f.Name != "" {
+				return 0
+			}
 			return enosys
 		}
 	case rootFD:

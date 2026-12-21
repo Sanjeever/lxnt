@@ -6,6 +6,8 @@
 
 ### Added
 
+- Support `fsync` and `fdatasync` on in-memory files in private /dev/shm and temporary files outside a mounted image volume, including PostgreSQL socket lock files.
+
 - Restart a waiting pipe read after a guest signal handler registered with `SA_RESTART` returns.
 
 - Allow a forked guest process to start a new session with `setsid`, as required by PostgreSQL's `pg_ctl`.

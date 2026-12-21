@@ -598,11 +598,50 @@ func TestMountedVolume(t *testing.T) {
 		task.open(18, 0, 0) != 5 || task.open(23, 0, 0) != 6 {
 		t.Fatal("open volume and temporary files")
 	}
-	if task.syncFile(4) != enosys || task.syncFile(6) != enosys || task.syncFile(3) != 0 || task.syncFile(5) != 0 {
+	if task.syncFile(4) != 0 || task.syncFile(6) != enosys || task.syncFile(3) != 0 || task.syncFile(5) != 0 {
 		t.Fatal("sync outside mount or failure to sync inside mount")
 	}
 	if task.rename(0, 10) != -18 || task.rename(10, 0) != -18 {
 		t.Fatal("cross-mount rename")
+	}
+}
+
+func TestTemporaryFileSync(t *testing.T) {
+	mem := data("vol/data\x00run/lock\x00run/image\x00dev/shm/a\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "vol", Directory: true},
+		{Name: "run", Directory: true, Mode: 0777, Owner: &Owner{}},
+		{Name: "run/image"},
+		{Name: "dev", Directory: true, Mode: 0755, Owner: &Owner{}},
+	})
+	if err := task.MountSharedMemory(4096); err != nil {
+		t.Fatal(err)
+	}
+	if task.open(28, 0x42, 0600) != 3 || task.syncFile(3) != 0 {
+		t.Fatal("sync private shared memory file")
+	}
+	saves := 0
+	if err := task.MountVolume("vol", func([]File) error { saves++; return io.ErrShortWrite }, false); err != nil {
+		t.Fatal(err)
+	}
+	if task.open(0, 0x42, 0600) != 4 || task.open(9, 0xc2, 0600) != 5 || task.open(18, 0, 0) != 6 {
+		t.Fatal("open persistent, temporary and imported files")
+	}
+	if n, err := task.write(5, 9, 8); n != 8 || err != nil {
+		t.Fatalf("write temporary file: %d, %v", n, err)
+	}
+	for _, nr := range []uint64{sysFsync, sysFdatasync} {
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: 5}
+		if _, exit, err := task.Handle(&r); err != nil || exit || r[cpu.RAX] != 0 {
+			t.Fatalf("sync %d: %d, %v", nr, int64(r[cpu.RAX]), err)
+		}
+	}
+	if saves != 0 || !task.FilesChanged || task.syncFile(6) != enosys {
+		t.Fatal("temporary sync interfered with pending volume changes")
+	}
+	if task.syncFile(4) != -5 || saves != 1 || !task.FilesChanged {
+		t.Fatal("volume sync did not report the storage error")
 	}
 }
 

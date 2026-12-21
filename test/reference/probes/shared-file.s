@@ -11,6 +11,22 @@ _start:
     test %rax, %rax
     js fail
     mov %eax, %ebx
+    mov %ebx, %edi
+    mov $1, %eax
+    lea path(%rip), %rsi
+    mov $8, %edx
+    syscall
+    cmp $8, %rax
+    jne fail
+    mov $74, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $75, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    lea path(%rip), %rdi
     mov $87, %eax
     syscall
     test %rax, %rax

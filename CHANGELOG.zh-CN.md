@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持对私有 /dev/shm 内的文件和已挂载镜像卷外的临时文件执行 `fsync` 和 `fdatasync`，包括 PostgreSQL 套接字锁文件。
+
 - 来宾使用 `SA_RESTART` 注册的信号处理器返回后，重新执行被中断的阻塞管道读取。
 
 - 来宾子进程可用 `setsid` 创建新会话，支持 PostgreSQL 的 `pg_ctl` 启动流程。
