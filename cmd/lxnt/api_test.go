@@ -7,8 +7,8 @@ func TestPipePullOptions(t *testing.T) {
 	if !valid || volume.pull.VolumeItems != 1024 {
 		t.Fatal("volume entry budget")
 	}
-	writable, ok := parseAPI([]string{"--pipe", "--writable-mib", "32", "--allow-pull", "pin"})
-	if !ok || writable.pull.WritableMiB != 32 {
+	writable, ok := parseAPI([]string{"--pipe", "--writable-mib", "48", "--allow-pull", "pin"})
+	if !ok || writable.pull.WritableMiB != 48 {
 		t.Fatal("explicit writable file limit")
 	}
 	extended, valid := parseAPI([]string{"--pipe", "--instructions", "2400000000", "--forks", "48", "--dynamic-mib", "224", "--allow-pull", "pin"})
@@ -48,7 +48,7 @@ func TestPipePullOptions(t *testing.T) {
 	for _, bad := range [][]string{
 		{"--pipe", "--dynamic-mib", "0", "--allow-pull", "pin"},
 		{"--pipe", "--writable-mib", "0", "--allow-pull", "pin"},
-		{"--pipe", "--writable-mib", "33", "--allow-pull", "pin"},
+		{"--pipe", "--writable-mib", "49", "--allow-pull", "pin"},
 		{"--pipe", "--writable-mib", "32"},
 		{"--pipe", "--volume-entries", "512", "--allow-pull", "pin"},
 		{"--pipe", "--volume-root", "vol", "--volume-entries", "0", "--allow-pull", "pin"},

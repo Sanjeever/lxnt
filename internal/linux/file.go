@@ -13,7 +13,7 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
-const MaxWritableMiB = 32
+const MaxWritableMiB = 48
 const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 12288
