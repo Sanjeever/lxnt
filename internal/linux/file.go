@@ -18,7 +18,7 @@ const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 12288
 const DefaultVolumeEntries = 256
-const MaxVolumeEntries = 512
+const MaxVolumeEntries = 1024
 
 // 只有显式授权的大镜像才能导入超过默认上限的文件表。挂载和来宾创建不能跨越这个边界。
 func FileLimit(files []File) int {

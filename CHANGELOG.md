@@ -16,7 +16,7 @@
 
 - Deliver guest SIGALRM for one-shot real-time timers up to 30 seconds.
 
-- Set the volume entry limit with `--volume-entries` in pull sessions. Files and directories share the default 256 entries or up to 512 with explicit authorization.
+- Set the volume entry limit with `--volume-entries` in pull sessions. Files and directories share the default 256 entries or up to 1024 with explicit authorization.
 
 - Execute CBW, CWDE and locked BTS with an immediate bit index during PostgreSQL bootstrap.
 

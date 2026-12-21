@@ -12,16 +12,25 @@ import (
 )
 
 func TestVolumeEntryLimit(t *testing.T) {
+	for _, limit := range []int{257, 1024} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			checkVolumeEntryLimit(t, limit)
+		})
+	}
+}
+
+func checkVolumeEntryLimit(t *testing.T, limit int) {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "volume")
-	v, _, err := openVolume(dir, nil, "", 0, 257)
+	v, _, err := openVolume(dir, nil, "", 0, limit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := make([]linux.File, 258)
+	files := make([]linux.File, limit+1)
 	for i := range files {
 		files[i] = linux.File{Name: fmt.Sprintf("entry-%d", i), Created: true, Mode: 0600}
 	}
-	if err := v.Save(files[:257]); err != nil {
+	if err := v.Save(files[:limit]); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.Save(files); err == nil {
@@ -33,12 +42,12 @@ func TestVolumeEntryLimit(t *testing.T) {
 	if _, _, err := OpenVolume(dir, nil, ""); err == nil {
 		t.Fatal("restored too many entries")
 	}
-	again, restored, err := openVolume(dir, nil, "", 0, 257)
+	again, restored, err := openVolume(dir, nil, "", 0, limit)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer again.Close()
-	if len(restored) != 257 {
+	if len(restored) != limit {
 		t.Fatalf("last valid volume has %d files", len(restored))
 	}
 }

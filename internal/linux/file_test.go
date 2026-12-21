@@ -562,7 +562,7 @@ func TestMountedVolumeDirectories(t *testing.T) {
 	if task.mkdir(19, 0700) != enospc || task.open(19, 0x42, 0600) != enospc {
 		t.Fatal("nested entries exceeded volume limit")
 	}
-	if task.SetVolumeEntries(513) == nil || task.SetVolumeEntries(257) != nil || task.open(19, 0x42, 0600) < 0 {
+	if task.SetVolumeEntries(1025) == nil || task.SetVolumeEntries(257) != nil || task.open(19, 0x42, 0600) < 0 {
 		t.Fatal("explicit entry budget")
 	}
 	copy(mem, "vol/new\x00")

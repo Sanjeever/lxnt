@@ -22,7 +22,7 @@ case "$1" in
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
     "$LXNT_CLI" api --pipe --instructions 2400000000 --forks 48 --dynamic-mib 224 --writable-mib 32 --cpu-vendor intel --large-images --allow-env POSTGRES_PASSWORD \
-      --forward "$adminer" 8080:8080 --volume-root "$out/volumes" --volume-entries 512 \
+      --forward "$adminer" 8080:8080 --volume-root "$out/volumes" --volume-entries 1024 \
       --allow-pull "$postgres" "$adminer" > "$out/endpoint" &
     pid=$!
     trap 'kill "$pid"' EXIT

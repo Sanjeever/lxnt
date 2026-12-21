@@ -3,8 +3,8 @@ package main
 import "testing"
 
 func TestPipePullOptions(t *testing.T) {
-	volume, valid := parseAPI([]string{"--pipe", "--volume-root", "vol", "--volume-entries", "512", "--allow-pull", "pin"})
-	if !valid || volume.pull.VolumeItems != 512 {
+	volume, valid := parseAPI([]string{"--pipe", "--volume-root", "vol", "--volume-entries", "1024", "--allow-pull", "pin"})
+	if !valid || volume.pull.VolumeItems != 1024 {
 		t.Fatal("volume entry budget")
 	}
 	writable, ok := parseAPI([]string{"--pipe", "--writable-mib", "32", "--allow-pull", "pin"})
@@ -52,7 +52,7 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--writable-mib", "32"},
 		{"--pipe", "--volume-entries", "512", "--allow-pull", "pin"},
 		{"--pipe", "--volume-root", "vol", "--volume-entries", "0", "--allow-pull", "pin"},
-		{"--pipe", "--volume-root", "vol", "--volume-entries", "513", "--allow-pull", "pin"},
+		{"--pipe", "--volume-root", "vol", "--volume-entries", "1025", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "225", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "192"},
 		{"--pipe", "--forks", "49", "--allow-pull", "pin"},
