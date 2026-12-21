@@ -302,21 +302,28 @@ func TestExtractWordToMemory(t *testing.T) {
 	}
 }
 
-func TestUnpackLowSingles(t *testing.T) {
-	for _, modRM := range []byte{0xc1, 0x07, 0xc0} {
+func TestUnpackLowFloats(t *testing.T) {
+	for _, tc := range []struct {
+		op   code
+		want string
+	}{
+		{code{0x0f, 0x14, 0xc1}, "0123abcd4567efgh"},
+		{code{0x0f, 0x14, 0x07}, "0123abcd4567efgh"},
+		{code{0x0f, 0x14, 0xc0}, "0123012345674567"},
+		{code{0x66, 0x0f, 0x14, 0xc0}, "0123456701234567"},
+		{code{0x66, 0x0f, 0x14, 0xc1}, "01234567abcdefgh"},
+		{code{0x66, 0x0f, 0x14, 0x07}, "01234567abcdefgh"},
+	} {
 		b := make(code, 32)
-		copy(b, code{0x0f, 0x14, modRM, 0x0f, 5})
+		copy(b, tc.op)
+		copy(b[len(tc.op):], code{0x0f, 5})
 		c := New(b, 0, 0, 2)
 		c.Regs[RDI] = 16
 		copy(c.xmm[0][:], "0123456789ABCDEF")
 		copy(c.xmm[1][:], "abcdefghijklmnop")
 		copy(b[16:], c.xmm[1][:])
-		want := "0123abcd4567efgh"
-		if modRM == 0xc0 {
-			want = "0123012345674567"
-		}
-		if err := c.Run(); err != nil || string(c.xmm[0][:]) != want || c.flags != 0x202 {
-			t.Fatalf("unpcklps %x: %q, %v", modRM, c.xmm[0], err)
+		if err := c.Run(); err != nil || string(c.xmm[0][:]) != tc.want || c.flags != 0x202 {
+			t.Fatalf("unpack %x: %q, %v", tc.op, c.xmm[0], err)
 		}
 	}
 }

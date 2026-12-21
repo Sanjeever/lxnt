@@ -53,7 +53,7 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 [x87 余数探针](../test/reference/probes/remainder.s)在 Linux 对照 FPREM 和 FNSTSW。有限数直接使用扩展精度有效数计算，商的低位写入状态字。指数差达到 64 时设置 C2，来宾须继续执行下一步。除数为零或数值不受支持时停止执行。
 
-标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS、SHUFPS 和 UNPCKLPS。
+标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。
 
 PINSRW 用内存中的一个字或通用寄存器的低 16 位替换 XMM 寄存器中的一个 16 位字。PEXTRW 从 XMM 提取一个字，写入内存或零扩展后写入通用寄存器。两条指令均用立即数的低三位选择字的位置。MOVUPD 在 XMM 寄存器之间或寄存器与内存之间传送全部 16 字节，无需内存对齐。
 
