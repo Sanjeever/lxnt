@@ -6,6 +6,8 @@
 
 ### Added
 
+- Allow a forked guest process to start a new session with `setsid`, as required by PostgreSQL's `pg_ctl`.
+
 - Let guest signal handlers redirect execution by editing the saved stack and instruction pointers.
 
 - Return EPIPE to guests that ignore SIGPIPE when writing to a pipe with no readers.

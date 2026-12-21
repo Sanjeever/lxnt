@@ -9,6 +9,42 @@ import (
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
 
+func TestCreateSession(t *testing.T) {
+	root := NewTask(make(data, 16), io.Discard, io.Discard)
+	setsid := func(task *Task, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 112}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("setsid in %d: got %d, want %d, err=%v", task.pid, int64(r[cpu.RAX]), want, err)
+		}
+	}
+	setsid(root, eperm)
+	root.RunChild = func(child *Task) (uint8, error) {
+		if child.sid != 1 {
+			t.Fatalf("inherited session %d", child.sid)
+		}
+		setsid(child, 2)
+		setsid(child, eperm)
+		child.RunChild = func(grandchild *Task) (uint8, error) {
+			if grandchild.sid != 2 {
+				t.Fatalf("inherited session %d", grandchild.sid)
+			}
+			setsid(grandchild, 3)
+			setsid(grandchild, eperm)
+			return 0, nil
+		}
+		if pid, err := child.fork(); err != nil || pid != 3 {
+			t.Fatalf("second fork: %d %v", pid, err)
+		}
+		setsid(child, eperm)
+		return 0, nil
+	}
+	if pid, err := root.fork(); err != nil || pid != 2 {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	setsid(root, eperm)
+}
+
 func TestCloneProcess(t *testing.T) {
 	for _, flags := range []uint64{17, 0x1000011, 0x200011, 0x1200011} {
 		mem := make(data, 16)

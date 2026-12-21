@@ -86,6 +86,7 @@
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | UID 0 的来宾线程可修改自己的身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |
 | `getppid` | 110 | 返回来宾父进程号，PID 1 返回 0。 |
+| [`setsid`](../test/reference/probes/setsid.s) | 112 | PID 1 是初始来宾会话的首进程。子进程继承会话，可用自身 PID 创建新会话。每个会话有一个进程组，没有控制终端。进程组组长调用时返回 EPERM。 |
 | [`getgroups`、`setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115、116 | 线程继承用于权限检查的附加组。来宾 UID 0 可替换调用线程的附加组列表，上限为 65,536 个组编号。 |
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |

@@ -86,6 +86,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | `getuid`, `getgid`, `geteuid`, `getegid` | 102, 104, 107, 108 | Guest UID and GID default to 1000. With `run --image-user` an empty user, `0` or `0:0` selects 0:0. Real, effective and saved IDs match. |
 | `setuid`, `setgid` | 105, 106 | A guest thread with UID 0 can change its own IDs. Dropping UID 0 is irreversible. Other users may retain their current IDs. Invalid IDs return EINVAL. |
 | `getppid` | 110 | Return the guest parent PID, or 0 for PID 1. |
+| [`setsid`](../test/reference/probes/setsid.s) | 112 | PID 1 leads the initial guest session. A child inherits the session and can create a new one with its own PID. Each session has a single process group and no controlling terminal. Group leaders receive EPERM. |
 | [`getgroups`, `setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115, 116 | Threads inherit supplementary groups for permission checks. Guest UID 0 may replace the calling thread's list of up to 65,536 group IDs. |
 | `rt_sigpending` | 127 | Report blocked pending signals. FIOASYNC and F_SETOWN enable SIGIO input and peer-close notifications on AF_UNIX stream pairs. F_GETOWN reads the guest owner. |
 | `rt_sigsuspend` | 130 | Wait under a temporary signal mask. A caught signal resumes the interrupted call with EINTR after the handler returns. |

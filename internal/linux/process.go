@@ -78,6 +78,7 @@ func (t *Task) startChild(flags, stack, tidAddr uint64) (int64, error) {
 	child := &Task{
 		actions:    t.actions,
 		executable: t.executable,
+		sid:        t.sid,
 		pid:        t.lastID, parent: t.pid, nofile: t.nofile,
 		thread:    &thread{tid: t.lastID, blocked: t.blocked, altStack: t.altStack, uid: t.uid, gid: t.gid, groups: t.groups},
 		guestRoot: t.guestRoot, CWD: t.CWD, Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,

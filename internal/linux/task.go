@@ -85,6 +85,7 @@ const (
 	sysGeteuid       = 107
 	sysGetegid       = 108
 	sysGetppid       = 110
+	sysSetsid        = 112
 	sysGetgroups     = 115
 	sysSetgroups     = 116
 	sysRtSigpending  = 127
@@ -180,6 +181,7 @@ type Task struct {
 	*guestRoot                                          // 本进程所属的运行实例
 	*thread                                             // 当前调度的来宾线程
 	pid          int32                                  // 来宾进程号
+	sid          int32                                  // 来宾会话号，尚无 setpgid，每个会话只有同号进程组
 	executable   uint16                                 // 当前进程在来宾文件表中的可执行节点
 	threads      []*thread                              // 本进程可调度和等待中的线程
 	SpawnThread  func(tid int32, stack, tls uint64)     // 为新线程建立 CPU 上下文
@@ -214,7 +216,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, volumeItems: DefaultVolumeEntries, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, sid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, volumeItems: DefaultVolumeEntries, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
@@ -341,6 +343,13 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, int64(t.tid))
 	case sysGetppid:
 		complete(r, int64(t.parent))
+	case sysSetsid:
+		if t.sid == t.pid {
+			complete(r, eperm)
+			break
+		}
+		t.sid = t.pid
+		complete(r, int64(t.sid))
 	case sysUname:
 		complete(r, t.uname(c.args[0]))
 	case sysGetrandom:
