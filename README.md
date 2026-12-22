@@ -125,10 +125,10 @@ Wait for both ready messages before querying ports. Each service gets a separate
 
 **Daily development for authorized maintainers**
 
-Open the repository root on Windows x64 or macOS and reuse this goal in each Codex session. The agent selects the [local checks](docs/testing.md), pushes verified work and follows Windows and Linux jobs under the [development guide](docs/development.md). On macOS, configure Git push access and authenticate `gh` for Actions once.
+Open the repository root on Windows x64 or macOS and start one Codex session with this goal. The lead agent [coordinates parallel work](docs/development.md#parallel-work), selects the [local checks](docs/testing.md) and follows the Windows and Linux jobs. On macOS, configure Git push access and authenticate `gh` for Actions once.
 
 ```text
-/goal Follow AGENTS.md to independently verify and pursue the first unmet LXNT roadmap check. Commit verified changes, push to main and follow CI.
+/goal Follow AGENTS.md to independently verify and pursue the first unmet LXNT roadmap check. Delegate independent work to subagents when useful, isolate parallel edits in Git worktrees and verify the integrated result. Commit verified changes, push to main and follow CI.
 ```
 
 **Independent review · read only**

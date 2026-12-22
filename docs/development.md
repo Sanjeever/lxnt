@@ -6,6 +6,8 @@
 
 Start each [maintainer session](../README.md#coding-agent-prompts) with Git status, recent diffs and relevant CI jobs. Preserve local edits. Read the [roadmap](roadmap.md#official-images), [progress](../PROGRESS.md), implementation, tests and actual run results. Check the revision, inputs and assertions behind claimed passes. Reconcile discrepancies and choose the first gap independently under [AGENTS.md](../AGENTS.md). A suite name or green badge cannot tell you which workload ran.
 
+Before assigning work, check `git worktree list --porcelain` and `git branch --list 'agent/*'`. For unfinished tasks, inspect the checkout's status, diff and commits relative to `main`. Confirm ownership and whether another session is active. Reuse relevant evidence and resume from the files and commits even if the previous subagent is gone. Preserve work of uncertain ownership.
+
 ## Establish the reference
 
 For a new upstream project, record the source revision, original configuration, resolved image digests, commands, user operation and expected results before the first fix. Keep these with the reproducible check and link it from [progress](../PROGRESS.md). Reuse the roadmap or an existing reference script where it already defines them. A broken Linux setup leaves the comparison pending. A Windows failure with a working Linux reference sets the target for subsequent sessions.
@@ -32,6 +34,34 @@ Verify every step against the original user operation. Separate checks of indivi
 - **User decision.** Ask for the smallest decision or authorization only when the choice exceeds the existing mandate. Resolve routine engineering choices independently.
 
 If no useful experiment, fix or necessary prerequisite remains, report the blocker, attempts and condition for resuming, then stop. Wait for active required CI at normal handoff. An unavailable check stays pending.
+
+## Parallel work
+
+The lead runs one maintainer goal under the [delegation rules](../AGENTS.md#parallel-development). Reconsider the split after each new result. For example, while fixing a reproduced failure, delegate analysis of an independent trace or a review of memory bounds. Keep dependent fixes and overlapping edits in sequence.
+
+### Assign work
+
+Give each subagent the evidence that makes the task necessary, the question or behavior to resolve, the files it owns, the checks to run and when to stop. Name one owner for shared interfaces and their documentation. Read-only reviewers can inspect the same revision and return findings with file or log references.
+
+For each writer, the lead creates a local `agent/<task>` branch from a known commit on `main` and a worktree at `.tmp/worktrees/<task>`. Choose a unique task name. This example sets up an Adminer performance investigation.
+
+```sh
+git worktree add -b agent/adminer-performance .tmp/worktrees/adminer-performance main
+```
+
+Send the absolute worktree path, branch and base SHA with the assignment. Subagents may start in the lead's directory. Before writing, verify the assigned checkout with `git rev-parse --show-toplevel`, `git branch --show-current` and `git rev-parse HEAD`. Direct all edits, commands and temporary output to that worktree. If isolation is unavailable, keep the investigation read-only and let the lead make the changes.
+
+### Verify and integrate
+
+Run independent focused checks in parallel. Coordinate full checks and large guest runs against available CPU and memory. Serialize checks that share a host port, such as Adminer on `127.0.0.1:8080`. Keep competing loads off the host during performance comparisons.
+
+Writers follow the same [pre-commit checks](#verify-and-commit) on their branch. Return local commit SHAs, commands, observed results and remaining gaps. If blocked, report the exact failure and any uncommitted work. Route requests for remote verification through the lead, including fresh Linux observations.
+
+The lead reviews the diff and evidence against current `main`. If the base has moved, confirm the fix is still needed. Prefer rebasing unpublished work onto `main`, resolving conflicts and verifying the result before a fast-forward merge. Integrate one change at a time. Recheck affected behavior on the integrated revision and retry the original workload after each fix. Apply the [push and CI rules](#push-and-follow-ci) to mainline commits. A branch test alone leaves acceptance open.
+
+### Clean up or resume
+
+Once the worker has stopped, confirm the worktree belongs to the task, is clean and contains no evidence still needed. After confirming integration, remove it with `git worktree remove <path>` and delete the merged task branch with `git branch -d <branch>`. Never force cleanup or clear the parent `.tmp/` directory. If interrupted or unsure, preserve the worktree and branch. Include their names, base and pending commits, local edits and next check in the [handoff](#handoff).
 
 ## Verify and commit
 

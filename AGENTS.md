@@ -28,6 +28,14 @@ Difficulty, duration, uncertain success, awkward testing and lack of a near-term
 
 When the roadmap leaves the next project open, choose an existing upstream workflow for its value to a Windows developer. Prefer one that combines capabilities tested only in isolation or exposes a known product limitation. Explain which real operation the last success still cannot establish. Do not screen projects by how much LXNT already supports or how soon they might pass. [Fix the inputs and expected outcome](docs/development.md#establish-the-reference) before adapting LXNT.
 
+## Parallel development
+
+During authorized continuous development, the lead agent works on the critical path and proactively delegates independent work to subagents when the benefit outweighs coordination and host costs. Apply the same task selection rules to every assignment. Use up to three concurrent subagents, fewer when resources or dependencies warrant it. Continue alone when there is no useful split or delegation is unavailable.
+
+Follow the [parallel workflow](docs/development.md#parallel-work). Read-only investigations may share a checkout. Give each writer a separate Git worktree and a distinct scope. Reassign or stop work when new evidence changes the need. Subagents stay within their assignment and do not delegate further.
+
+The lead alone manages worktrees, integrates into `main`, maintains progress and changelog files in both languages, pushes, dispatches and follows CI, and decides whether the original check passed. Delegation grants no additional authority.
+
 ## What counts as progress
 
 Require reproducible evidence of a new capability in the target workload, removal of an acceptance blocker, confirmation or refutation of a critical assumption, a confirmed root cause, or repair of a relevant regression. State what changed relative to the previous result. A failed experiment counts when it yields new evidence that changes the next decision.

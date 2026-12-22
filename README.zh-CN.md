@@ -125,10 +125,10 @@ docker context rm lxnt
 
 **已获授权的维护者日常开发**
 
-在 Windows x64 或 macOS 上用 Codex 打开仓库根目录，每次新会话使用同一条指令。Agent 自动选择[本地检查](docs/testing.zh-CN.md)，按[开发流程](docs/development.zh-CN.md)推送已验证的改动并跟进 Windows 和 Linux 作业。首次在 macOS 上使用时，配置好 Git 推送权限和 `gh` 的 Actions 访问权限。
+在 Windows x64 或 macOS 上用 Codex 打开仓库根目录，在一个会话中启动以下目标。主 Agent 自主[协调并行开发](docs/development.zh-CN.md#并行开发)、选择[本地检查](docs/testing.zh-CN.md)并跟进 Windows 和 Linux 作业。首次在 macOS 上使用时，配置好 Git 推送权限和 `gh` 的 Actions 访问权限。
 
 ```text
-/goal 按 AGENTS.md 自主核实并持续推进 LXNT 路线图首个未通过的验收项。提交已验证的改动，推送 main 并跟进 CI。
+/goal 按 AGENTS.md 自主核实并持续推进 LXNT 路线图首个未通过的验收项。按需将独立工作委派给子 Agent，用 Git worktree 隔离并行修改，集成后验证。提交已验证的改动，推送 main 并跟进 CI。
 ```
 
 **独立审查（只读）**
