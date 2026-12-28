@@ -28,7 +28,7 @@
 
 - Create directories relative to an open directory and restore guest file modes, owners and timestamps through descriptors. Pull sessions can opt into 192 MiB of writable storage per container and 5120 entries per volume.
 
-- Execute signed packed word comparisons, PMAXSD, PINSRD, PINSRQ, PEXTRD, PEXTRQ, ROUNDSD, MOVDDUP, PMOVSXDQ, PMOVZXDQ, PBLENDVB, PBLENDW, MAXSS, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
+- Execute signed packed word comparisons, PMINSD, PMAXSD, PINSRD, PINSRQ, PEXTRD, PEXTRQ, ROUNDSD, MOVDDUP, PMOVSXDQ, PMOVZXDQ, PBLENDVB, PBLENDW, MAXSS, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
 
 - Let single-threaded guest processes resume blocking pipe writes as another process drains the pipe. Large transfers can cross the 64 KiB capacity in either direction.
 

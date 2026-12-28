@@ -255,7 +255,16 @@ func TestPackedExtendDwordsMemory(t *testing.T) {
 }
 
 func TestPackedSignedDwordMaximum(t *testing.T) {
-	c := New(code{0x66, 0x0f, 0x38, 0x3d, 0xc1, 0x0f, 5}, 0, 0, 2)
+	testPackedSignedDword(t, 0x3d, [4]int32{0, math.MaxInt32, -3, -1})
+}
+
+func TestPackedSignedDwordMinimum(t *testing.T) {
+	testPackedSignedDword(t, 0x39, [4]int32{math.MinInt32, -1, -7, -1})
+}
+
+func testPackedSignedDword(t *testing.T, op byte, expected [4]int32) {
+	t.Helper()
+	c := New(code{0x66, 0x0f, 0x38, op, 0xc1, 0x0f, 5}, 0, 0, 2)
 	c.flags = 0xad7
 	for i, v := range [...]int32{math.MinInt32, math.MaxInt32, -7, -1} {
 		binary.LittleEndian.PutUint32(c.xmm[0][4*i:], uint32(v))
@@ -264,11 +273,11 @@ func TestPackedSignedDwordMaximum(t *testing.T) {
 		binary.LittleEndian.PutUint32(c.xmm[1][4*i:], uint32(v))
 	}
 	want := c.xmm
-	for i, v := range [...]int32{0, math.MaxInt32, -3, -1} {
+	for i, v := range expected {
 		binary.LittleEndian.PutUint32(want[0][4*i:], uint32(v))
 	}
 	if err := c.Run(); err != nil || c.xmm != want || c.flags != 0xad7 {
-		t.Fatalf("pmaxsd: xmm0=%x xmm1=%x flags=%#x err=%v", c.xmm[0], c.xmm[1], c.flags, err)
+		t.Fatalf("opcode %#x: xmm0=%x xmm1=%x flags=%#x err=%v", op, c.xmm[0], c.xmm[1], c.flags, err)
 	}
 }
 
