@@ -74,7 +74,7 @@ jobs:
           test "$(wc -c < .tmp/probes/baseline.stdout)" -eq 56
           test "$(wc -c < .tmp/probes/remainder.stdout)" -eq 24
           test "$(wc -c < .tmp/probes/v2-scalar.stdout)" -eq 96
-          test "$(wc -c < .tmp/probes/packed-lanes.stdout)" -eq 128
+          test "$(wc -c < .tmp/probes/packed-lanes.stdout)" -eq 144
           test "$(wc -c < .tmp/probes/pcmpistri.stdout)" -eq 3840
           as --64 test/reference/probes/script-chain.s -o .tmp/script-chain.o
           ld -m elf_x86_64 -static -no-pie -e _start .tmp/script-chain.o -o .tmp/probes/script-chain
