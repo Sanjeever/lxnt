@@ -24,6 +24,45 @@ func TestPackedSignedWordCompare(t *testing.T) {
 	}
 }
 
+func TestPackedSignedDwordMaximum(t *testing.T) {
+	c := New(code{0x66, 0x0f, 0x38, 0x3d, 0xc1, 0x0f, 5}, 0, 0, 2)
+	c.flags = 0xad7
+	for i, v := range [...]int32{math.MinInt32, math.MaxInt32, -7, -1} {
+		binary.LittleEndian.PutUint32(c.xmm[0][4*i:], uint32(v))
+	}
+	for i, v := range [...]int32{0, -1, -3, -1} {
+		binary.LittleEndian.PutUint32(c.xmm[1][4*i:], uint32(v))
+	}
+	want := c.xmm
+	for i, v := range [...]int32{0, math.MaxInt32, -3, -1} {
+		binary.LittleEndian.PutUint32(want[0][4*i:], uint32(v))
+	}
+	if err := c.Run(); err != nil || c.xmm != want || c.flags != 0xad7 {
+		t.Fatalf("pmaxsd: xmm0=%x xmm1=%x flags=%#x err=%v", c.xmm[0], c.xmm[1], c.flags, err)
+	}
+}
+
+func TestPackedSignedDwordMaximumMemory(t *testing.T) {
+	mem := make(code, 32)
+	copy(mem, code{0x66, 0x0f, 0x38, 0x3d, 0x07, 0x0f, 5}) // pmaxsd xmm0,[rdi]
+	mem[16] = 1
+	c := New(mem, 0, 0, 2)
+	c.Regs[RDI] = 16
+	if err := c.Run(); err != nil || c.xmm[0] != [16]byte{1} {
+		t.Fatalf("pmaxsd: %x %v", c.xmm[0], err)
+	}
+	for _, addr := range []uint64{15, 32} {
+		c := New(mem, 0, 0, 1)
+		c.Regs[RDI], c.xmm[0][7] = addr, 0x80
+		before := c.xmm
+		err := c.Run()
+		if err == nil || c.IP != 0 || c.xmm != before || c.flags != 0x202 ||
+			addr == 15 && !strings.Contains(err.Error(), "unaligned") || addr == 32 && !errors.Is(err, io.EOF) {
+			t.Errorf("pmaxsd at %d: ip=%#x xmm0=%x err=%v", addr, c.IP, c.xmm[0], err)
+		}
+	}
+}
+
 func TestPackedByteAlignment(t *testing.T) {
 	for _, count := range []byte{0, 1, 15, 16, 31, 32, 255} {
 		c := New(code{0x66, 0x0f, 0x3a, 0x0f, 0xca, count, 0x0f, 5}, 0, 0, 2)

@@ -277,14 +277,17 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					c.flags &^= 1
 				}
 			}
-		case x86asm.PMINUD, x86asm.PMAXUD:
+		case x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD:
 			for i := 0; i < 16; i += 4 {
 				a := binary.LittleEndian.Uint32(reg[i:])
 				b := binary.LittleEndian.Uint32(value[i:])
-				if inst.Op == x86asm.PMINUD {
+				switch inst.Op {
+				case x86asm.PMINUD:
 					a = min(a, b)
-				} else {
+				case x86asm.PMAXUD:
 					a = max(a, b)
+				case x86asm.PMAXSD:
+					a = uint32(max(int32(a), int32(b)))
 				}
 				binary.LittleEndian.PutUint32(reg[i:], a)
 			}
