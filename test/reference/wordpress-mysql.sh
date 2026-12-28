@@ -61,6 +61,29 @@ pull "$wordpress" wordpress "$web_image"
 logs() {
   "${project[@]}" logs --no-color | sed '/GENERATED ROOT PASSWORD/d'
 }
+volume_progress() {
+  # 失败后检查已提交的 ZIP 目录。只输出计数和已知里程碑，保留原来的失败状态。
+  local archive summary
+  for archive in "$out"/volumes/lxnt-volume-*/data/files.zip; do
+    [[ -f $archive ]] || continue
+    if summary=$("$(cygpath -u "$WINDIR")/System32/tar.exe" -tf "$archive" | awk '
+      { sub(/\r$/, "") }
+      $0 == "wp-config.php" { config++ }
+      $0 == "ibdata1" { innodb++ }
+      $0 == "mysql.ibd" { dictionary++ }
+      /^performance_schema\/.*\.sdi$/ { schemas++ }
+      $0 == "ca.pem" { ca++ }
+      $0 == "server-cert.pem" { cert++ }
+      END {
+        printf "Volume entries=%d wp-config.php=%d ibdata1=%d mysql.ibd=%d performance_schema_sdi=%d ca.pem=%d server-cert.pem=%d\n",
+          NR, config, innodb, dictionary, schemas, ca, cert
+      }'); then
+      echo "$summary"
+    else
+      echo "Volume inventory failed" >&2
+    fi
+  done
+}
 cleanup() {
   local id
   for id in $(docker ps -aq --no-trunc "${filter[@]}"); do
@@ -68,6 +91,7 @@ cleanup() {
   done
   logs
   "${project[@]}" ps -a
+  if [[ -n ${pid:-} ]]; then volume_progress; fi
   "${project[@]}" down -v
   if [[ -n ${pid:-} ]]; then kill "$pid"; fi
 }
