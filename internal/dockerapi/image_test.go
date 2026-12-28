@@ -137,20 +137,45 @@ func TestTagPulledImage(t *testing.T) {
 	}
 	request("POST", path+query, "unexpected", 400)
 	request("GET", "images/demo:latest/json", "", 404)
+	for _, tag := range []string{"", "1.", ".1", "1..0", "1:latest", strings.Repeat("1", 129)} {
+		request("POST", path+"repo=demo&tag="+tag, "", 400)
+	}
+	request("POST", path+"repo=demo&tag=8.0", "", 201)
+	request("GET", "images/demo/json", "", 404)
+	request("GET", "images/demo:latest/json", "", 404)
+	request("GET", "images/demo:8.0:latest/json", "", 404)
+	request("POST", "containers/create?name=versioned", `{"Image":"demo:8.0","HostConfig":{"NetworkMode":"default"}}`, 201)
 	for range 2 {
 		request("POST", path+query, "", 201)
 	}
-	for _, key := range []string{"demo", "demo:latest", "docker.io/library/demo:latest", ref.String(), "config"} {
+	for _, key := range []string{"demo", "demo:latest", "docker.io/library/demo:latest", "demo:8.0", "docker.io/library/demo:8.0", ref.String(), "config"} {
 		got := request("GET", "images/"+key+"/json", "", 200)
-		if !strings.Contains(got, `"Id":"config"`) || !strings.Contains(got, ref.String()) || !strings.Contains(got, `"RepoTags":["demo:latest"]`) {
+		if !strings.Contains(got, `"Id":"config"`) || !strings.Contains(got, ref.String()) || !strings.Contains(got, `"RepoTags":["demo:8.0","demo:latest"]`) {
 			t.Fatalf("inspect %s: %s", key, got)
 		}
 	}
-	if got := request("GET", "images/json", "", 200); strings.Count(got, "demo:latest") != 1 || strings.Count(got, ref.String()) != 1 {
+	if got := request("GET", "images/json", "", 200); strings.Count(got, "demo:latest") != 1 || strings.Count(got, "demo:8.0") != 1 || strings.Count(got, ref.String()) != 1 {
 		t.Fatalf("list: %s", got)
 	}
 	request("POST", "containers/create?name=tagged", `{"Image":"demo","HostConfig":{"NetworkMode":"default"}}`, 201)
 	if got := request("GET", "containers/tagged/json", "", 200); !strings.Contains(got, `"Image":"config"`) {
 		t.Fatalf("wrong container image: %s", got)
+	}
+	request("POST", path+"repo=demo&tag=9.2.1", "", 409)
+	next, err := oci.ParseHubImage("demo@sha256:" + strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.allowed[next] = nil
+	s.images = append(s.images, localImage{next.String(), &oci.Process{ImageID: "next"}})
+	request("POST", "images/"+next.String()+"/tag?repo=demo&tag=8.0", "", 201)
+	if got := request("GET", "images/demo:8.0/json", "", 200); !strings.Contains(got, `"Id":"next"`) {
+		t.Fatalf("retagged version: %s", got)
+	}
+	if got := request("GET", "images/demo/json", "", 200); !strings.Contains(got, `"RepoTags":["demo:latest"]`) {
+		t.Fatalf("retagged latest: %s", got)
+	}
+	if got := request("GET", "containers/versioned/json", "", 200); !strings.Contains(got, `"Image":"config"`) {
+		t.Fatalf("existing container changed image: %s", got)
 	}
 }

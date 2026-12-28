@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,8 +105,14 @@ func (s *session) imageLocked(key string) *localImage {
 	if len(s.allowed) != 0 {
 		if h, err := oci.ParseHubImage(key); err == nil {
 			key = h.String()
-		} else if ref, ok := s.latest[strings.TrimSuffix(strings.TrimPrefix(key, "docker.io/library/"), ":latest")]; ok {
-			key = ref
+		} else {
+			tag := strings.TrimPrefix(key, "docker.io/library/")
+			if !strings.Contains(tag, ":") {
+				tag += ":latest"
+			}
+			if ref, ok := s.tags[tag]; ok {
+				key = ref
+			}
 		}
 	}
 	for i := range s.images {
@@ -117,12 +125,17 @@ func (s *session) imageLocked(key string) *localImage {
 }
 
 func (s *session) tagsLocked(ref string) []string {
-	repo, _, _ := strings.Cut(strings.TrimPrefix(ref, "docker.io/library/"), "@")
-	if target, ok := s.latest[repo]; ok && target == ref {
-		return []string{repo + ":latest"}
+	tags := []string{}
+	for tag, target := range s.tags {
+		if target == ref {
+			tags = append(tags, tag)
+		}
 	}
-	return []string{}
+	slices.Sort(tags)
+	return tags
 }
+
+var versionTag = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
 func (s *session) tagImage(w http.ResponseWriter, r *http.Request) {
 	source, ok := strings.CutSuffix(r.PathValue("path"), "/tag")
@@ -133,9 +146,11 @@ func (s *session) tagImage(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	ref, parseErr := oci.ParseHubImage(source)
 	repo := q.Get("repo")
+	tag := q.Get("tag")
 	if err != nil || parseErr != nil || r.ContentLength != 0 || len(q) != 2 || len(q["repo"]) != 1 ||
-		len(q["tag"]) != 1 || q.Get("tag") != "latest" || !strings.HasPrefix(ref.String(), "docker.io/library/"+repo+"@") {
-		failure(w, http.StatusBadRequest, "expected a manifest digest and the same repository's latest tag")
+		len(q["tag"]) != 1 || len(tag) > 128 || tag != "latest" && !versionTag.MatchString(tag) ||
+		!strings.HasPrefix(ref.String(), "docker.io/library/"+repo+"@") {
+		failure(w, http.StatusBadRequest, "expected a manifest digest and the same repository's latest or numeric version tag")
 		return
 	}
 	s.mu.Lock()
@@ -144,10 +159,17 @@ func (s *session) tagImage(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusNotFound, "No such image: "+source)
 		return
 	}
-	if s.latest == nil {
-		s.latest = make(map[string]string)
+	if s.tags == nil {
+		s.tags = make(map[string]string)
 	}
-	s.latest[repo] = ref.String()
+	// 按授权清单数为版本和 latest 预留标签空间，限制同一管道内的别名总量。
+	key := repo + ":" + tag
+	if _, exists := s.tags[key]; !exists && len(s.tags) >= 2*len(s.allowed) {
+		s.mu.Unlock()
+		failure(w, http.StatusConflict, "session image tag limit reached")
+		return
+	}
+	s.tags[key] = ref.String()
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusCreated)
 }
