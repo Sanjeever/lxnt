@@ -6,6 +6,8 @@
 
 ### Added
 
+- Read random bytes from a guest-only `/dev/urandom` in OCI images with a `/dev` directory and no existing node at that path.
+
 - Restore file and directory metadata through `fchownat` and `fchmodat2` without following the final symlink.
 
 - Run RDSSPD and RDSSPQ with CET shadow stacks disabled and handle BND-prefixed branches with MPX disabled.
