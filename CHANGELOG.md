@@ -6,6 +6,8 @@
 
 ### Added
 
+- Initialize new volumes from image subdirectories and preserve their ownership and permissions across container replacement.
+
 - Assign local numeric version tags such as `mysql:8.0` to pulled manifests and use them with Docker clients.
 
 - Pull Hub images containing character devices and FIFOs directly under `/dev`. These entries stay hidden from the guest. With `--large-images`, each image can now use 288 MiB stored, 832 MiB expanded and 28,672 entries.

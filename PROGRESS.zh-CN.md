@@ -8,7 +8,9 @@
 
 在 `bc79a74` 上，[Linux Docker 28.0.4 与 Compose 2.38.2](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615389700) 在替换前后都读回 `/?p=5` 和 `lxnt-upload.txt`，并通过清理检查。[Windows Docker CLI 27.5.1 与 Compose 2.40.1](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615713184) 拉取 MySQL 时停在 `apply layer 0: unsupported layer entry "dev/console" (type 51)`。管道进程报告 `elevated=false Users=true Administrators=false`。就绪检查现已区分 MySQL 的 3306 端口和 X Plugin 的 33060 端口，Linux 日志中两者都有。
 
-遮住设备条目后，Windows 离线导入 MySQL 在第 8 层遇到 192 MiB 存储上限。WordPress 第 4 层需要 12,376 项，超过原有的 12,288 项。按[实测用量](docs/architecture.zh-CN.md)调整预算后，MySQL 导入 25,455 项，WordPress 停在 `nonempty image volume "/var/www/html" is unsupported`。该卷预置四个目录。重跑完整对照，跟进 Docker CLI 首个剩余错误。
+遮住设备条目并调整[镜像上限](docs/architecture.zh-CN.md)后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/52262325417) 拉取 MySQL 成功，但拒绝本地标签 `mysql:8.0`。支持[数字版本标签](https://github.com/Sanjeever/lxnt/actions/runs/52263572610)后，WordPress 导入停在 `/var/www/html` 下的四个预置目录。Windows 离线导入合并各层后，MySQL 有 25,455 个条目，WordPress 有 20,723 个。
+
+在 `07fa62c` 上，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/52264396304/job/161626194252) 成功拉取两个镜像、打标签、检查镜像并创建网络。Compose 创建 `lxnt-wp_wordpress` 时停在 `expected an anonymous local volume without options`。项目需要两个独立的命名卷，分别由对应服务独占，移除容器后能够复用。[Linux](https://github.com/Sanjeever/lxnt/actions/runs/52264396304/job/161625802437) 在收紧端口检查后再次通过。
 
 运行 `gh workflow run wordpress-mysql.yml --ref main` 对照 Linux Docker 和 Windows LXNT。此前的 Adminer 验收重启同一个数据库容器。本次要替换两个服务的容器，并从两个命名卷恢复数据。
 
