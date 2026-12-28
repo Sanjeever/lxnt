@@ -6,6 +6,8 @@ LXNT (Linux on Windows NT) aims to make Windows a first-class platform for Linux
 
 **Verified on Windows x64** · [Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50363693009) pulled and ran pinned official Alpine, Redis and nginx images through LXNT. Compose 2.40.1 started both services on a private network where Alpine reached them by name. See [progress](PROGRESS.md) for the workloads and limits.
 
+In Docker's [PostgreSQL and Adminer Compose project](docs/roadmap.md#existing-projects), the [Windows check](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600329617) committed a row through Adminer and read it in a new session after `docker compose restart db`. This used explicit resource limits and verified an orderly restart of the same container.
+
 [Linux and Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) verified [two Redis services](#run-the-two-service-compose-example) using a project-built image with Docker CLI 27.5.1 and Compose 2.40.1, cold and warm [external BuildKit exports](docs/testing.md#buildkit) and the [portable CLI](docs/testing.md#portable-cli). Use trusted programs only. LXNT has [no sandbox](docs/security.md).
 
 ## Run the reference

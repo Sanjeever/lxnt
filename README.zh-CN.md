@@ -6,6 +6,8 @@ LXNT（Linux on Windows NT）旨在让 Windows 成为 Linux 容器的一等运�
 
 **Windows x64 验证结果** · [Docker CLI 27.5.1](https://github.com/Sanjeever/lxnt/actions/runs/50363693009) 已通过 LXNT 拉取并运行固定摘要的 Alpine、Redis 和 nginx 官方镜像。Compose 2.40.1 启动了两个服务，Alpine 在私有网络中按服务名访问了它们。验证范围和限制见[开发进度](PROGRESS.zh-CN.md)。
 
+在 Docker 的 [PostgreSQL 与 Adminer Compose 项目](docs/roadmap.zh-CN.md#现有项目)中，[Windows 验收](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600329617)通过 Adminer 提交一行数据，执行 `docker compose restart db` 后在新会话中读回。测试显式指定资源额度，验证了同一容器正常关闭后重启。
+
 [Linux 和 Windows CI](https://github.com/Sanjeever/lxnt/actions/runs/50274338294) 已验证 Docker CLI 27.5.1 和 Compose 2.40.1 用项目自制镜像运行[两个 Redis 服务](#运行双服务-compose-示例)、[外部 BuildKit 冷热构建产物](docs/testing.zh-CN.md#buildkit)和[便携 CLI](docs/testing.zh-CN.md#便携-cli)。请使用可信程序。LXNT 尚无[沙箱](docs/security.zh-CN.md)。
 
 ## 运行基准程序

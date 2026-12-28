@@ -6,6 +6,8 @@
 
 ### Added
 
+- Wake guest processes waiting on the same shared futex word, including untimed WAIT_BITSET requests.
+
 - Deliver nested signals on the guest stack, including SIGCHLD while PostgreSQL handles SIGINT.
 
 - Restart a running container through the Docker API when its policy is `always` and its image requests SIGINT for shutdown.

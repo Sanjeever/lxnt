@@ -2,79 +2,21 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**当前验收项 · [PostgreSQL 与 Adminer](docs/roadmap.zh-CN.md#现有项目)。** 四项官方镜像验收均已在 Windows x64 普通账户下通过。
+**已验证 · [PostgreSQL 与 Adminer](docs/roadmap.zh-CN.md#现有项目)。** 首个上游 Compose 项目和四项官方镜像验收均已在 Windows x64 普通账户下通过。
 
 ## 从这里接续
 
-[Windows 在 `3670ea5` 上](https://github.com/Sanjeever/lxnt/actions/runs/52254943710)提交事务约 13 秒后收到 HTTP 200。使用 `--instructions 2600000000` 时，PostgreSQL 随后停在 `guest child 71: instruction limit reached at 0x7ffffea96771`。下一次 GET 返回 403，尚未执行 SELECT。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52254942542) 通过。
+在 `3f8802b` 上，[Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600329617) 和 [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600110002) 使用原版上游项目从空卷启动。宿主通过 127.0.0.1:8080 上的 Adminer 登录 `db` 上的 PostgreSQL，提交并读回 `lxnt-adminer-19-restart`。执行 `docker compose restart db` 后，容器 ID 相同，启动时间改变。新的 Adminer 会话在写入前读回同一行。两端均检查服务日志，执行 `docker compose down -v`，确认项目容器、网络和匿名卷已移除，并重新绑定 8080 端口。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52256592813) 通过。
 
-Windows x64 本机使用已初始化的卷副本和 120 秒诊断超时，Adminer 在重启前和重启后的新会话中各返回一个匹配的结果单元格。两个镜像均使用原始入口，本机客户端直接调用服务重启方法。两次启动合计消耗 582,166,632 条 PostgreSQL 指令和 1,140,641,572 条 Adminer 指令。结合此前初始化约 23.4 亿条、临时启动和建库约 1.46 亿条的测量，预计数据库全流程需要约 31 亿条指令。对照为每个容器申请 32 亿条，可能占用更多 CPU 时间。重启沿用剩余额度，默认仍为 2000 万条。
+Windows 使用 Go 解释器、Docker CLI 27.5.1 和 Compose 2.40.1。管道进程报告 `elevated=false Users=true Administrators=false`。Linux 使用 Docker CLI 28.0.4 和 Compose 2.38.2。[脚本](test/reference/postgres-adminer.sh)核验上游文件、固定的 PostgreSQL 19.0 和 Adminer 6.3.2 清单、镜像 ID 和服务配置。执行 `gh workflow run postgres-adminer.yml --ref main` 可复现。[宿主客户端](test/reference/adminer.php)仍将每次请求限制在 15 秒内。
 
-另外两次本机重放在读回前报 `The futex facility returned an unexpected error code.` 和 `unsupported default disposition for guest signal 6`。其中一次跟踪到进程 33 调用 futex，操作码 0x109，期望值 0，未设超时，返回 ENOSYS。下一步单独验证共享等待并重跑原 Compose 流程。
+与[首次请求超时](https://github.com/Sanjeever/lxnt/actions/runs/52244960336)时相比，对照调整了两个显式 Windows 参数。[累计 64 次 fork](https://github.com/Sanjeever/lxnt/actions/runs/52251513579) 时，PostgreSQL 无法为连接创建进程。[26 亿条指令](https://github.com/Sanjeever/lxnt/actions/runs/52254943710)时，子进程 71 在事务请求后耗尽预算。通过时使用 `--forks 80 --instructions 3200000000`，同时存活的后代仍限 16 个，重启沿用剩余指令额度。默认仍为 16 次 fork、2000 万条指令。将脚本中相应选项改回即可复现旧设置。测试还需要启用大镜像、Intel 厂商标识、224 MiB 动态内存、48 MiB 可写文件空间和 1024 个卷条目。
 
-[Windows 在 `b64cdd2` 上](https://github.com/Sanjeever/lxnt/actions/runs/52252826993)越过 fork 失败，开始返回事务页面。客户端报 `Adminer HTTP 200 Operation timed out after 15007 milliseconds with 3674 bytes received`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52252826067) 通过。保留 15 秒请求时限，继续验证事务结果、同一容器重启、新会话读回和清理。
+在 i5-10400 和 Go 1.27.5 上，两次本机离线重放使用同一已初始化卷的副本，在事务请求期间采集 CPU 性能数据。减少复制并将解码缓存从 4096 项扩大至 16,384 项后，耗时从 48.8 秒降到 29.8 秒。两次均返回六条语句成功。另一次本机重放使用 120 秒诊断超时，数据库两次启动、处理请求及读回共消耗 582,166,632 条指令。结合此前初始化和建库测量，全程预计约需 31 亿条指令。更高的预算允许消耗更多 CPU 时间，长时间运行的每棵来宾进程树的解码表空间增至原来的四倍。
 
-本机 Windows x64 两次重放均从同一已初始化测试卷的副本启动，在事务请求期间采集 CPU 性能数据。两次页面均报告六条语句成功，其中一条插入一行。在 i5-10400 和 Go 1.27.5 上，将解码缓存从 4096 项扩大至 16,384 项并减少操作数复制和临时分配后，事务耗时从 48.8 秒降到 29.8 秒。解码器累计 CPU 采样时间从 26.2 秒降到 11.9 秒。长时间运行的每棵来宾进程树分配的缓存表空间增至原来的四倍。
+本次验证同一容器正常关闭后重启。容器替换和崩溃恢复仍未验证。Windows 关闭日志中出现 `could not flush dirty data: Function not implemented`，随后数据库完成检查点并正常关闭。其他警告涉及 touch、chmod 和 sched_getaffinity。请使用可信输入，遵守[隔离限制](docs/security.zh-CN.md)。
 
-另一次重放在重启前已读回标记行。数据库处理 SIGINT 期间收到 SIGCHLD，当时信号掩码为 0x400002。解释器报 `unsupported guest signal frame for signal 17`。[嵌套信号探针](test/reference/probes/nested-signal.s)检查两次返回、掩码和中断前的栈。
-
-[Windows 在 `8059948` 上](https://github.com/Sanjeever/lxnt/actions/runs/52251513579)从空卷启动，已通过 Adminer 打开 PostgreSQL 查询表单。提交事务的 POST 返回 HTTP 403。使用 `--forks 64` 时，PostgreSQL 两次报 `could not fork new process for connection: Resource temporarily unavailable`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52251514988) 通过。
-
-对照现申请累计 80 次 fork，为多次数据库连接和后台任务多留一组 16 次的额度。每次 fork 都可能复制私有页，顺序执行的总开销可能增加。同时存活的后代仍限 16 个，指令预算仍为 26 亿，默认仍允许 16 次 fork。另一次本机测试卷恢复重放中，镜像指定的 SIGINT 触发快速关闭，数据库完成检查点并再次就绪。下一步用 Compose 重启并通过新的 Adminer 会话验证读回。
-
-[Windows 在 `f5bdf0b` 上](https://github.com/Sanjeever/lxnt/actions/runs/52250204405)打开 SQL 表单时在相同地址复现本机 POP 故障。宿主客户端报 `Adminer HTTP 0 Empty reply from server`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52250202460) 通过。
-
-`44095f6` 在 Windows 本机隔离重放时保留两个镜像的原始入口，用已初始化的测试卷副本和 120 秒诊断超时打开 SQL 表单，提交对照事务，结果表格中恰有一个单元格包含 `lxnt-adminer-19-restart`。两个来宾使用私有网络，每个容器有 26 亿条指令预算。本机 i5-10400 上，GET / 耗时 32.4 秒，首次 SQL 表单耗时 26.6 秒，事务耗时 51.0 秒，最终 SELECT 耗时 39.4 秒。下一步用原始 Compose 项目、空卷和原有 15 秒 HTTP 时限重跑。同一容器重启、新会话读回和清理仍待验收。
-
-[Windows 在 `5023852` 上](https://github.com/Sanjeever/lxnt/actions/runs/52247045983)的 GET / 返回 200，POST / 返回 303，随后打开 PostgreSQL 查询表单时返回 403。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52247042778) 通过。Linux Docker 已完成事务、重启读回和清理。登录重定向成功后仍需验证数据库连接。
-
-本机用已初始化的卷副本重放时，来宾 root 无法搜索属主为 999:0、权限为 0700 的目录。`a885fd8` 支持目录搜索后，find 以目录描述符 5 和 AT_SYMLINK_NOFOLLOW 调用 newfstatat，返回 ENOSYS。`48bd18b` 后，find 以描述符 5 和标志 0xb0900 调用 openat，返回 ENOSYS。
-
-诊断时用 gosu postgres 运行入口脚本，数据库就绪。Adminer 复现了 403，正文报告 TCP_NODELAY 设置失败。逐次跟踪又到达 SO_KEEPALIVE、SO_ERROR 及带 MSG_NOSIGNAL 的 8 字节 sendto。另一次较慢的重放中，子进程 21 停在 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`，随后连接被拒绝。支持 MINSS 并修复私有网络流后，PostgreSQL 收到 8 字节并回复 1 字节。双方又交换多次数据，随后 SQL 页面请求遇到 EOF，PHP 停在 `unsupported instruction at 0x7ffff6774517: POP [RSP+Reg(0)]`。
-
-[`5bef079` 的对照](https://github.com/Sanjeever/lxnt/actions/runs/52244960336)复现了 [Windows 超时](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296)。PostgreSQL 完成卷初始化并以 PID 1 启动。PHP 接受首次回环连接，客户端报 `Adminer HTTP 0 Operation timed out after 15002 milliseconds with 0 bytes received`。Linux Docker 已通过重启读回和清理。Windows 登录、事务、重启读回和清理仍待验收。
-
-本机 Windows 使用固定摘要的 Adminer 镜像单独运行两次，客户端均未请求压缩，并将诊断等待时间延长到 15 秒以上。两次从接受连接到响应均约 41 秒。原始命令返回 HTTP 200，正文为 2517 字节错误页。另一次跟踪显示，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后，返回 5753 字节登录页，包含令牌。此前请求压缩时客户端报告 gzip 解码错误。上述诊断均不计入验收。
-
-`8e7862e` 支持[私有匿名页中的来宾代码](test/reference/probes/private-code.s)后，Windows 本机离线重放相同请求，原始 PHP 命令在 38.7 秒后返回 5753 字节登录页，包含表单令牌。此前一次耗时 42.5 秒，返回错误页。[同一个 ELF](https://github.com/Sanjeever/lxnt/actions/runs/52246276244) 已在 Linux 和 Windows 上通过。PHP 在请求结束时报 `ftruncate() failed: Function not implemented (38)` 和 `Failed to write session data (files)`。
-
-[Windows 在 `8dd3a97` 上](https://github.com/Sanjeever/lxnt/actions/runs/52246277035)约 12 秒后收到 GET / 的 HTTP 200 响应，在原有 15 秒时限内进入登录 POST。POST 返回 200，未重定向，客户端报 `Adminer login failed`。`2bfa5b9` 支持 [ftruncate](test/reference/probes/truncate.s) 后，本机重放时两条会话警告均消失。5417 字节的页面包含登录表单和令牌，本机首次响应仍耗时 36.9 秒。下一步在原 Compose 项目中检查登录和会话保存。
-
-[Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)修复 [cat 的 fstat 失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)后达到数据库就绪。[在 `94c59d9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50758430135)，Adminer 接受请求，客户端报 `Missing Adminer form token`。本机 PHP 报 `Could not create timer: Function not implemented (38)`。它请求 CLOCK_BOOTTIME、SIGEV_THREAD_ID、信号 35 和 600 秒超时。
-
-[Windows 在 `bd51d96` 上](https://github.com/Sanjeever/lxnt/actions/runs/50751938154)启动临时服务器并运行 psql。PostgreSQL 报 `could not enable SIGALRM timer: Function not implemented`，psql 报 `could not get socket error status: Function not implemented`。支持 Unix 域流 SO_ERROR、sendto 和 60 秒 ITIMER_REAL 后，本机单独重放通过 docker_setup_db。执行 docker_temp_server_stop 时，clock_nanosleep 连续 600 次返回 ENOSYS。pg_ctl 报 `server does not shut down` 后，PostgreSQL 才处理快速停机信号并完成检查点。
-
-支持 clock_nanosleep 相对休眠后解决了 [pg_ctl 超时](https://github.com/Sanjeever/lxnt/actions/runs/50753505224)。本机在数据库就绪后延长重放，累计执行 224,433,918 条指令时，子进程 27 报 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`。
-
-[Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。
-
-本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。运行至套接字错误时累计 fork 16 次，执行 145,814,228 条指令。
-
-[Windows 在 `9bbf7ab` 上](https://github.com/Sanjeever/lxnt/actions/runs/50748795385)越过 [Unix 套接字创建失败](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)，输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`。子进程 48 至 53 报 `FATAL: could not request parent death signal: Function not implemented`。单独重放时跟踪到 prctl(1, 30) 返回 ENOSYS。[父进程退出信号探针](https://github.com/Sanjeever/lxnt/actions/runs/50749728952)已在两端通过。
-
-此前将 8192 字节管道读取暂停至 SIGALRM 触发，可复现 [Broken pipe](https://github.com/Sanjeever/lxnt/actions/runs/50722334729)。支持 [SA_RESTART](https://github.com/Sanjeever/lxnt/actions/runs/50723711873) 后，Windows 在相同时序下完成初始化。PID 47 写入 69 字节套接字锁文件，随后描述符 6 上的 fsync 返回 ENOSYS，与 [Compose 失败](https://github.com/Sanjeever/lxnt/actions/runs/50746576636)一致。单独重放时写入全部 68 字节，修复前后 fsync 从 ENOSYS 变为 0。
-
-此前 Windows 初始化先后耗尽 [8 亿](https://github.com/Sanjeever/lxnt/actions/runs/50710988267)、[12 亿](https://github.com/Sanjeever/lxnt/actions/runs/50715547118)和 [16 亿](https://github.com/Sanjeever/lxnt/actions/runs/50720562808)条指令，可用 `--instructions` 复现。Windows 首次启动最多检查 270 次，并记录原有第 90 和 180 次的状态。Linux 和重启仍检查 90 次。卷内达到 512 项时，[创建 template0](https://github.com/Sanjeever/lxnt/actions/runs/50720741076) 在 base/4/4156 失败，本机跟踪记录到 29,219,481 字节。增加到 1024 项后，[复制 postgres 数据库](https://github.com/Sanjeever/lxnt/actions/runs/50721146121)写入 base/5/1255 时用尽 32 MiB。改用 48 MiB 后，单独重放实际写入超过 4000 万字节，约在第 23.4 亿条指令处到达 pg_ctl。
-
-Windows x64、i5-10400、Go 1.27.5 下交替重放 PostgreSQL，使用全新卷和 2 亿条指令。复用解码结果缓冲区前三次耗时 36.92、34.05 和 35.07 秒，之后为 29.28、31.39 和 28.20 秒。同期另有一次较长重放。该测量覆盖部分引导过程。
-
-运行 `gh workflow run postgres-adminer.yml --ref main` 发起[对照](.github/workflows/postgres-adminer.yml)。[脚本](test/reference/postgres-adminer.sh)使用上游原版 Compose 文件和固定清单的 PostgreSQL 19.0、Adminer 6.3.2。[宿主客户端](test/reference/adminer.php)通过 127.0.0.1:8080 上的 Adminer 提交 SQL，重启同一数据库容器后建立新会话读回数据。
-
-[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666391532) 在 `docker compose restart db` 前后都读到 `lxnt-adminer-19-restart`。容器 ID 不变，启动时间变化。服务日志、匿名卷清理和端口复用检查均通过。
-
-Windows x64 上的 LXNT Go 解释器以普通账户运行（`elevated=false Users=true Administrators=false`）。Docker CLI 27.5.1 和 Compose 2.40.1 从[拒绝 usr/bin/chage](https://github.com/Sanjeever/lxnt/actions/runs/50451369159) 推进到两个镜像都能拉取、打标签、检查和启动。set-ID 文件保留元数据并禁止执行。检查确认重启策略、数据库环境、私有 128 MiB /dev/shm、/var/lib/postgresql 上的[匿名卷](https://github.com/Sanjeever/lxnt/actions/runs/50486920347)和回环端口映射。管道所有者显式授权 POSTGRES_PASSWORD 和固定 Adminer 清单的端口转发。
-
-[一次运行](https://github.com/Sanjeever/lxnt/actions/runs/50494817384)报告 `modified guest signal context is unsupported`。本地重放在 initdb 前捕获到信号 23 将 RSP 减 8 并修改 RIP。[信号跳转探针](https://github.com/Sanjeever/lxnt/actions/runs/50722334321)已在两端通过。PHP 通过 OPcache 加锁后报告 `Failed to listen on [::]:8080 (reason: php_network_getaddresses: getaddrinfo for :: failed: Name has no usable address)`。本地跟踪显示 socket(AF_INET6, SOCK_DGRAM, 0) 返回 EAFNOSUPPORT。宿主入口保持为 IPv4 回环地址。
-
-对照显式指定 `--dynamic-mib 224 --writable-mib 48 --volume-entries 1024`。在 192 MiB 下，分配 159,858,688 字节共享内存失败。缩小缓冲区重试用完引导前最后两次 fork。在 224 MiB 下，[32 次 fork 的对照](https://github.com/Sanjeever/lxnt/actions/runs/50497250457)运行到 WAL 初始化。延长本地运行后，约用 7.02 亿条指令完成引导，第 33 次 fork 返回 EAGAIN。本地运行到计时器失败时 RSS 峰值为 1,218,347,008 字节。
-
-[支持 pwritev 后](https://github.com/Sanjeever/lxnt/actions/runs/50497500642)，本地首次写入 WAL 段在偏移 16,722,317 字节处耗尽空间，其他文件占 16 MiB 配额中的 54,899 字节。改用 32 MiB 后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50499874546) 在创建 global/2677 时失败。本地跟踪显示卷有 256 个条目、18,994,803 字节，来宾文件表占用 10,731 项，上限 12,288 项。改用 512 项后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/50500308359) 遇到 PSUBD。[支持 PSUBD 后](https://github.com/Sanjeever/lxnt/actions/runs/50500510368)耗尽六亿条指令。
-
-`8b42c6a` 在 [Windows](https://github.com/Sanjeever/lxnt/actions/runs/50498573331) 引导阶段遇到 `guest child 37: instruction limit reached at 0x5555006da0c0`。在 macOS arm64 单独重放，3.2 亿条指令内跟踪到 3735 次成功管道写入，共 581,701 字节。启用解码缓存前后写入字节数相同，耗时从 86.28 秒降到 55.38 秒，RSS 峰值从 1,280,638,976 字节变为 1,407,287,296 字节。两次均为启用性能采样的单次离线运行，使用全新来宾进程树和固定 PostgreSQL 镜像层，都未完成引导。
-
-复用解码结果后，在本地延长跟踪，执行第 321,117,889 条指令时遇到位于 0x55550051b27a 的 CWDE。支持 CWDE 后，来宾约在第 5.44 亿条指令处尝试创建 global/2677。在 macOS arm64 上临时设定 7.2 亿条指令上限，复用经校验的内存区域下标后，复现该失败的耗时从 98.02 秒降到 38.36 秒，RSS 峰值分别为 1,090,109,440 和 1,144,094,720 字节。两次都向引导管道写入 11,881 次，共 974,919 字节。
-
-对照使用显式选项。[默认拉取](https://github.com/Sanjeever/lxnt/actions/runs/50450208897/job/155666502621)停在 48 MiB 展开上限。固定数据库镜像需要 `--large-images`，存储 179,136,157 字节，展开 509,630,464 字节，导入 10,469 个条目。基线特性位相同时，glibc 对默认 CPU 厂商只查询叶 0，随后[拒绝指令集](https://github.com/Sanjeever/lxnt/actions/runs/50483777457)。指定 `--cpu-vendor intel` 后查询叶 1 并继续。
+两次本机重放在读回前报 `The futex facility returned an unexpected error code.`。跟踪显示进程 33 使用操作码 0x109 等待，期望值为 0，未设超时。[共享 futex 探针](test/reference/probes/shared-futex.s)要求 fork 后实际完成跨进程唤醒。修复后需复测完整项目。选择下一个项目时，按[选取规则](AGENTS.zh-CN.md#持续开发中的任务选择)先确定上游输入和 Linux 结果，再适配 LXNT。
 
 ## 已验证
 

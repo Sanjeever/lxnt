@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持跨进程唤醒等待同一共享 futex 字的来宾进程，包括未设置超时的 WAIT_BITSET 请求。
+
 - 支持在来宾栈上嵌套投递信号，包括 PostgreSQL 处理 SIGINT 时收到的 SIGCHLD。
 
 - 对重启策略为 `always`、镜像停止信号为 SIGINT 的运行中容器，支持通过 Docker API 主动重启。
