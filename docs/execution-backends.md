@@ -77,7 +77,7 @@ The [x87 remainder probe](../test/reference/probes/remainder.s) checks FPREM and
 
 BT, BTR, BTS and BTC copy the selected bit to CF. For memory operands a signed register index can address preceding or following words. An immediate index selects a bit within the operand. BT reads the operand without writing it back. BTR clears the bit, BTS sets it and BTC toggles it. BTR and BTS accept LOCK on memory destinations. A failed memory write leaves the flags unchanged.
 
-The interpreter runs guest threads serially and completes each load or store before the next instruction. This satisfies MFENCE ordering. A backend that buffers stores or runs threads in parallel must enforce the barrier separately.
+The interpreter runs guest threads serially and completes each load or store before the next instruction. This satisfies MFENCE, LFENCE and SFENCE ordering. [MOVNTDQ](../test/reference/probes/baseline.s) writes 16 bytes to aligned guest memory. The cache hint has no effect in the interpreter. A backend that buffers stores or runs threads in parallel must enforce the barriers separately.
 
 The Redis request path uses 32/64-bit SHLD and SHRD, packed double bit masks (ANDPD, ANDNPD and ORPD) and the eight legacy scalar CMPSD predicates. RDB startup uses CVTSI2SS, DIVSS and CVTSS2SD. The interpreter rounds the division to single precision before widening the result and preserves the untouched XMM bits.
 

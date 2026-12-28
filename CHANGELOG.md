@@ -6,6 +6,8 @@
 
 ### Added
 
+- Store an XMM register to aligned guest memory with MOVNTDQ and support SFENCE.
+
 - Let single-threaded clients wait in `read` or `recvfrom` for a Unix stream peer in the same guest process tree.
 
 - Use MSG_DONTWAIT for a single Unix stream `sendto` or `recvfrom` call.

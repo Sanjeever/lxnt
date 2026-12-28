@@ -1412,6 +1412,28 @@ func TestVectorFaults(t *testing.T) {
 	}
 }
 
+func TestNonTemporalStore(t *testing.T) {
+	for _, tc := range []struct {
+		addr uint64
+		fail string
+	}{{32, ""}, {33, "unaligned"}, {48, "vector write"}} {
+		mem := make(code, 63)
+		copy(mem, code{0x66, 0x0f, 0xe7, 0x47, 0xf0, 0x0f, 0xae, 0xf8, 0x0f, 5})
+		c := New(mem, 0, 0, 3)
+		c.Regs[RDI], c.flags = tc.addr+16, 0x247
+		copy(c.xmm[0][:], "abcdefghijklmnop")
+		want := bytes.Clone(mem)
+		if tc.fail == "" {
+			copy(want[tc.addr:], c.xmm[0][:])
+		}
+		err := c.Run()
+		if tc.fail == "" && err != nil || tc.fail != "" && (err == nil || !strings.Contains(err.Error(), tc.fail) || c.IP != 0) ||
+			!bytes.Equal(mem, want) || c.flags != 0x247 || string(c.xmm[0][:]) != "abcdefghijklmnop" {
+			t.Fatalf("movntdq addr=%d ip=%x mem=%x err=%v", tc.addr, c.IP, mem, err)
+		}
+	}
+}
+
 func TestNarrowVectorAfterWideLoad(t *testing.T) {
 	b := make(code, 32)
 	copy(b, code{

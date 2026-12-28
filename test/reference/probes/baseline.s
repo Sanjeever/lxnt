@@ -87,6 +87,11 @@ _start:
     pxor %xmm3, %xmm3
     movdqa %xmm2, %xmm3
     addps %xmm3, %xmm3
+    lea state+16(%rip), %rdi
+    movntdq %xmm3, -16(%rdi)
+    sfence
+    pxor %xmm3, %xmm3
+    movdqa state(%rip), %xmm3
     movapd two(%rip), %xmm4
     mulpd %xmm4, %xmm4
     fxsave64 state(%rip)

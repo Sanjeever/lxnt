@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 支持 MOVNTDQ 将 XMM 寄存器写入对齐的来宾内存，并支持 SFENCE。
+
 - 单线程客户端可在 `read` 或 `recvfrom` 中等待同一来宾进程树内的 Unix 域流对端发送数据或关闭。
 
 - 支持在 Unix 域流上使用 MSG_DONTWAIT 进行单次非阻塞 `sendto` 或 `recvfrom`。

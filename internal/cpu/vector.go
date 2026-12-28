@@ -13,6 +13,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	*value = [16]byte{}
 	width := 16
 	switch inst.Op {
+	case x86asm.MOVNTDQ:
+		if _, ok := inst.Args[0].(x86asm.Mem); !ok {
+			return unsupported(c.IP, inst)
+		}
 	case x86asm.PINSRW, x86asm.PEXTRW:
 		width = 2
 	case x86asm.CVTSI2SD, x86asm.CVTSI2SS:

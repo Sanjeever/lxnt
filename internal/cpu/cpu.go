@@ -202,7 +202,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				prefix++
 			case x86asm.CBW, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
 				x86asm.PCMPGTW, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMINSD, x86asm.PMAXSD, x86asm.PMOVSXDQ, x86asm.PMOVZXDQ, x86asm.PBLENDVB, x86asm.PBLENDW, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
-				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
+				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVNTDQ, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ, x86asm.PEXTRW, x86asm.PEXTRD, x86asm.PEXTRQ, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSLLQ, x86asm.PSRLQ,
@@ -286,7 +286,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if err := c.pcmpistri(inst, next); err != nil {
 				return err
 			}
-		case x86asm.MFENCE, x86asm.LFENCE:
+		case x86asm.MFENCE, x86asm.LFENCE, x86asm.SFENCE:
 			// 来宾线程串行执行，每次访存都在下一条指令前完成，已满足屏障顺序。
 		case x86asm.RDTSC:
 			ticks := uint64(time.Since(c.started))
@@ -322,7 +322,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.PCMPGTW, x86asm.LDDQU, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMINSD, x86asm.PMAXSD, x86asm.PMOVSXDQ, x86asm.PMOVZXDQ, x86asm.PBLENDVB, x86asm.PBLENDW, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD, x86asm.ROUNDSD,
 			x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.CVTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD,
-			x86asm.XORPS, x86asm.ANDPS, x86asm.ANDNPS, x86asm.ORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
+			x86asm.XORPS, x86asm.ANDPS, x86asm.ANDNPS, x86asm.ORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU, x86asm.MOVNTDQ,
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ, x86asm.PEXTRW, x86asm.PEXTRD, x86asm.PEXTRQ, x86asm.PSHUFD, x86asm.PSHUFLW, x86asm.SHUFPD, x86asm.SHUFPS, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UNPCKLPS,
 			x86asm.CMPSS, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
