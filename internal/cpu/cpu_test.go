@@ -330,6 +330,57 @@ func TestNotrackIndirectBranch(t *testing.T) {
 	}
 }
 
+func TestBNDBranchesWithoutMPX(t *testing.T) {
+	for _, tc := range []struct {
+		inst code
+		call bool
+	}{
+		{code{0xf2, 0xff, 0x25, 9, 0, 0, 0}, false}, // jmp [rip+9]
+		{code{0xf2, 0x41, 0xff, 0xd0}, true},        // call r8
+		{code{0xf2, 0xe8, 2, 0, 0, 0}, true},        // call rel32
+		{code{0xf2, 0xe9, 2, 0, 0, 0}, false},       // jmp rel32
+		{code{0xf2, 0x74, 5}, false},                // je rel8
+		{code{0xf2, 0x0f, 0x84, 1, 0, 0, 0}, false}, // je rel32
+	} {
+		mem := make(code, 48)
+		copy(mem, tc.inst)
+		binary.LittleEndian.PutUint64(mem[16:], 8)
+		c := New(mem, 0, 48, 1)
+		c.Regs[R8], c.flags = 8, 0x247
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 8 || c.flags != 0x247 {
+			t.Errorf("% x: ip=%#x flags=%#x err=%v", tc.inst, c.IP, c.flags, err)
+		}
+		if tc.call && (c.Regs[RSP] != 40 || binary.LittleEndian.Uint64(mem[40:]) != uint64(len(tc.inst))) ||
+			!tc.call && c.Regs[RSP] != 48 {
+			t.Errorf("stack after % x: %#x", tc.inst, c.Regs[RSP])
+		}
+	}
+	b := code{0xf2, 0xc3, 42, 0, 0, 0, 0, 0, 0, 0}
+	c := New(b, 0, 2, 1)
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 42 || c.Regs[RSP] != 10 || c.flags != 0x202 {
+		t.Errorf("bnd ret: ip=%#x rsp=%#x flags=%#x err=%v", c.IP, c.Regs[RSP], c.flags, err)
+	}
+}
+
+func TestBNDBranchFaults(t *testing.T) {
+	for _, b := range []code{
+		{0xf2, 0xf2, 0xff, 0xe0},
+		{0xf0, 0xf2, 0xff, 0xe0},
+		{0xf2, 0xf3, 0xc3},
+		{0xf2, 0xeb, 0},
+		{0xf2, 0xff, 0xc0},
+	} {
+		c := New(b, 0, 0, 1)
+		if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+			t.Errorf("unexpected prefix % x: %v", b, err)
+		}
+	}
+	c := New(code{0xf2, 0xff, 0x15, 0, 0, 0, 0}, 0, 48, 1)
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RSP] != 48 {
+		t.Errorf("indirect call to unreadable target: ip=%#x rsp=%#x err=%v", c.IP, c.Regs[RSP], err)
+	}
+}
+
 func TestCallStack(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{

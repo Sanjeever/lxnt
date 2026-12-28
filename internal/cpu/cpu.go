@@ -204,6 +204,11 @@ func (c *CPU) runUntil(stop uint64) error {
 				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PSUBD, x86asm.PADDQ, x86asm.PSUBQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 				prefix++
 			}
+		} else if inst.Prefix[prefix] == x86asm.PrefixBND {
+			// 未启用 MPX，BND 不改变近分支语义。短 JMP (EB) 不属于 BND 编码。
+			if inst.Op != x86asm.JMP || inst.PCRel != 1 {
+				prefix++
+			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREPN {
 			switch inst.Op {
 			case x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
