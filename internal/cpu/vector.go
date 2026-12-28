@@ -26,7 +26,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return unsupported(c.IP, inst)
 		}
 		width = 8
-	case x86asm.PINSRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
+	case x86asm.PINSRQ, x86asm.PEXTRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVDDUP, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
 		width = 8
 	}
@@ -43,8 +43,8 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			offset := 0
 			switch inst.Op {
-			case x86asm.PEXTRW:
-				offset = 2 * int(inst.Args[2].(x86asm.Imm)&7)
+			case x86asm.PEXTRW, x86asm.PEXTRQ:
+				offset = laneOffset(inst.Args[2].(x86asm.Imm), width)
 			case x86asm.MOVHPS, x86asm.MOVHPD, x86asm.MOVHLPS:
 				offset = 8
 			}
@@ -97,8 +97,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
 		case x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ:
-			// 立即数选择元素，字节偏移在 16 字节的 XMM 寄存器内回绕。
-			offset := (int(inst.Args[2].(x86asm.Imm)) * width) & 15
+			offset := laneOffset(inst.Args[2].(x86asm.Imm), width)
 			copy(reg[offset:], value[:width])
 		case x86asm.CVTTPS2DQ:
 			for i := 0; i < 16; i += 4 {
@@ -435,6 +434,11 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	return nil
+}
+
+// 立即数选择元素，字节偏移在 16 字节的 XMM 寄存器内回绕。
+func laneOffset(index x86asm.Imm, width int) int {
+	return (int(index) * width) & 15
 }
 
 // 默认屏蔽浮点异常。无效转换返回目标宽度的最小有符号整数。

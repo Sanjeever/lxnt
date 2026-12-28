@@ -6,7 +6,7 @@ mask:  .long 0x80000000, 0, 0x7fffffff, 0xffffffff
 order: .byte 0xf, 0x1, 0x80, 0xff, 0x31, 0x7e, 5, 4, 3, 2, 0, 0, 2, 4, 6, 8
 .bss
 .balign 16
-result: .skip 240
+result: .skip 256
 .text
 .global _start
 _start:
@@ -60,11 +60,16 @@ _start:
     movdqa %xmm0, 224(%rsi)
     jnc fail
     jz fail
+    pextrq $1, %xmm0, %rcx
+    mov %rcx, 240(%rsi)
+    pextrq $0xfe, %xmm0, 248(%rsi)
+    jnc fail
+    jz fail
     mov $1, %eax
     mov $1, %edi
-    mov $240, %edx
+    mov $256, %edx
     syscall
-    cmp $240, %rax
+    cmp $256, %rax
     jne fail
     xor %edi, %edi
     jmp done

@@ -105,6 +105,47 @@ func TestInsertDoublewordMemory(t *testing.T) {
 	}
 }
 
+func TestExtractQuadword(t *testing.T) {
+	const low, high = 0x8123456789abcdef, 0xfedcba9876543210
+	for _, tc := range []struct {
+		imm  byte
+		want uint64
+	}{{0, low}, {1, high}, {0xfe, low}, {0xff, high}} {
+		c := New(code{0x66, 0x48, 0x0f, 0x3a, 0x16, 0xc1, tc.imm}, 0, 0, 1)
+		c.flags = 0x247
+		binary.LittleEndian.PutUint64(c.xmm[0][:], low)
+		binary.LittleEndian.PutUint64(c.xmm[0][8:], high)
+		before := c.xmm
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 7 || c.Regs[RCX] != tc.want || c.xmm != before || c.flags != 0x247 {
+			t.Errorf("pextrq %#x: rcx=%x flags=%#x err=%v", tc.imm, c.Regs[RCX], c.flags, err)
+		}
+	}
+}
+
+func TestExtractQuadwordMemory(t *testing.T) {
+	for _, addr := range []uint64{17, 18} {
+		mem := make(code, 25)
+		copy(mem, code{0x66, 0x4c, 0x0f, 0x3a, 0x16, 0x3f, 0xff, 0x0f, 5}) // pextrq [rdi],xmm15,0xff
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI], c.flags = addr, 0x247
+		copy(c.xmm[15][:], "0123456789abcdef")
+		want := bytes.Clone(mem)
+		before := c.xmm
+		err := c.Run()
+		if addr == 17 {
+			copy(want[17:], "89abcdef")
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 {
+			t.Errorf("short pextrq: ip=%#x err=%v", c.IP, err)
+		}
+		if !bytes.Equal(mem, want) || c.xmm != before || c.flags != 0x247 {
+			t.Errorf("pextrq at %d: memory=%x xmm15=%x flags=%#x", addr, mem, c.xmm[15], c.flags)
+		}
+	}
+}
+
 func TestInsertQuadword(t *testing.T) {
 	const source = 0xfedcba9876543210
 	for _, imm := range []byte{0, 1, 0xfe, 0xff} {
