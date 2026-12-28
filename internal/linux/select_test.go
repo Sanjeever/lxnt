@@ -101,14 +101,20 @@ func TestPselect6Idle(t *testing.T) {
 	if _, _, err := task.Handle(&r); err != nil {
 		t.Fatal(err)
 	}
-	if id, until, err := task.PollThread(); err != nil || id != 0 || until.Before(start.Add(time.Second)) {
+	id, until, err := task.PollThread()
+	if err != nil || id != 0 || until.Before(start.Add(time.Second)) {
 		t.Fatalf("idle pselect6: tid=%d until=%v result=%d err=%v", id, until, int64(r[cpu.RAX]), err)
 	}
+	// Windows 上两次连续取时可能落在同一时钟刻度。让等待实际消耗时间后再中断。
+	time.Sleep(time.Millisecond)
 	task.actions[13] = signalAction{handler: 256, flags: 0x10000000}
 	task.QueueSignal(14)
-	id, _, err := task.PollThread()
-	left := binary.LittleEndian.Uint64(mem[24:])
-	if err != nil || id != 1 || int64(r[cpu.RAX]) != -4 || binary.LittleEndian.Uint64(mem[16:]) != 0 || left < 1e6 || left >= 1e9 {
+	before := time.Until(until)
+	id, _, err = task.PollThread()
+	after := time.Until(until)
+	left := time.Duration(binary.LittleEndian.Uint64(mem[24:]))
+	if err != nil || id != 1 || int64(r[cpu.RAX]) != -4 || binary.LittleEndian.Uint64(mem[16:]) != 0 ||
+		left < time.Millisecond || left >= time.Second || left < after || left > before {
 		t.Fatalf("interrupted pselect6: %v %d %x", err, int64(r[cpu.RAX]), mem[16:32])
 	}
 }
