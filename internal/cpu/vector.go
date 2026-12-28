@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
+	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -118,7 +118,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			} else {
 				binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
 			}
-		case x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.DIVSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS:
+		case x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.DIVSS, x86asm.MINSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS:
 			for i := 0; i < width; i += 4 {
 				a := math.Float32frombits(binary.LittleEndian.Uint32(reg[i:]))
 				b := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))
@@ -375,9 +375,14 @@ func laneArithmetic[T float32 | float64](op x86asm.Op, a, b T) T {
 		return a * b
 	case x86asm.DIVSS, x86asm.DIVPS, x86asm.DIVSD, x86asm.DIVPD:
 		return a / b
-	case x86asm.MINSD, x86asm.MAXSD:
+	case x86asm.MINSS, x86asm.MINSD:
 		// 相等或无序时保留第二个操作数的符号位和 NaN 载荷。
-		if op == x86asm.MINSD && a < b || op == x86asm.MAXSD && a > b {
+		if a < b {
+			return a
+		}
+		return b
+	case x86asm.MAXSD:
+		if a > b {
 			return a
 		}
 		return b

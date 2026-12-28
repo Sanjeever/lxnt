@@ -53,7 +53,7 @@ The x87 stack supports FLD from 32-, 64- and 80-bit memory or a stack register, 
 
 Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTSD2SS, CVTTSS2SI, CVTTSD2SI, COMISS, COMISD and UCOMISD. JP and JNP test parity, including the unordered comparison result. CMPSS writes a mask to the low 32 bits. Packed single-precision operations include ANDPS, ANDNPS, ORPS and SHUFPS. UNPCKLPS and UNPCKLPD interleave the low halves of two operands in 32-bit and 64-bit lanes respectively. UNPCKHPD interleaves the high 64-bit lanes.
 
-MINSD and MAXSD compare the low doubles and select the second operand on equality or an unordered comparison. This preserves the selected zero sign or NaN payload. SQRTSD preserves negative zero and returns the x86 indefinite quiet NaN for negative numbers. All three leave the upper 64 bits of the destination unchanged.
+MINSS compares the low 32-bit floats and preserves the upper 96 bits of the destination. MINSD and MAXSD compare the low doubles. All three select the second operand on equality or an unordered comparison, preserving its zero sign or NaN payload. SQRTSD preserves negative zero and returns the x86 indefinite quiet NaN for negative numbers. The double-precision instructions leave the upper 64 bits of the destination unchanged.
 
 CVTTPS2DQ truncates four single-precision values toward zero to signed 32-bit integers. As with scalar CVTTSS2SI and CVTTSD2SI, an invalid conversion produces the minimum signed integer for its destination width. Each lane converts independently.
 

@@ -55,7 +55,7 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。UNPCKHPD 交错排列两个操作数的高 64 位。
 
-MINSD 和 MAXSD 比较低 64 位的双精度数。相等或无序时选择第二个操作数，保留其零值符号或 NaN 载荷。SQRTSD 保留负零，对负数返回 x86 规定的不定值静默 NaN。三条指令均保留目标寄存器的高 64 位。
+MINSS 比较低 32 位的单精度数，保留目标寄存器的高 96 位。MINSD 和 MAXSD 比较低 64 位的双精度数。三条指令在相等或无序时均选择第二个操作数，保留其零值符号或 NaN 载荷。SQRTSD 保留负零，对负数返回 x86 规定的不定值静默 NaN。上述双精度指令均保留目标寄存器的高 64 位。
 
 CVTTPS2DQ 将四个单精度数分别向零截断为 32 位有符号整数。与标量指令 CVTTSS2SI 和 CVTTSD2SI 一样，无效转换返回目标宽度的最小有符号整数，各分量独立处理。
 

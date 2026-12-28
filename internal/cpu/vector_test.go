@@ -517,6 +517,47 @@ func TestScalarSingle(t *testing.T) {
 	}
 }
 
+func TestScalarSingleMin(t *testing.T) {
+	const negativeZero = 1 << 31
+	const signalingNaN = 0x7f800042
+	const quietNaN = 0xffc00031
+	one, minusTwo := math.Float32bits(1), math.Float32bits(-2)
+	for _, tc := range []struct{ a, b, want uint32 }{
+		{minusTwo, one, minusTwo}, {one, minusTwo, minusTwo},
+		{0, negativeZero, negativeZero}, {negativeZero, 0, 0},
+		{signalingNaN, one, one}, {one, signalingNaN, signalingNaN},
+		{quietNaN, signalingNaN, signalingNaN}, {one, quietNaN, quietNaN},
+		{0x80000001, 0, 0x80000001}, {0x7f800000, one, one},
+	} {
+		for _, modRM := range []byte{0xe1, 0x27} { // minss xmm4,xmm1 或 minss xmm4,[rdi]
+			mem := make(code, 11)
+			copy(mem, code{0xf3, 0x0f, 0x5d, modRM, 0x0f, 5})
+			c := New(mem, 0, 0, 2)
+			c.Regs[RDI], c.flags = 7, 0x247
+			binary.LittleEndian.PutUint32(c.xmm[4][:], tc.a)
+			copy(c.xmm[4][4:], "abcdefghijkl")
+			if modRM == 0xe1 {
+				binary.LittleEndian.PutUint32(c.xmm[1][:], tc.b)
+			} else {
+				binary.LittleEndian.PutUint32(mem[7:], tc.b)
+			}
+			want := c.xmm
+			binary.LittleEndian.PutUint32(want[4][:], tc.want)
+			if err := c.Run(); err != nil || c.xmm != want || c.flags != 0x247 {
+				t.Fatalf("minss %x (%x, %x): xmm4=%x flags=%x err=%v", modRM, tc.a, tc.b, c.xmm[4], c.flags, err)
+			}
+		}
+	}
+	mem := code{0xf3, 0x0f, 0x5d, 0x27, 0x0f, 5, 1, 2, 3}
+	c := New(mem, 0, 0, 2)
+	c.Regs[RDI], c.flags = 6, 0x247
+	copy(c.xmm[4][:], "0123456789abcdef")
+	before := c.xmm
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm != before || c.flags != 0x247 {
+		t.Fatalf("short minss operand: ip=%d xmm4=%x flags=%x err=%v", c.IP, c.xmm[4], c.flags, err)
+	}
+}
+
 func TestSquareRootScalarDouble(t *testing.T) {
 	for _, tc := range []struct{ input, want uint64 }{
 		{math.Float64bits(6.25), math.Float64bits(2.5)},
