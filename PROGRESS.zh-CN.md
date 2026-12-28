@@ -10,7 +10,9 @@
 
 本机 Windows 使用固定摘要的 Adminer 镜像单独运行两次，客户端均未请求压缩，并将诊断等待时间延长到 15 秒以上。两次从接受连接到响应均约 41 秒。原始命令返回 HTTP 200，正文为 2517 字节错误页。另一次跟踪显示，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后，返回 5753 字节登录页，包含令牌。此前请求压缩时客户端报告 gzip 解码错误。上述诊断均不计入验收。
 
-`8e7862e` 支持[私有匿名页中的来宾代码](test/reference/probes/private-code.s)后，Windows 本机离线重放相同请求，原始 PHP 命令在 38.7 秒后返回 5753 字节登录页，包含表单令牌。此前一次耗时 42.5 秒，返回错误页。PHP 在请求结束时报 `ftruncate() failed: Function not implemented (38)` 和 `Failed to write session data (files)`。下一步检查会话保存并缩短首次请求耗时，保留原有 15 秒对照。单独对错误页采样时，指令解码占 CPU 时间的 31%，来宾内存传输占 20%。
+`8e7862e` 支持[私有匿名页中的来宾代码](test/reference/probes/private-code.s)后，Windows 本机离线重放相同请求，原始 PHP 命令在 38.7 秒后返回 5753 字节登录页，包含表单令牌。此前一次耗时 42.5 秒，返回错误页。[同一个 ELF](https://github.com/Sanjeever/lxnt/actions/runs/52246276244) 已在 Linux 和 Windows 上通过。PHP 在请求结束时报 `ftruncate() failed: Function not implemented (38)` 和 `Failed to write session data (files)`。
+
+[Windows 在 `8dd3a97` 上](https://github.com/Sanjeever/lxnt/actions/runs/52246277035)约 12 秒后收到 GET / 的 HTTP 200 响应，在原有 15 秒时限内进入登录 POST。POST 返回 200，未重定向，客户端报 `Adminer login failed`。`2bfa5b9` 支持 [ftruncate](test/reference/probes/truncate.s) 后，本机重放时两条会话警告均消失。5417 字节的页面包含登录表单和令牌，本机首次响应仍耗时 36.9 秒。下一步在原 Compose 项目中检查登录和会话保存。
 
 [Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)修复 [cat 的 fstat 失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)后达到数据库就绪。[在 `94c59d9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50758430135)，Adminer 接受请求，客户端报 `Missing Adminer form token`。本机 PHP 报 `Could not create timer: Function not implemented (38)`。它请求 CLOCK_BOOTTIME、SIGEV_THREAD_ID、信号 35 和 600 秒超时。
 

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Resize writable guest files with `ftruncate` so PHP can save file-backed sessions.
+
 - Let the interpreter run guest code generated in private anonymous mappings, including PCRE JIT code. Host pages remain non-executable.
 
 - Support the thread-directed one-shot timers PHP uses to limit request execution time.
