@@ -201,10 +201,8 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				complete(w.regs, -4) // EINTR，集合外的信号交给来宾处理器。
 				next.sigWait = nil
 			}
-			if p := next.pollWait; p != nil {
-				if p.sets != nil {
-					t.selectRemaining(p)
-				}
+			if p := next.pollWait; p != nil && p.ppoll == nil {
+				t.eventRemaining(p)
 				complete(p.regs, -4)
 				next.pollWait = nil
 			}
@@ -280,6 +278,12 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			waiting := p.until.IsZero() || time.Now().Before(p.until)
 			if p.sets != nil {
 				n = t.selectReady(p, waiting)
+			} else if p.ppoll != nil {
+				// 同一调度点既有信号又有就绪描述符时，优先交付就绪事件。
+				n = t.pollEntries(p.addr, p.ppoll, waiting && sig == 0)
+				if n == 0 && sig != 0 {
+					n = -4 // EINTR
+				}
 			} else if p.poll {
 				n = t.poll(p.addr, uint32(p.count), 0)
 			} else {
@@ -291,6 +295,9 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 					until = p.until
 				}
 				continue
+			}
+			if p.ppoll != nil {
+				t.eventRemaining(p)
 			}
 			complete(p.regs, n)
 			next.pollWait = nil

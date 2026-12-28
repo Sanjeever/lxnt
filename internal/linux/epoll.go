@@ -145,13 +145,16 @@ func (t *Task) epollCtl(epfd, op, fd uint32, addr uint64) int64 {
 }
 
 type eventWait struct {
-	sets  *fdSelection   // select 在等待前保存的三个描述符集合
-	poll  bool           // 使用 pollfd 数组而非 epoll 实例
-	fd    uint32         // 等待中的 epoll 描述符
-	addr  uint64         // 结果数组的来宾地址
-	count int32          // 数组容量
-	until time.Time      // 等待截止时间，零值表示无限等待
-	regs  *cpu.Registers // 返回等待结果的寄存器
+	sets    *fdSelection   // select 在等待前保存的三个描述符集合
+	ppoll   []byte         // ppoll 在等待前保存的 pollfd 数组
+	timeout uint64         // select、pselect6 和 ppoll 的剩余时间写回地址
+	unit    time.Duration  // select 使用微秒，pselect6 和 ppoll 使用纳秒
+	poll    bool           // 使用 pollfd 数组而非 epoll 实例
+	fd      uint32         // 等待中的 epoll 描述符
+	addr    uint64         // 结果数组的来宾地址
+	count   int32          // 数组容量
+	until   time.Time      // 等待截止时间，零值表示无限等待
+	regs    *cpu.Registers // 返回等待结果的寄存器
 }
 
 func (t *Task) waitEvents(r *cpu.Registers, args [6]uint64) {

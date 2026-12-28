@@ -123,6 +123,7 @@ const (
 	sysUnlinkat      = 263
 	sysFchmodat      = 268
 	sysPselect6      = 270
+	sysPpoll         = 271
 	sysUtimensat     = 280
 	sysEpollPwait    = 281
 	sysFallocate     = 285
@@ -571,6 +572,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.rename(c.args[0], c.args[1]))
 	case sysSelect, sysPselect6:
 		t.selectFDs(r, c)
+	case sysPpoll:
+		t.ppoll(r, c.args)
 	case sysPoll:
 		addr, count, timeout := c.args[0], uint32(c.args[1]), int32(c.args[2])
 		n := t.poll(addr, count, 0)

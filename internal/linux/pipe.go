@@ -61,6 +61,14 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 	if err := t.Memory.Read(addr, raw); err != nil {
 		return efault
 	}
+	n := t.pollEntries(addr, raw, timeout != 0)
+	if n == 0 && timeout != 0 {
+		return enosys
+	}
+	return n
+}
+
+func (t *Task) pollEntries(addr uint64, raw []byte, waiting bool) int64 {
 	var ready int64
 	for i := 0; i < len(raw); i += 8 {
 		fd := binary.LittleEndian.Uint32(raw[i:])
@@ -83,8 +91,8 @@ func (t *Task) poll(addr uint64, count uint32, timeout int32) int64 {
 		}
 		binary.LittleEndian.PutUint16(raw[i+6:], result)
 	}
-	if ready == 0 && timeout != 0 {
-		return enosys
+	if ready == 0 && waiting {
+		return 0
 	}
 	for i := 6; i < len(raw); i += 8 {
 		if err := t.Memory.Write(addr+uint64(i), raw[i:i+2]); err != nil {
