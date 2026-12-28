@@ -146,9 +146,9 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		prefix := 0
 		if inst.Prefix[0]&0xff == x86asm.PrefixAddrSize && inst.AddrSize == 32 {
-			// 寄存器 MUL 没有地址操作数，67 前缀不改变乘法宽度。
+			// 纯寄存器和立即数运算没有地址操作数，67 前缀不改变操作数宽度。
 			_, reg := inst.Args[0].(x86asm.Reg)
-			if inst.Op == x86asm.LEA || inst.Op == x86asm.MUL && reg {
+			if inst.Op == x86asm.LEA || reg && inst.MemBytes == 0 {
 				prefix++
 			}
 		}

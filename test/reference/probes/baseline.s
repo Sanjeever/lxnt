@@ -53,6 +53,12 @@ _start:
     jne fail
     cmp %r14, %rax
     jne fail
+    movabs $0xc000000000000000, %r10
+    .byte 0x67
+    shr $63, %r10
+    jnc fail
+    cmp $1, %r10
+    jne fail
     fld1
     fldz
     fcmove %st(1), %st

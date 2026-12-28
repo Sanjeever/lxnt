@@ -298,7 +298,7 @@
 
 ### Fixed
 
-- Accept the address-size prefix on unsigned register multiplication.
+- Accept the address-size prefix on register operations such as unsigned multiplication and shifts.
 
 - Ignore unused x86-64 flag bits 2–5 in `open` and `openat` so exclusive file creation with these bits no longer returns EINVAL.
 

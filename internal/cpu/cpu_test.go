@@ -362,6 +362,18 @@ func TestAddressPrefixRegisterMultiply(t *testing.T) {
 	}
 }
 
+func TestAddressPrefixRegisterShift(t *testing.T) {
+	c := New(code{0x67, 0x49, 0xc1, 0xea, 63}, 0, 0, 1)
+	c.Regs[R10] = 3 << 62
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 5 || c.Regs[R10] != 1 || c.flags&1 == 0 {
+		t.Fatalf("addr32 shr: r10=%#x flags=%#x %v", c.Regs[R10], c.flags, err)
+	}
+	c = New(code{0x67, 0x49, 0xc1, 0x2a, 63}, 0, 0, 1)
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+		t.Fatalf("accepted 32-bit memory shift: %v", err)
+	}
+}
+
 func TestAddressPrefixCall(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})
