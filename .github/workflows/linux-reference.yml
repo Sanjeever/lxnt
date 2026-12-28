@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork setsid parent-signal denywrite private-code pop-memory fxstate rdssp bnd-branch mmx baseline remainder v2-scalar packed-lanes roundsd pcmpistri uname directory-fd fd-owner file-time wall-time seek directory-mode signalfd signal-redirect nested-signal lockfile unix-stream tcp-options accept-wait pselect6 shared-segment shared-futex fallocate truncate shared-file pipe-read pipe-ignored pipe-restart pipe-pressure real-timer; do
+          for probe in vfork clone-process clone-vfork setsid parent-signal denywrite private-code pop-memory fxstate rdssp bnd-branch mmx baseline remainder v2-scalar packed-lanes roundsd pcmpistri uname directory-fd fd-owner file-time wall-time seek directory-mode signalfd signal-redirect nested-signal lockfile unix-stream tcp-options accept-wait pselect6 shared-segment shared-futex futex-timeout fallocate truncate shared-file pipe-read pipe-ignored pipe-restart pipe-pressure real-timer; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -231,6 +231,8 @@ jobs:
           if ($LASTEXITCODE) { throw "shared-segment exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/shared-futex
           if ($LASTEXITCODE) { throw "shared-futex exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec .tmp/linux/probes/futex-timeout
+          if ($LASTEXITCODE) { throw "futex-timeout exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/fallocate
           if ($LASTEXITCODE) { throw "fallocate exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/truncate

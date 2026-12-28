@@ -260,7 +260,7 @@
 
 - Run the pinned Redis OCI example with `lxnt run --instructions 20000000 --publish 0:16379 --digest <digest> <layout>`. Full verification prepares the layout in the local cache.
 - Publish one guest listener on host loopback with `--publish host_port:guest_port`. Redis 7.2.11 accepts SET, GET and SHUTDOWN NOSAVE over separate connections.
-- Run 16 guest threads per process by default or up to 24 with `--threads` in pull sessions with separate TLS, a shared descriptor table and untimed futex waits.
+- Run up to 16 guest threads per process by default. Pull sessions can request up to 24 with `--threads`. Private FUTEX_WAIT_BITSET waits with the full mask can use an absolute monotonic deadline.
 - Bind, listen, connect and exchange data over IPv4 loopback streams within a guest invocation. Host listeners require explicit opt-in.
 - Monitor guest pipe readiness and hangup through level-triggered epoll.
 - Query a monotonic clock and adjust the current process's file descriptor limits within its initial hard limit of 1024.
