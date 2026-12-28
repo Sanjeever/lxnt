@@ -6,6 +6,10 @@
 
 ## Resume here
 
+[Windows at `f5bdf0b`](https://github.com/Sanjeever/lxnt/actions/runs/52250204405) reproduced the local POP fault at the same address while opening the SQL form. The host client reported `Adminer HTTP 0 Empty reply from server`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52250202460) passed.
+
+At `44095f6`, an isolated Windows replay with both original entrypoints, a copy of the initialized test volume and a 120 s diagnostic HTTP deadline reached the SQL form, committed the reference transaction and found exactly one result cell containing `lxnt-adminer-19-restart`. The two guests ran on a private network with the 2.6 billion instruction budget. On the local i5-10400, GET / took 32.4 s, the first SQL form 26.6 s, the transaction 51.0 s and the final SELECT 39.4 s. Repeat with the original Compose project, fresh volume and unchanged 15 s HTTP limit. Same-container restart, readback in a new session and cleanup remain open.
+
 [Windows at `5023852`](https://github.com/Sanjeever/lxnt/actions/runs/52247045983) returned 200 on GET / and 303 on POST /, then 403 when opening the PostgreSQL query form. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52247042778) passed. Linux Docker completed the transaction, restart readback and cleanup. The login redirect alone leaves the database connection unverified.
 
 On a copy of an initialized volume, guest root could not search the 0700 directory owned by 999:0. After directory search at `a885fd8`, find reported ENOSYS for newfstatat with directory fd 5 and AT_SYMLINK_NOFOLLOW. After `48bd18b`, find reached openat with fd 5 and flags 0xb0900, which returned ENOSYS.

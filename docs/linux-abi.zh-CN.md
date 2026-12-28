@@ -111,7 +111,7 @@
 | [/dev/shm 文件的 `mmap`](../test/reference/probes/shared-file.s) | 9 | 以 O_RDWR 打开的文件支持非固定地址 MAP_SHARED，可在 fork 后共享数据，描述符读写也能看到变化。映射前须分配所需范围。禁止执行，映射期间暂不支持扩容和截断。 |
 | [`fallocate`](../test/reference/probes/fallocate.s) | 285 | 模式 0 在来宾创建的可写文件中预留空间。扩展部分填零，文件偏移保持不变。/dev/shm 按整页单独计费。其他模式返回 EOPNOTSUPP。 |
 | [`signalfd4`](../test/reference/probes/signalfd.s) | 289 | 创建非阻塞描述符或替换信号掩码。poll 和水平触发的 epoll 可报告匹配的来宾待处理信号。读取时从调用者队列中取出信号，每条记录 128 字节。无法选择 SIGKILL 和 SIGSTOP。 |
-| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。newfstatat 还可从来宾目录描述符解析相对路径，绝对路径忽略该描述符。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
+| `openat`、`newfstatat` | 257、262 | 从[来宾目录描述符](../test/reference/probes/directory-fd.s)解析相对路径，AT_FDCWD 表示当前目录。绝对路径忽略目录描述符。打开目录时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 修改目录属主或对文件和目录执行 chmod。修改属主时要求标志为零。目录权限可包含 sticky 和 setgid 位。导入的元数据保持只读。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 

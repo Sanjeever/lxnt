@@ -6,6 +6,10 @@
 
 ## 从这里接续
 
+[Windows 在 `f5bdf0b` 上](https://github.com/Sanjeever/lxnt/actions/runs/52250204405)打开 SQL 表单时在相同地址复现本机 POP 故障。宿主客户端报 `Adminer HTTP 0 Empty reply from server`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52250202460) 通过。
+
+`44095f6` 在 Windows 本机隔离重放时保留两个镜像的原始入口，用已初始化的测试卷副本和 120 秒诊断超时打开 SQL 表单，提交对照事务，结果表格中恰有一个单元格包含 `lxnt-adminer-19-restart`。两个来宾使用私有网络，每个容器有 26 亿条指令预算。本机 i5-10400 上，GET / 耗时 32.4 秒，首次 SQL 表单耗时 26.6 秒，事务耗时 51.0 秒，最终 SELECT 耗时 39.4 秒。下一步用原始 Compose 项目、空卷和原有 15 秒 HTTP 时限重跑。同一容器重启、新会话读回和清理仍待验收。
+
 [Windows 在 `5023852` 上](https://github.com/Sanjeever/lxnt/actions/runs/52247045983)的 GET / 返回 200，POST / 返回 303，随后打开 PostgreSQL 查询表单时返回 403。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52247042778) 通过。Linux Docker 已完成事务、重启读回和清理。登录重定向成功后仍需验证数据库连接。
 
 本机用已初始化的卷副本重放时，来宾 root 无法搜索属主为 999:0、权限为 0700 的目录。`a885fd8` 支持目录搜索后，find 以目录描述符 5 和 AT_SYMLINK_NOFOLLOW 调用 newfstatat，返回 ENOSYS。`48bd18b` 后，find 以描述符 5 和标志 0xb0900 调用 openat，返回 ENOSYS。
