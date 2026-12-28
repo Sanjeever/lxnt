@@ -17,6 +17,7 @@ type thread struct {
 	gid           uint32         // 线程的来宾主组编号
 	groups        *[]uint32      // 升序且不可变的来宾附加组，更新时替换
 	tid           int32          // 来宾线程编号
+	threadCPU     time.Duration  // 本线程累计的来宾用户时间，exec 后保留
 	parentSignal  int            // 创建本线程的父线程退出时向进程投递的信号
 	clearChildTID uint64         // 线程退出时清零并唤醒等待者的来宾地址
 	blocked       uint64         // 当前生效的信号掩码
@@ -60,6 +61,13 @@ var ErrStopped = errors.New("guest execution stopped by host")
 func (t *Task) TID() int32         { return t.tid }
 func (t *Task) Threaded() bool     { return len(t.threads) > 1 }
 func (t *Task) ThreadExited() bool { return t.exited }
+
+// ChargeInstructions 每个解释器计费步计一个虚拟纳秒。系统调用处理和等待不消耗来宾 CPU 时间。
+func (t *Task) ChargeInstructions(steps uint64) {
+	elapsed := time.Duration(steps) * time.Nanosecond
+	t.threadCPU += elapsed
+	t.processCPU += elapsed
+}
 
 func (t *Task) clone(args [6]uint64) int64 {
 	const (

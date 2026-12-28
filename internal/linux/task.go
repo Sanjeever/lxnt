@@ -83,6 +83,7 @@ const (
 	sysFchown        = 93
 	sysGettimeofday  = 96
 	sysGetrlimit     = 97
+	sysTimes         = 100
 	sysGetuid        = 102
 	sysGetgid        = 104
 	sysSetuid        = 105
@@ -211,6 +212,8 @@ type Task struct {
 	InitialStack uint64                                 // clone 指定的子进程栈指针，零表示沿用父进程栈
 	setChildTID  uint64                                 // 新进程首次调度时写入自身 TID 的来宾地址
 	children     []childExit                            // 未回收的直接子进程及其状态
+	processCPU   time.Duration                          // 本进程所有线程累计的来宾用户时间，包含已退出线程
+	reapedCPU    time.Duration                          // wait4 已回收的子进程及其已回收后代的用户时间
 	actions      [64]signalAction                       // 进程内共享的信号处理方式
 	inbox        *signalQueue                           // 本进程的待处理信号
 	alarm        time.Time                              // 单次 ITIMER_REAL 截止时间，fork 不继承
@@ -466,6 +469,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.utimensat(int32(c.args[0]), c.args[1], c.args[2], uint32(c.args[3])))
 	case sysTime:
 		complete(r, t.wallTime(c.args[0], false))
+	case sysTimes:
+		complete(r, t.times(c.args[0]))
 	case sysSetitimer:
 		complete(r, t.setitimer(int32(c.args[0]), c.args[1], c.args[2]))
 	case sysTimerCreate:

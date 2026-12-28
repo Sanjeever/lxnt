@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
@@ -26,9 +27,14 @@ func (t *Task) SetForkBudget(count int32) error {
 var ErrChildRunning = errors.New("guest child scheduled")
 
 type childExit struct {
-	pid     int32 // 直接子进程的来宾 PID
-	status  uint8 // 子进程退出后供 wait4 回收的退出码
-	running bool  // 子进程仍由调度器持有，退出码尚不可用
+	pid     int32         // 直接子进程的来宾 PID
+	status  uint8         // 子进程退出后供 wait4 回收的退出码
+	running bool          // 子进程仍由调度器持有，退出码尚不可用
+	userCPU time.Duration // 退出时冻结的用户时间，包含子进程已回收的后代
+}
+
+func (t *Task) exitRecord(status uint8) childExit {
+	return childExit{pid: t.pid, status: status, userCPU: t.processCPU + t.reapedCPU}
 }
 
 type childWait struct {
@@ -96,7 +102,7 @@ func (t *Task) FinishChild(child *Task, status uint8) {
 	child.finishProcess()
 	for i := range t.children {
 		if t.children[i].pid == child.pid {
-			t.children[i] = childExit{pid: child.pid, status: status}
+			t.children[i] = child.exitRecord(status)
 			if t.actions[sigChild-1].handler > 1 || t.blocksOrWaits(sigChild) {
 				t.queueSignal(sigChild, signalInfo{code: 1, pid: child.pid, uid: child.uid, status: int32(status)})
 			}
@@ -164,7 +170,7 @@ func (t *Task) startChild(flags, stack, tidAddr uint64) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("guest child %d: %w", child.pid, err)
 	}
-	t.children = append(t.children, childExit{pid: child.pid, status: status})
+	t.children = append(t.children, child.exitRecord(status))
 	return int64(child.pid), nil
 }
 
@@ -183,6 +189,7 @@ func (t *Task) wait4(pid int32, addr uint64, options uint32, usage uint64) int64
 			continue
 		}
 		t.children = slices.Delete(t.children, i, i+1)
+		t.reapedCPU += child.userCPU
 		if addr != 0 {
 			var status [4]byte
 			binary.LittleEndian.PutUint32(status[:], uint32(child.status)<<8)

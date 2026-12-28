@@ -313,12 +313,15 @@ func startProcess(processes *[]process, c *cpu.CPU, task, parent *linux.Task) {
 		if err := task.DeliverSignal(c); err != nil {
 			return 0, false, err
 		}
+		before := c.Remaining()
 		var err error
 		if task.Threaded() || task.Stop != nil || task.AlarmArmed() {
 			err = c.RunSlice()
 		} else {
 			err = c.Run()
 		}
+		// 共享预算在当前调度片内只由这个线程消耗，切换或处理系统调用前记账。
+		task.ChargeInstructions(before - c.Remaining())
 		if err == cpu.ErrYield {
 			return 0, false, nil
 		}

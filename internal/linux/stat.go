@@ -424,20 +424,38 @@ func (t *Task) wallTime(addr uint64, timeval bool) int64 {
 	return result
 }
 
+func (t *Task) times(addr uint64) int64 {
+	// Linux x86-64 的 USER_HZ 为 100，按累计时间换算，保留不足一拍的子进程用时。
+	const tick = time.Second / 100
+	if addr != 0 {
+		b := t.buf[:32]
+		clear(b) // tms_stime 和 tms_cstime 均为零。
+		binary.LittleEndian.PutUint64(b, uint64(t.processCPU/tick))
+		binary.LittleEndian.PutUint64(b[16:], uint64(t.reapedCPU/tick))
+		if t.Memory.Write(addr, b) != nil {
+			return efault
+		}
+	}
+	return int64(time.Since(t.rootCreated) / tick)
+}
+
 func (t *Task) clockGettime(id int32, addr uint64) int64 {
-	var b [16]byte
+	b := t.buf[:16]
 	switch id {
 	case 0:
-		putTimespec(b[:], time.Now())
-	case 1:
-		// 以本次执行为时间原点，父子进程共享同一单调时钟。
-		elapsed := time.Since(t.rootCreated)
-		binary.LittleEndian.PutUint64(b[:], uint64(elapsed/time.Second))
+		putTimespec(b, time.Now())
+	case 1, 3: // CLOCK_MONOTONIC、CLOCK_THREAD_CPUTIME_ID
+		elapsed := t.threadCPU
+		if id == 1 {
+			// 以本次执行为时间原点，父子进程共享同一单调时钟。
+			elapsed = time.Since(t.rootCreated)
+		}
+		binary.LittleEndian.PutUint64(b, uint64(elapsed/time.Second))
 		binary.LittleEndian.PutUint64(b[8:], uint64(elapsed%time.Second))
 	default:
 		return einval
 	}
-	if err := t.Memory.Write(addr, b[:]); err != nil {
+	if err := t.Memory.Write(addr, b); err != nil {
 		return efault
 	}
 	return 0
