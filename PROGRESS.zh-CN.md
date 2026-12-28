@@ -6,6 +6,10 @@
 
 ## 从这里接续
 
+[Windows 在 `8059948` 上](https://github.com/Sanjeever/lxnt/actions/runs/52251513579)从空卷启动，已通过 Adminer 打开 PostgreSQL 查询表单。提交事务的 POST 返回 HTTP 403。使用 `--forks 64` 时，PostgreSQL 两次报 `could not fork new process for connection: Resource temporarily unavailable`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52251514988) 通过。
+
+对照现申请累计 80 次 fork，为多次数据库连接和后台任务多留一组 16 次的额度。每次 fork 都可能复制私有页，顺序执行的总开销可能增加。同时存活的后代仍限 16 个，指令预算仍为 26 亿，默认仍允许 16 次 fork。另一次本机测试卷恢复重放中，镜像指定的 SIGINT 触发快速关闭，数据库完成检查点并再次就绪。下一步用 Compose 重启并通过新的 Adminer 会话验证读回。
+
 [Windows 在 `f5bdf0b` 上](https://github.com/Sanjeever/lxnt/actions/runs/52250204405)打开 SQL 表单时在相同地址复现本机 POP 故障。宿主客户端报 `Adminer HTTP 0 Empty reply from server`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52250202460) 通过。
 
 `44095f6` 在 Windows 本机隔离重放时保留两个镜像的原始入口，用已初始化的测试卷副本和 120 秒诊断超时打开 SQL 表单，提交对照事务，结果表格中恰有一个单元格包含 `lxnt-adminer-19-restart`。两个来宾使用私有网络，每个容器有 26 亿条指令预算。本机 i5-10400 上，GET / 耗时 32.4 秒，首次 SQL 表单耗时 26.6 秒，事务耗时 51.0 秒，最终 SELECT 耗时 39.4 秒。下一步用原始 Compose 项目、空卷和原有 15 秒 HTTP 时限重跑。同一容器重启、新会话读回和清理仍待验收。
@@ -32,7 +36,7 @@
 
 [Windows 在 `d15a3e8` 上](https://github.com/Sanjeever/lxnt/actions/runs/50750659842)通过 [300000 毫秒的 epoll 等待](https://github.com/Sanjeever/lxnt/actions/runs/50749728236)。使用 `--instructions 2400000000 --forks 48` 时，PostgreSQL 报 `could not fork "autovacuum launcher" process: Resource temporarily unavailable`。pg_ctl 输出 `server started` 后，入口脚本也无法 fork。
 
-本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。运行至套接字错误时累计 fork 16 次，执行 145,814,228 条指令。为容纳 initdb 后的操作，对照显式申请累计 64 次 fork 和 26 亿条指令，同时存活的后代仍限 16 个。
+本机 Windows 使用已初始化的卷副本，调用镜像内的 docker_temp_server_start 和 docker_setup_db。限定 11 次 fork 时复现上述两处失败。允许 24 次 fork 后，子进程 16 耗尽 6000 万条指令。运行至套接字错误时累计 fork 16 次，执行 145,814,228 条指令。
 
 [Windows 在 `9bbf7ab` 上](https://github.com/Sanjeever/lxnt/actions/runs/50748795385)越过 [Unix 套接字创建失败](https://github.com/Sanjeever/lxnt/actions/runs/50747684700)，输出 `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`。子进程 48 至 53 报 `FATAL: could not request parent death signal: Function not implemented`。单独重放时跟踪到 prctl(1, 30) 返回 ENOSYS。[父进程退出信号探针](https://github.com/Sanjeever/lxnt/actions/runs/50749728952)已在两端通过。
 

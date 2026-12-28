@@ -6,6 +6,10 @@
 
 ## Resume here
 
+[Windows at `8059948`](https://github.com/Sanjeever/lxnt/actions/runs/52251513579) reached the PostgreSQL query form through Adminer with fresh data. The transaction POST returned HTTP 403. PostgreSQL logged `could not fork new process for connection: Resource temporarily unavailable` twice with `--forks 64`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52251514988) passed.
+
+The comparison now requests 80 cumulative forks, one more group of 16 for the repeated database connections and background workers. Each fork can copy private pages, so sequential work can increase. The live limit stays at 16 descendants and the instruction budget at 2.6 billion. The default remains 16 forks. In a separate local replay of a restored test volume, the image's SIGINT triggered a fast shutdown, a completed checkpoint and a second readiness message. Verify the full restart with Compose and a new Adminer session.
+
 [Windows at `f5bdf0b`](https://github.com/Sanjeever/lxnt/actions/runs/52250204405) reproduced the local POP fault at the same address while opening the SQL form. The host client reported `Adminer HTTP 0 Empty reply from server`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52250202460) passed.
 
 At `44095f6`, an isolated Windows replay with both original entrypoints, a copy of the initialized test volume and a 120 s diagnostic HTTP deadline reached the SQL form, committed the reference transaction and found exactly one result cell containing `lxnt-adminer-19-restart`. The two guests ran on a private network with the 2.6 billion instruction budget. On the local i5-10400, GET / took 32.4 s, the first SQL form 26.6 s, the transaction 51.0 s and the final SELECT 39.4 s. Repeat with the original Compose project, fresh volume and unchanged 15 s HTTP limit. Same-container restart, readback in a new session and cleanup remain open.
@@ -32,7 +36,7 @@ Relative clock_nanosleep fixed the [pg_ctl timeout](https://github.com/Sanjeever
 
 [Windows at `d15a3e8`](https://github.com/Sanjeever/lxnt/actions/runs/50750659842) passed the [300000 ms epoll wait](https://github.com/Sanjeever/lxnt/actions/runs/50749728236). With `--instructions 2400000000 --forks 48`, PostgreSQL reported `could not fork "autovacuum launcher" process: Resource temporarily unavailable`. pg_ctl printed `server started`, then the entrypoint failed to fork.
 
-On a copy of an initialized Windows volume, running the image's docker_temp_server_start and docker_setup_db functions with 11 forks reproduced both failures. With 24 forks, 60 million instructions ran out in child 16. Reaching the socket error used 16 forks and 145,814,228 instructions. The comparison requests 64 cumulative forks and 2.6 billion instructions for the extra work after initdb. It still caps live descendants at 16.
+On a copy of an initialized Windows volume, running the image's docker_temp_server_start and docker_setup_db functions with 11 forks reproduced both failures. With 24 forks, 60 million instructions ran out in child 16. Reaching the socket error used 16 forks and 145,814,228 instructions.
 
 [Windows at `9bbf7ab`](https://github.com/Sanjeever/lxnt/actions/runs/50748795385) passed the [Unix socket failure](https://github.com/Sanjeever/lxnt/actions/runs/50747684700) and logged `listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"`. Children 48–53 reported `FATAL: could not request parent death signal: Function not implemented`. The isolated replay traced prctl(1, 30) returning ENOSYS. The [parent-death signal probe](https://github.com/Sanjeever/lxnt/actions/runs/50749728952) passed on both hosts.
 
