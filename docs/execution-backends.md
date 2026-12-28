@@ -23,7 +23,9 @@ Use the same ELF fixtures and ABI tests across candidates. Compare cold startup,
 
 The BusyBox HTTP path also uses register BSWAP (32 and 64 bits), CQO and 64-bit IDIV. The interpreter divides the signed RDX:RAX pair and preserves both registers on division by zero or quotient overflow.
 
-The interpreter supports 64-bit LEAVE and legacy MOVHLPS. A failed stack read leaves RSP and RBP unchanged. MOVHLPS copies the source's high 64 bits into the low half of the destination, including when both operands refer to the same register. With indirect branch tracking disabled, near indirect JMP and CALL accept the NOTRACK prefix.
+The interpreter supports 64-bit LEAVE and [POP to memory](../test/reference/probes/pop-memory.s). POP reads the old stack top and uses the incremented RSP to calculate the destination address. A failed stack read or destination write leaves the registers unchanged.
+
+Legacy MOVHLPS copies the source's high 64 bits into the low half of the destination, including when both operands refer to the same register. With indirect branch tracking disabled, near indirect JMP and CALL accept the NOTRACK prefix.
 
 FXSAVE and FXRSTOR support aligned long-mode images of the interpreter's contiguous x87 stack and sixteen XMM registers, including the forms with 64-bit pointers. Restore requires the default MXCSR, a supported x87 control word and no pending floating-point status flags. STMXCSR stores the same default 0x1f80 as FXSAVE. The interpreter has no other SSE rounding mode or sticky exception flags. The [state probe](../test/reference/probes/fxstate.s) also checks that software-owned bytes in the save area survive.
 

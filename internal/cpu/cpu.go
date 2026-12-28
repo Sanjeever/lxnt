@@ -438,6 +438,19 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.POP:
+			if dst, ok := inst.Args[0].(x86asm.Mem); ok && inst.MemBytes == 8 {
+				// 内存目标按弹栈后的 RSP 寻址。写入失败时保留故障指令前的栈顶。
+				sp := c.Regs[RSP]
+				value, err := c.pop(sp)
+				if err != nil {
+					return err
+				}
+				if err := c.writeValue(inst, dst, next, value); err != nil {
+					c.Regs[RSP] = sp
+					return err
+				}
+				break
+			}
 			reg, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
 				return unsupported(c.IP, inst)

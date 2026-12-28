@@ -345,6 +345,55 @@ func TestPushMemory(t *testing.T) {
 	}
 }
 
+func TestPopMemory(t *testing.T) {
+	for _, tc := range []struct {
+		inst code
+		dst  int
+	}{
+		{code{0x8f, 0x04, 0x24}, 32},          // pop [rsp]
+		{code{0x8f, 0x44, 0x24, 0xfc}, 28},    // pop [rsp-4]，与源部分重叠
+		{code{0x8f, 0x44, 0x24, 0xf8}, 24},    // pop [rsp-8]，与源相同
+		{code{0x8f, 0x44, 0x44, 0x02}, 40},    // pop [rsp+rax*2+2]
+		{code{0x8f, 0x07}, 48},                // pop [rdi]
+		{code{0x8f, 0x05, 0x0b, 0, 0, 0}, 17}, // pop [rip+11]
+	} {
+		b := make(code, 56)
+		copy(b, tc.inst)
+		binary.LittleEndian.PutUint64(b[24:], 0xfedcba9876543210)
+		want := bytes.Clone(b)
+		copy(want[tc.dst:], b[24:32])
+		c := New(b, 0, 24, 1)
+		c.Regs[RAX], c.Regs[RDI], c.flags = 3, 48, 0x247
+		regs := c.Regs
+		regs[RSP] = 32
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != uint64(len(tc.inst)) || c.Regs != regs || c.flags != 0x247 || !bytes.Equal(b, want) {
+			t.Fatalf("pop %x: ip=%x sp=%x data=%x, %v", tc.inst, c.IP, c.Regs[RSP], b, err)
+		}
+	}
+}
+
+func TestPopMemoryFaults(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0x8f, 0x04, 0x24})
+	copy(b[16:], "0123456789abcdef")
+	before := bytes.Clone(b)
+	for _, tc := range []struct {
+		mem Memory
+		sp  uint64
+		err error
+	}{
+		{readOnly{b}, 25, io.EOF},           // 栈只剩 7 字节，先报告读错误
+		{b, 17, io.EOF},                     // RSP 增加后目标只剩 7 字节
+		{readOnly{b}, 16, io.ErrClosedPipe}, // 写入失败，撤销栈指针更新
+	} {
+		c := New(tc.mem, 0, tc.sp, 1)
+		regs := c.Regs
+		if err := c.Run(); !errors.Is(err, tc.err) || c.IP != 0 || c.Regs != regs || c.flags != 0x202 || !bytes.Equal(b, before) {
+			t.Fatalf("pop fault at sp=%x: ip=%x sp=%x data=%x, %v", tc.sp, c.IP, c.Regs[RSP], b, err)
+		}
+	}
+}
+
 func TestPushImmediate(t *testing.T) {
 	b := make(code, 32)
 	copy(b, code{0x6a, 0xff, 0x68, 0, 0, 0, 0x80, 0x5a, 0x58, 0x0f, 5})
