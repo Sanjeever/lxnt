@@ -16,7 +16,9 @@ Windows 使用 Go 解释器、Docker CLI 27.5.1 和 Compose 2.40.1。管道进�
 
 本次验证同一容器正常关闭后重启。容器替换和崩溃恢复仍未验证。Windows 关闭日志中出现 `could not flush dirty data: Function not implemented`，随后数据库完成检查点并正常关闭。其他警告涉及 touch、chmod 和 sched_getaffinity。请使用可信输入，遵守[隔离限制](docs/security.zh-CN.md)。
 
-两次本机重放在读回前报 `The futex facility returned an unexpected error code.`。跟踪显示进程 33 使用操作码 0x109 等待，期望值为 0，未设超时。[共享 futex 探针](test/reference/probes/shared-futex.s)要求 fork 后实际完成跨进程唤醒。修复后需复测完整项目。选择下一个项目时，按[选取规则](AGENTS.zh-CN.md#持续开发中的任务选择)先确定上游输入和 Linux 结果，再适配 LXNT。
+两次本机重放在读回前报 `The futex facility returned an unexpected error code.`。跟踪显示进程 33 使用操作码 0x109 等待，期望值为 0，未设超时。在 `608891f` 上，[共享 futex 探针](test/reference/probes/shared-futex.s)已在 [Linux 和 Windows](https://github.com/Sanjeever/lxnt/actions/runs/52257732721) 上完成 fork 后跨进程唤醒。[完整 Compose 对照](https://github.com/Sanjeever/lxnt/actions/runs/52257733511)再次通过，包括重启前后读回和资源清理。
+
+选择下一个项目时，按[选取规则](AGENTS.zh-CN.md#持续开发中的任务选择)先确定上游输入和 Linux 结果，再适配 LXNT。
 
 ## 已验证
 

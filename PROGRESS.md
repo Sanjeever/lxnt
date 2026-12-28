@@ -16,7 +16,9 @@ On an i5-10400 with Go 1.27.5, two offline runs from the same initialized volume
 
 This verifies an orderly restart of the same container. Replacement and crash recovery remain unverified. The Windows log includes `could not flush dirty data: Function not implemented` during shutdown, followed by a completed checkpoint and clean shutdown. Other warnings include touch, chmod and sched_getaffinity. Use trusted inputs and the [documented isolation limits](docs/security.md).
 
-Two local replays stopped at `The futex facility returned an unexpected error code.` before readback. A trace found pid 33 waiting with operation 0x109, expected value 0 and no timeout. The [shared futex probe](test/reference/probes/shared-futex.s) requires an actual wake across fork. Recheck the complete project after this fix. For the next project, follow the [selection rules](AGENTS.md#choose-work-in-continuous-development) and fix the upstream inputs and Linux result before adapting LXNT.
+Two local replays stopped at `The futex facility returned an unexpected error code.` before readback. A trace found pid 33 waiting with operation 0x109, expected value 0 and no timeout. At `608891f`, the [shared futex probe](test/reference/probes/shared-futex.s) woke a child across fork on [Linux and Windows](https://github.com/Sanjeever/lxnt/actions/runs/52257732721). The [complete Compose comparison](https://github.com/Sanjeever/lxnt/actions/runs/52257733511) passed again, including both reads and cleanup.
+
+For the next project, follow the [selection rules](AGENTS.md#choose-work-in-continuous-development) and fix the upstream inputs and Linux result before adapting LXNT.
 
 ## Verified
 
