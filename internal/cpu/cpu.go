@@ -179,7 +179,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR, x86asm.BTS:
+			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR, x86asm.BTS:
 				prefix++
 			}
 		}

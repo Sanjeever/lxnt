@@ -1499,6 +1499,26 @@ func TestLockedAND(t *testing.T) {
 	}
 }
 
+func TestLockedXOR(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{0xf0, 0x48, 0x31, 0x43, 0x18, 0x0f, 5})
+	binary.LittleEndian.PutUint64(b[24:], 0x8000000000000001)
+	c := New(b, 0, 0, 2)
+	c.Regs[RAX], c.flags = 0x8000000000000002, 0xa03
+	if err := c.Run(); err != nil || binary.LittleEndian.Uint64(b[24:]) != 3 || c.flags != 0x206 || c.Regs[RAX] != 0x8000000000000002 {
+		t.Fatalf("locked xor: %x, flags=%#x, %v", b, c.flags, err)
+	}
+	c = New(readOnly{b}, 0, 0, 1)
+	c.Regs[RAX] = 3
+	if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.IP != 0 || c.flags != 0x202 || b[24] != 3 {
+		t.Fatalf("failed xor: %x, flags=%#x, %v", b, c.flags, err)
+	}
+	c = New(code{0xf0, 0x31, 0xc0}, 0, 0, 1)
+	if err := c.Run(); err == nil || c.IP != 0 {
+		t.Fatalf("accepted lock xor to register: %v", err)
+	}
+}
+
 func TestLockedOR(t *testing.T) {
 	b := code{0xf0, 0x44, 0x09, 0x07, 0x0f, 5, 2, 0, 0, 0}
 	c := New(b, 0, 0, 2)

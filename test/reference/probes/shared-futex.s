@@ -43,6 +43,11 @@ wake:
     jne fail
     cmpl $42, (%r12)
     jne fail
+    movabs $0x8000000000000001, %rax
+    cmp %rax, 24(%r12)
+    jne fail
+    lock xorq %rax, 24(%r12)
+    jne fail
     jmp success
 child:
     mov $202, %eax
@@ -55,6 +60,9 @@ child:
     test %rax, %rax
     jne fail
     movl $42, (%r12)
+    movabs $0x8000000000000001, %rax
+    lock xorq %rax, 24(%r12)
+    jns fail
 success:
     xor %edi, %edi
     jmp finish
