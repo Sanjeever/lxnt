@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestPipePullOptions(t *testing.T) {
 	volume, valid := parseAPI([]string{"--pipe", "--volume-root", "vol", "--volume-entries", "1024", "--allow-pull", "pin"})
@@ -42,8 +45,12 @@ func TestPipePullOptions(t *testing.T) {
 	if large, ok := parseAPI([]string{"--pipe", "--large-images", "--allow-pull", "pin"}); !ok || !large.pull.LargeImages {
 		t.Fatal("missing large image budget")
 	}
-	if env, ok := parseAPI([]string{"--pipe", "--allow-env", "VALUE", "--allow-pull", "pin"}); !ok || env.pull.AllowEnv != "VALUE" {
+	if env, ok := parseAPI([]string{"--pipe", "--allow-env", "VALUE", "--allow-pull", "pin"}); !ok || !slices.Equal(env.pull.AllowEnv, []string{"VALUE"}) {
 		t.Fatal("missing guest environment authorization")
+	}
+	env, ok := parseAPI([]string{"--pipe", "--allow-env", "USER_NAME", "--allow-env", "DB_NAME", "--forward", "pin", "8080:80", "--allow-pull", "pin"})
+	if !ok || !slices.Equal(env.pull.AllowEnv, []string{"USER_NAME", "DB_NAME"}) || env.pull.Forward.Host != 8080 {
+		t.Fatal("rejected repeated guest environment authorizations")
 	}
 	forward, ok := parseAPI([]string{"--pipe", "--forward", "pin", "18080:80", "--allow-pull", "pin"})
 	if !ok || forward.pull.Forward.Image != "pin" || forward.pull.Forward.Host != 18080 || forward.pull.Forward.Guest != 80 {
@@ -69,6 +76,7 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--forward", "pin", "18080:80"},
 		{"--listen", "0", "--forward", "pin", "18080:80", "--allow-pull", "pin"},
 		{"--pipe", "--allow-env", "VALUE"},
+		{"--pipe", "--allow-env", "VALUE", "--allow-env", "", "--allow-pull", "pin"},
 		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},
 		{"--listen", "0", "--large-images", "--allow-pull", "pin"},

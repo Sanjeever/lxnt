@@ -50,15 +50,20 @@ type containerDefaults struct {
 
 var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
-func (r *createRequest) environment(base []string, allowed string) ([]string, error) {
+func (r *createRequest) environment(base []string, allowed map[string]bool) ([]string, error) {
 	if len(r.Env) == 0 {
 		return base, nil
 	}
-	if allowed == "" || len(r.Env) != 1 || !strings.HasPrefix(r.Env[0], allowed+"=") || strings.ContainsRune(r.Env[0], 0) {
-		return nil, fmt.Errorf("expected one authorized guest environment assignment")
+	seen := make(map[string]bool, len(r.Env))
+	for _, item := range r.Env {
+		key, _, ok := strings.Cut(item, "=")
+		if !ok || !allowed[key] || seen[key] || strings.ContainsRune(item, 0) {
+			return nil, fmt.Errorf("expected distinct authorized guest environment assignments")
+		}
+		seen[key] = true
 	}
 	for _, item := range base {
-		if key, _, _ := strings.Cut(item, "="); key == allowed {
+		if key, _, _ := strings.Cut(item, "="); seen[key] {
 			return nil, fmt.Errorf("cannot replace an image environment variable")
 		}
 	}

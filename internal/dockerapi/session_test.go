@@ -132,12 +132,15 @@ func TestContainerSharedMemory(t *testing.T) {
 
 func TestContainerEnvironment(t *testing.T) {
 	req := createRequest{Env: []string{"BASE=changed"}}
-	if _, err := req.environment([]string{"BASE=image"}, "BASE"); err == nil {
+	if _, err := req.environment([]string{"BASE=image"}, map[string]bool{"BASE": true}); err == nil {
 		t.Fatal("overrode an image variable")
+	}
+	if _, err := req.environment(nil, nil); err == nil {
+		t.Fatal("accepted an assignment without authorization")
 	}
 	img := &oci.Process{ImageID: "config"}
 	img.Env = []string{"BASE=image"}
-	s := &session{images: []localImage{{"local", img}}, allowEnv: "VALUE"}
+	s := &session{images: []localImage{{"local", img}}, allowEnv: map[string]bool{"VALUE": true}}
 	h := routes(container{}, s)
 	create := func(name, env string, want int) {
 		t.Helper()
@@ -162,6 +165,49 @@ func TestContainerEnvironment(t *testing.T) {
 	}
 	if len(img.Env) != 1 || img.Env[0] != "BASE=image" {
 		t.Fatal("modified image environment")
+	}
+}
+
+func TestMultipleContainerEnvironmentAssignments(t *testing.T) {
+	ref := "demo@sha256:" + strings.Repeat("d", 64)
+	for _, names := range [][]string{{"DB", "DB"}, {"DB", ""}, {"DB", "USER=name"}, {"9VALUE"}} {
+		if _, err := Session("", "", PullOptions{Allowed: []string{ref}, AllowEnv: names}); err == nil {
+			t.Fatalf("accepted invalid authorization %q", names)
+		}
+	}
+	names := []string{"HOST", "USER", "PASSWORD", "DB"}
+	if _, err := Session("", "", PullOptions{Allowed: []string{ref}, AllowEnv: names}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PASSWORD", "host-only")
+	img := &oci.Process{ImageID: "config"}
+	img.Env = []string{"BASE=image"}
+	s := &session{images: []localImage{{"local", img}}, allowEnv: map[string]bool{
+		"HOST": true, "USER": true, "PASSWORD": true, "DB": true, "BASE": true,
+	}}
+	h := routes(container{}, s)
+	for _, env := range []string{
+		`["HOST=db","USER=guest","HOST=elsewhere"]`, `["HOST=db","USER"]`, `["HOST=db","USER=bad\u0000"]`,
+		`["HOST=db","BASE=changed"]`, `["HOST=db","OTHER=x"]`, `["HOST=db","user=guest"]`,
+	} {
+		w := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"Image":"local","Env":%s,"HostConfig":{"NetworkMode":"default"}}`, env)
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/containers/create?name=app", strings.NewReader(body)))
+		if w.Code != 400 {
+			t.Fatalf("accepted %s: %d %s", env, w.Code, w.Body)
+		}
+	}
+	const env = `"USER=guest","HOST=db","DB=example","PASSWORD="`
+	w := httptest.NewRecorder()
+	body := `{"Image":"local","Env":[` + env + `],"HostConfig":{"NetworkMode":"default"}}`
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/containers/create?name=app", strings.NewReader(body)))
+	if w.Code != 201 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/containers/app/json", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"Env":["BASE=image",`+env+`]`) {
+		t.Fatalf("inspect: %d %s", w.Code, w.Body)
 	}
 }
 

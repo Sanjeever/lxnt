@@ -27,7 +27,7 @@ type session struct {
 	forks        int32                      // 启动者授权的累计 fork 上限
 	intelVendor  bool                       // 由管道启动者选择的虚拟 CPU 厂商
 	forward      LoopbackForward            // 私有网络的固定宿主入口，零值禁止转发
-	allowEnv     string                     // 会话允许客户端添加的来宾变量名
+	allowEnv     map[string]bool            // 会话允许客户端添加的来宾变量名
 	instructions uint64                     // 启动者授权的容器指令上限
 	bindFile     string                     // 授权的宿主文件路径
 	bindTarget   string                     // 对应的来宾挂载点
