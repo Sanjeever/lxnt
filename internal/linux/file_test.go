@@ -55,6 +55,55 @@ func TestUnlinkStickyDirectory(t *testing.T) {
 	}
 }
 
+func TestUnlinkAt(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "run", Directory: true, Mode: 01777, Owner: &Owner{}},
+		{Name: "run/link", Link: "pid"},
+		{Name: "run/pid", Mode: 0600, Created: true, Data: []byte("42")},
+		{Name: "run/other", Created: true, Owner: &Owner{UID: 42}},
+	})
+	copy(mem, "run\x00")
+	if task.open(0, directoryFlag, 0) != 3 {
+		t.Fatal("open directory")
+	}
+	copy(mem, "pid\x00")
+	if task.openAt(3, 0, 0, 0) != 4 {
+		t.Fatal("open file")
+	}
+	check := func(fd int32, path string, flags uint32, want int64) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		r := cpu.Registers{cpu.RAX: 263, cpu.RDI: uint64(fd), cpu.RSI: 0, cpu.RDX: uint64(flags)}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("unlinkat(%d, %q, %#x): %d, want %d, %v", fd, path, flags, int64(r[cpu.RAX]), want, err)
+		}
+	}
+	check(atFDCWD, "/run/missing.pid", 0, enoent)
+	check(-1, "pid", 0, ebadf)
+	check(4, "pid", 0, enotdir)
+	check(3, "", 0, enoent)
+	check(3, "pid/", 0, enotdir)
+	check(3, "pid", 0x100, einval)
+	check(3, ".", 0x200, enosys)
+	check(atFDCWD, "run", 0, eisdir)
+	check(3, "link", 0, eacces)
+	check(3, "other", 0, eperm)
+	task.Files[0].Mode = 0555
+	check(3, "pid", 0, eacces)
+	if task.FilesChanged {
+		t.Fatal("failed unlinkat changed files")
+	}
+	task.Files[0].Mode = 0777
+	check(3, "pid", 0, 0)
+	check(-1, "/run/pid", 0, enoent)
+	if n, err := task.read(4, 0, 2); n != 2 || err != nil || string(mem[:2]) != "42" || !task.FilesChanged {
+		t.Fatal("unlinkat lost open file or did not mark volume dirty")
+	}
+	check(-1, "/run/other", 0, 0)
+}
+
 func TestGuestOwnerAccess(t *testing.T) {
 	task := NewTaskAs(data("cache/tmp\x00cache/file\x00"), io.Discard, io.Discard, Owner{})
 	task.LoadFiles([]File{

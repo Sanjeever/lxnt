@@ -118,6 +118,7 @@ const (
 	sysMkdirat       = 258
 	sysFchownat      = 260
 	sysNewfstatat    = 262
+	sysUnlinkat      = 263
 	sysFchmodat      = 268
 	sysUtimensat     = 280
 	sysEpollPwait    = 281
@@ -497,6 +498,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.mkdirAt(int32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysUnlink:
 		complete(r, t.unlink(c.args[0]))
+	case sysUnlinkat:
+		complete(r, t.unlinkAt(int32(c.args[0]), c.args[1], uint32(c.args[2])))
 	case sysReadlink:
 		complete(r, t.readlink(c.args[0], c.args[1], int32(c.args[2])))
 	case sysChown:

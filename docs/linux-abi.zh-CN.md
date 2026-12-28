@@ -83,7 +83,7 @@
 | `chdir`、[`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80、81 | 按路径或已打开的目录描述符进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件，要求源目录和目标目录均可写。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`、`mkdirat`](../test/reference/probes/directory-fd.s) | 83、258 | 在来宾内创建目录，应用 umask 0022。相对路径可从目录描述符开始解析。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
-| [`unlink`](../test/reference/probes/lockfile.s) | 87 | 删除来宾创建的普通文件。O_CREAT 配合 O_EXCL 可立即复用文件名。已打开的描述符保留原文件及其占用的存储配额，直到最后一次关闭。 |
+| [`unlink`](../test/reference/probes/lockfile.s)、[`unlinkat`](../test/reference/probes/directory-fd.s) | 87、263 | 删除来宾创建的普通文件。标志为零时，unlinkat 从目录描述符或 AT_FDCWD 解析相对路径，绝对路径忽略目录描述符。尚不支持 AT_REMOVEDIR。O_CREAT 配合 O_EXCL 可立即复用文件名。已打开的描述符保留原文件及其占用的存储配额，直到最后一次关闭。 |
 | `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
 | [`chmod`](../test/reference/probes/directory-mode.s) | 90 | 来宾 root 或属主可修改来宾创建的目录和普通文件权限。普通文件权限限于 0755 的子集，仍禁止执行。 |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾创建的文件和目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。 |

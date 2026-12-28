@@ -390,7 +390,22 @@ func (t *Task) MountVolume(target string, save func([]File) error, imageMetadata
 }
 
 func (t *Task) unlink(addr uint64) int64 {
-	node, _, errno := t.lookupPath(addr, false)
+	return t.unlinkAt(atFDCWD, addr, 0)
+}
+
+func (t *Task) unlinkAt(dirfd int32, addr uint64, flags uint32) int64 {
+	const atRemoveDir = 0x200
+	if flags == atRemoveDir {
+		return enosys
+	}
+	if flags != 0 {
+		return einval
+	}
+	path, errno := t.pathname(addr)
+	if errno != 0 {
+		return errno
+	}
+	node, _, errno := t.resolveAt(dirfd, path, false)
 	if errno != 0 {
 		return errno
 	}

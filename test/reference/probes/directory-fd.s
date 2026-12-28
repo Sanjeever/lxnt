@@ -3,6 +3,7 @@ path: .asciz "subdir"
 nested: .asciz "subdir/nested"
 child: .asciz "nested"
 created: .asciz "created/"
+file: .asciz "item"
 .bss
 info: .skip 144
 .text
@@ -53,6 +54,30 @@ _start:
     jne fail
     cmpl $040700, 24(%rdx)
     jne fail
+    # 在目录描述符下创建并解除文件名，再删除同一路径应返回 ENOENT。
+    mov $257, %eax
+    lea file(%rip), %rsi
+    mov $0xc2, %edx
+    mov $0600, %r10d
+    syscall
+    test %rax, %rax
+    js fail
+    mov %eax, %ebp
+    mov $263, %eax
+    xor %edx, %edx
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $263, %eax
+    syscall
+    cmp $-2, %rax
+    jne fail
+    mov $3, %eax
+    mov %ebp, %edi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov %ebx, %edi
     mov $257, %eax
     lea child(%rip), %rsi
     mov $0xb0900, %edx
