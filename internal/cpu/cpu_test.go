@@ -353,6 +353,22 @@ func TestDataPrefixBeforeWideMove(t *testing.T) {
 	}
 }
 
+func TestDataPrefixBeforeWideArithmetic(t *testing.T) {
+	b := make(code, 24)
+	copy(b, code{0x66, 0x4c, 0x03, 0x07, 0x66, 0x66, 0x4c, 0x11, 0x07, 0x0f, 5})
+	binary.LittleEndian.PutUint64(b[16:], 1<<63)
+	c := New(b, 0, 0, 1)
+	c.Regs[RDI], c.Regs[R8] = 16, 1<<63
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 4 || c.Regs[R8] != 0 || c.flags != 0xa47 {
+		t.Fatalf("prefixed ADD: r8=%#x flags=%#x %v", c.Regs[R8], c.flags, err)
+	}
+	c = New(b, 4, 0, 2)
+	c.Regs[RDI], c.flags = 16, 0xa47
+	if err := c.Run(); err != nil || binary.LittleEndian.Uint64(b[16:]) != 1<<63|1 {
+		t.Fatalf("prefixed ADC: %x %v", b[16:], err)
+	}
+}
+
 func TestAddressPrefixLEA(t *testing.T) {
 	for _, tc := range []struct {
 		code code

@@ -298,7 +298,7 @@
 
 ### Fixed
 
-- Accept address-size padding on register operations and preserve 64-bit MOV operands after a data-size prefix and REX.W.
+- Accept address-size padding on register operations and honor REX.W when it overrides operand-size padding.
 
 - Ignore unused x86-64 flag bits 2–5 in `open` and `openat` so exclusive file creation with these bits no longer returns EINVAL.
 

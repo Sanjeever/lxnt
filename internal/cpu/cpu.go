@@ -153,10 +153,9 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		}
 		// REX.W 优先于填充用的 66 前缀。地址计算仍计入全部前缀字节。
-		_, direct := inst.Args[0].(x86asm.Rel)
-		if inst.DataSize == 64 && (inst.Op == x86asm.MOV || inst.Op == x86asm.LEA || inst.Op == x86asm.CALL && direct) {
+		if inst.DataSize == 64 && inst.Prefix[0]&0xff == x86asm.PrefixDataSize {
 			i := 0
-			for inst.Prefix[i]&0xff == x86asm.PrefixDataSize {
+			for inst.Prefix[i]&0xff == x86asm.PrefixDataSize && inst.Prefix[i]&x86asm.PrefixIgnored != 0 {
 				i++
 			}
 			if inst.Prefix[i].IsREX() && inst.Prefix[i]&x86asm.PrefixREXW != 0 {

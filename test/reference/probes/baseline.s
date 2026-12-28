@@ -66,6 +66,17 @@ _start:
     mov (%rdi), %rbx
     cmp %r14, %rbx
     jne fail
+    mov %rbx, %r8
+    .byte 0x66
+    add (%rdi), %r8
+    jne fail
+    jnc fail
+    jno fail
+    .byte 0x66, 0x66
+    adc %r8, (%rdi)
+    inc %rbx
+    cmp %rbx, (%rdi)
+    jne fail
     fld1
     fldz
     fcmove %st(1), %st
