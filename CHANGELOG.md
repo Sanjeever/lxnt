@@ -6,6 +6,8 @@
 
 ### Added
 
+- Duplicate a guest file descriptor with `dup3`, including the close-on-exec option.
+
 - Remove guest-created files relative to directory descriptors with `unlinkat`.
 
 - Read random bytes from a guest-only `/dev/urandom` in OCI images with a `/dev` directory and no existing node at that path.
@@ -18,7 +20,7 @@
 
 - Create directories relative to an open directory and restore guest file modes, owners and timestamps through descriptors. Pull sessions can opt into 144 MiB of writable storage per container and 5120 entries per volume.
 
-- Execute signed packed word comparisons, PMAXSD, PINSRQ, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
+- Execute signed packed word comparisons, PMAXSD, PINSRQ, ROUNDSD, MOVDDUP, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
 
 - Let single-threaded guest processes resume blocking pipe writes as another process drains the pipe. Large transfers can cross the 64 KiB capacity in either direction.
 
