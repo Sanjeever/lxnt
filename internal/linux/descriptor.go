@@ -23,7 +23,7 @@ type File struct {
 	volumeRoot    bool         // 按镜像身份挂载的可写卷根目录
 	socket        *unixSocket  // 来宾路径绑定，最后一个描述符关闭后仍保留节点
 	Mode          uint32       // 来宾权限和特殊模式位
-	nullDevice    bool         // 读到 EOF 并丢弃写入的空设备
+	rdev          uint16       // 来宾字符设备号，零表示非设备
 	shm           bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
 	pipeDirectory bool         // /dev/fd 下的虚拟管道入口
 }
@@ -188,7 +188,7 @@ func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 			return -6 // ENXIO
 		}
 		perm := f.access(t.Identity())
-		writable := (f.Created || f.nullDevice) && perm&2 != 0
+		writable := (f.Created || f.rdev == nullDevice) && perm&2 != 0
 		if flags&(3|truncate) != 0 && !writable || flags&3 != 1 && perm&4 == 0 {
 			return eacces
 		}
@@ -212,7 +212,7 @@ func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 		}
 		t.Files[node-1] = File{Name: missing, Created: true, Mode: mode & 0o755, Owner: t.newFileOwner(missing), shm: t.inShm(missing)}
 		t.FilesChanged = true
-	} else if flags&truncate != 0 && !t.Files[node-1].nullDevice {
+	} else if flags&truncate != 0 && t.Files[node-1].rdev == 0 {
 		f := &t.Files[node-1]
 		t.FilesChanged = t.FilesChanged || len(f.Data) != 0
 		_, used := t.quota(f)
@@ -403,7 +403,7 @@ func (t *Task) getdents64(fd uint32, addr uint64, size uint32) int64 {
 				kind = 4
 			} else if f.socket != nil {
 				kind = 12
-			} else if f.nullDevice {
+			} else if f.rdev != 0 {
 				kind = 2
 			} else if f.Link != "" {
 				kind = 10

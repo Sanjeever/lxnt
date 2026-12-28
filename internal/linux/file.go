@@ -29,16 +29,29 @@ func FileLimit(files []File) int {
 	return MaxFiles
 }
 
-// 仅在镜像已有 /dev 目录且挂载点空缺时提供来宾设备，保留原有节点和链接。
+const (
+	nullDevice    = 0x103
+	urandomDevice = 0x109
+)
+
 func MountNull(files []File) ([]File, error) {
+	return mountDevice(files, "dev/null", nullDevice, 0666)
+}
+
+func MountURandom(files []File) ([]File, error) {
+	return mountDevice(files, "dev/urandom", urandomDevice, 0444)
+}
+
+// 仅在镜像已有 /dev 目录且挂载点空缺时提供来宾设备，保留原有节点和链接。
+func mountDevice(files []File, name string, rdev uint16, mode uint32) ([]File, error) {
 	dev := findNode(files, "dev")
-	if dev == 0 || !files[dev-1].Directory || findNode(files, "dev/null") != 0 {
+	if dev == 0 || !files[dev-1].Directory || findNode(files, name) != 0 {
 		return files, nil
 	}
 	if len(files) >= FileLimit(files) {
-		return nil, fmt.Errorf("no guest file slot for /dev/null")
+		return nil, fmt.Errorf("no guest file slot for /%s", name)
 	}
-	return append(files, File{Name: "dev/null", Mode: 0666, Owner: &Owner{}, nullDevice: true}), nil
+	return append(files, File{Name: name, Mode: mode, Owner: &Owner{}, rdev: rdev}), nil
 }
 
 func (t *Task) canCreate(name string) int64 {
@@ -532,7 +545,7 @@ func (f *File) canExecute(user Owner) bool {
 
 // 镜像中的 set-ID 文件即使禁止执行，也不能用挂载替换。
 func (f *File) CanMountOver() bool {
-	return !f.Directory && f.Link == "" && f.HardLink == nil && !f.Executable && f.Text == nil && f.Mode&0o6000 == 0 && f.Source == nil && !f.Created
+	return !f.Directory && f.rdev == 0 && f.Link == "" && f.HardLink == nil && !f.Executable && f.Text == nil && f.Mode&0o6000 == 0 && f.Source == nil && !f.Created
 }
 
 const espipe = -29
@@ -549,7 +562,7 @@ func (t *Task) seek(fd uint32, offset int64, whence uint32) int64 {
 	}
 	entry := t.fds[fd]
 	f := &t.Files[entry.node-1]
-	if f.nullDevice {
+	if f.rdev != 0 {
 		return 0
 	}
 	var base int64
@@ -703,7 +716,7 @@ func (t *Task) positionedWrite(entry *openFile, offset uint64, vectors []buffer)
 	if len(vectors) == 0 {
 		return 0
 	}
-	if t.Files[entry.node-1].nullDevice {
+	if t.Files[entry.node-1].rdev != 0 {
 		return enosys
 	}
 	// Linux 的 O_APPEND 仍强制追加。局部游标保留所有重复描述符的当前位置。
@@ -726,7 +739,11 @@ func (t *Task) pread(fd uint32, addr, count, offset uint64) (int64, error) {
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
-	data, err := t.Files[entry.node-1].readAt(offset, count, t.buf[:])
+	f := &t.Files[entry.node-1]
+	if f.rdev == urandomDevice {
+		return t.randomBytes(addr, count)
+	}
+	data, err := f.readAt(offset, count, t.buf[:])
 	if err != nil || len(data) == 0 {
 		return 0, err
 	}

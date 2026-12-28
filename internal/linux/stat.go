@@ -264,7 +264,7 @@ func (t *Task) access(addr uint64, mode uint32) int64 {
 	perm := f.access(t.Identity())
 	if !f.Directory {
 		// 与 open 和 execve 共用镜像只读限制和执行授权。
-		if !f.Created && !f.nullDevice {
+		if !f.Created && f.rdev != nullDevice {
 			perm &^= 2
 		}
 		if !f.Executable {
@@ -368,9 +368,9 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 			le.PutUint64(buf[16:], 2)
 		} else if file.socket != nil {
 			kind = 0o140000
-		} else if file.nullDevice {
+		} else if file.rdev != 0 {
 			kind = 0o020000
-			le.PutUint64(buf[40:], 0x103)
+			le.PutUint64(buf[40:], uint64(file.rdev))
 		} else if file.Link != "" {
 			kind = 0o120000
 			size = int64(len(file.Link))

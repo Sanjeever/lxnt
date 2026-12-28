@@ -680,6 +680,10 @@ func (t *Task) getrandom(addr, count uint64, flags uint32) (int64, error) {
 	if flags&(random|insecure) != 0 {
 		return enosys, nil
 	}
+	return t.randomBytes(addr, count)
+}
+
+func (t *Task) randomBytes(addr, count uint64) (int64, error) {
 	if count == 0 {
 		return 0, nil
 	}
@@ -688,7 +692,7 @@ func (t *Task) getrandom(addr, count uint64, flags uint32) (int64, error) {
 		return efault, nil
 	}
 	if _, err := rand.Read(t.buf[:n]); err != nil {
-		return 0, fmt.Errorf("guest getrandom: %w", err)
+		return 0, fmt.Errorf("guest random bytes: %w", err)
 	}
 	if err := t.Memory.Write(addr, t.buf[:n]); err != nil {
 		return 0, err
@@ -720,7 +724,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		}
 		entry := t.fds[fd]
 		f := &t.Files[entry.node-1]
-		if f.nullDevice {
+		if f.rdev != 0 {
 			return enodev
 		}
 		if entry.flags&3 == 1 {
@@ -840,6 +844,9 @@ func (t *Task) sendfile(out, in uint32, offset, count uint64) (int64, error) {
 	if entry.flags&3 == 1 {
 		return ebadf, nil
 	}
+	if t.Files[entry.node-1].rdev == urandomDevice {
+		return enosys, nil
+	}
 	pos := entry.cursor
 	var raw [8]byte
 	if offset != 0 {
@@ -906,7 +913,7 @@ func (t *Task) read(fd uint32, addr, count uint64) (int64, error) {
 	if kind == fileFD {
 		entry := &t.fds[fd]
 		n, err := t.pread(fd, addr, count, entry.cursor)
-		if n > 0 {
+		if n > 0 && t.Files[entry.node-1].rdev == 0 {
 			entry.cursor += uint64(n)
 		}
 		return n, err
@@ -1047,7 +1054,7 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 		}
 	case fileFD:
 		entry := t.fds[fd]
-		if !t.Files[entry.node-1].nullDevice {
+		if t.Files[entry.node-1].rdev != nullDevice {
 			return t.writeFile(entry.openFile, vectors), nil
 		}
 		if entry.flags&3 == 0 {

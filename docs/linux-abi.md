@@ -26,6 +26,8 @@ A standalone ET_DYN without PT_INTERP starts at the interpreter bias with AT_BAS
 
 For OCI runs, an existing `/dev` directory gets a guest [null device](https://man7.org/linux/man-pages/man4/null.4.html) at `/dev/null` if that name is free. This character device (1, 3) consumes one file slot, returns EOF on read and discards writes without opening a host device.
 
+The same mount rules apply to [`/dev/urandom`](https://man7.org/linux/man-pages/man4/random.4.html). This read-only guest character device (1, 9) uses Go's `crypto/rand` for each read. Each transfer fills up to 32 KiB of writable guest memory. Writes, memory mappings and `sendfile` from the device are unsupported.
+
 In that directory, `open` can reopen the current guest output streams for writing through `/dev/stdout` and `/dev/stderr`. Existing image entries take precedence. Closed descriptors return ENOENT. Streams redirected to other descriptor types and general `/proc/self/fd` lookup remain unsupported.
 
 When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permits read-only opens of `/dev/fd/N` for a pipe read end held by the calling process. The caller's guest UID must match the pipe creator. Reopening uses independent status flags and the same pipe buffer. Host descriptors are never consulted.

@@ -97,6 +97,10 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 	if err != nil {
 		return 0, err
 	}
+	files, err = linux.MountURandom(files)
+	if err != nil {
+		return 0, err
+	}
 	o.volumeDir = p.VolumeDir
 	for {
 		status, root, err := o.start(img, p.Argv, p.Env, files, p.WorkingDir, p.Identity, stdin, stdout, stderr)
