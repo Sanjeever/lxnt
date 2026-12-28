@@ -64,7 +64,7 @@ func (t *Task) connect(f *openFile, addr uint64, size int32) int64 {
 		client.peer = port
 		client.rx = &pipe{readers: 1, writers: 1}
 		client.tx = &pipe{readers: 1, writers: 1}
-		server := &tcpStream{port: port, peer: client.port, rx: client.tx, tx: client.rx, reuseAddr: listener.reuseAddr, mapped: listener.mapped}
+		server := &tcpStream{port: port, peer: client.port, rx: client.tx, tx: client.rx, reuseAddr: listener.reuseAddr, noDelay: listener.noDelay, keepAlive: listener.keepAlive, mapped: listener.mapped}
 		listener.queue = append(listener.queue, server)
 		t.pending++
 		return 0
@@ -164,6 +164,9 @@ func (s *tcpStream) events(events uint16) uint16 {
 	}
 	if s.host != nil {
 		ready := events & out
+		if stream, ok := s.host.(*privateStream); ok && stream.pendingReset(false) {
+			ready |= pollErr
+		}
 		if s.host.Ready() {
 			ready |= events & in
 		}

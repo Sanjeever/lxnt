@@ -50,7 +50,7 @@
 | [`pwritev`](../test/reference/probes/fallocate.s) | 296 | 按相同的定位规则依次写入最多 1024 个缓冲区。后续缓冲区访问失败或文件达到配额时返回已写字节数。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件和流套接字的数据读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
-| `access` | 21 | 按来宾身份和文件运行时权限检查路径是否存在及能否读、写或执行。 |
+| `access` | 21 | 按来宾身份检查路径是否存在及访问权限。来宾 UID 0 还可列出和搜索来宾创建或从卷恢复的目录。目录写入和普通文件访问仍检查对应权限位。 |
 | [`select`](https://man7.org/linux/man-pages/man2/select.2.html) | 23 | 检查普通文件、管道、信号描述符和流套接字的读写就绪状态。支持最多 1024 个描述符。超时指针可为空，指定等待时间时最长 30 秒。尚不支持带外数据。 |
 | [`pipe`、`pipe2`](../test/reference/probes/pipe-read.s) | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的非阻塞写入原子完成或返回 EAGAIN。多个来宾进程共存时，单线程进程可在 read 中等待数据或 EOF。信号中断等待时返回 EINTR。若处理器设置了 [SA_RESTART](../test/reference/probes/pipe-restart.s)，来宾在信号返回后重新执行 read。最后一个读端关闭后，若来宾[忽略 SIGPIPE](../test/reference/probes/pipe-ignored.s)，非空 write 和 writev 返回 EPIPE。写入需要阻塞或投递 SIGPIPE 时，停止执行并报告诊断。 |
 | [`shmget`、`shmat`、`shmctl`、`shmdt`](../test/reference/probes/shared-segment.s) | 29、30、31、67 | 每次运行最多支持 16 个 System V 共享段，每段 1 至 4096 字节，权限为 0600。传入空地址时在来宾空闲地址建立读写映射。IPC_RMID 释放键，已有映射保留至分离。其他控制命令返回 ENOSYS。运行器不会打开宿主 IPC 对象。 |
@@ -59,13 +59,13 @@
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。私有网络启用授权转发后，AF_INET6 流可在转发端口的 `[::]` 上监听并接收 IPv4 映射连接。未绑定的 IPv6 数据报套接字支持地址和类型查询。尚不支持 IPv6 外连和 UDP 数据传输。未启用转发时 AF_INET6 返回 EAFNOSUPPORT。 |
 | `connect`、`accept`、`accept4`、`listen` | 42、43、288、50 | 可连接本地监听端或同一私有网络内的通配地址监听端。每个方向缓冲 64 KiB。私有网络连接可立即完成。尚不支持非阻塞回环连接和阻塞式 accept。 |
-| `sendto` | 44 | 通过已连接的流发送数据，目标地址须为空，标志为 0。Unix 域流还支持 MSG_NOSIGNAL，对端关闭后发送返回 EPIPE，不投递信号。 |
+| `sendto` | 44 | 通过已连接的流发送数据，目标地址须为空，标志为 0。Unix 域流和私有网络流还支持 MSG_NOSIGNAL，对端关闭后发送返回 EPIPE，不投递信号。 |
 | `recvfrom` | 45 | 标志为 0 且不请求源地址时接收流数据，复用 read 的就绪和内存检查。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。[Unix 域流套接字](../test/reference/probes/unix-stream.s)使用来宾进程树共享的临时路径，路径保留到 unlink。尚不支持抽象地址和持久卷内路径。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址。未绑定的 IPv4 流返回 0.0.0.0:0，未命名的 Unix 域流仅返回地址族。未连接时查询对端返回 ENOTCONN。 |
 | [`socketpair`](https://man7.org/linux/man-pages/man2/socketpair.2.html) | 53 | 用有容量限制的来宾队列创建互连的 AF_UNIX 流端点。支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。 |
-| `setsockopt`、`getsockopt` | 54、55 | 读写共享打开文件的 SO_REUSEADDR，查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。Unix 域流可用 SO_ERROR 读取并清除待处理的连接重置错误。 |
+| [`setsockopt`、`getsockopt`](../test/reference/probes/tcp-options.s) | 54、55 | TCP 流可读写 SO_REUSEADDR、TCP_NODELAY 和 SO_KEEPALIVE，连接前也可设置。内存流直接交付数据和关闭通知。转发连接将 TCP 选项应用到已接受的宿主套接字。支持查询 SO_TYPE、SO_DOMAIN、SO_PROTOCOL 和 SO_ACCEPTCONN。Unix 域流和私有网络流可用 SO_ERROR 读取并清除待处理的连接重置错误。 |
 | [`clone`](https://man7.org/linux/man-pages/man2/clone.2.html) | 56 | [创建进程](../test/reference/probes/clone-process.s)时支持 SIGCHLD 和空栈指针，CHILD_SETTID、CHILD_CLEARTID 可选。子进程独享地址空间，计入 fork 配额。每进程最多 16 个线程，要求共享地址空间、文件系统上下文、文件表、信号处理和 SysV 信号量状态并设置 SETTLS。PARENT_SETTID 和 CHILD_CLEARTID 可选。接受已废弃的 DETACHED 标志。多线程期间 fork 返回 ENOSYS。 |
 | `fork` | 57 | 每次执行的所有进程默认共享 16 次 fork 配额，包含嵌套调用。拉取会话可用 `--forks` 将累计上限设为最多 64 次，同时存活的后代最多 16 个。子进程独享内存，共享打开的文件和指令预算。子进程在 epoll 或 wait4 阻塞时父进程可恢复。各父进程独立回收直接子进程。 |
 | [`vfork`](https://man7.org/linux/man-pages/man2/vfork.2.html) | 58 | 单线程父进程暂停到子进程退出或成功执行 exec。子进程借用父进程地址空间，使用独立描述符表。[带 CLONE_VM、CLONE_VFORK 和 SIGCHLD 的 clone](../test/reference/probes/clone-vfork.s) 遵循相同规则，可指定子进程栈。MAP_STACK 不改变匿名映射的大小和权限。与 fork 共用配额。[Linux 探针](../test/reference/probes/vfork.s) |
@@ -79,7 +79,7 @@
 | [`ftruncate`](../test/reference/probes/truncate.s) | 77 | 调整来宾创建的可写普通文件长度，保留各打开文件的偏移。扩展部分填零，受所在挂载点的配额限制。共享内存文件仍有映射时，改变长度返回 ENOSYS。 |
 | `getcwd` | 79 | 返回解析链接后的来宾工作目录和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
 | `chdir`、[`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80、81 | 按路径或已打开的目录描述符进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
-| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
+| [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件，要求源目录和目标目录均可写。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
 | [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
 | [`unlink`](../test/reference/probes/lockfile.s) | 87 | 删除来宾创建的普通文件。O_CREAT 配合 O_EXCL 可立即复用文件名。已打开的描述符保留原文件及其占用的存储配额，直到最后一次关闭。 |
 | `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
@@ -111,7 +111,7 @@
 | [/dev/shm 文件的 `mmap`](../test/reference/probes/shared-file.s) | 9 | 以 O_RDWR 打开的文件支持非固定地址 MAP_SHARED，可在 fork 后共享数据，描述符读写也能看到变化。映射前须分配所需范围。禁止执行，映射期间暂不支持扩容和截断。 |
 | [`fallocate`](../test/reference/probes/fallocate.s) | 285 | 模式 0 在来宾创建的可写文件中预留空间。扩展部分填零，文件偏移保持不变。/dev/shm 按整页单独计费。其他模式返回 EOPNOTSUPP。 |
 | [`signalfd4`](../test/reference/probes/signalfd.s) | 289 | 创建非阻塞描述符或替换信号掩码。poll 和水平触发的 epoll 可报告匹配的来宾待处理信号。读取时从调用者队列中取出信号，每条记录 128 字节。无法选择 SIGKILL 和 SIGSTOP。 |
-| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
+| `openat`、`newfstatat` | 257、262 | AT_FDCWD 使用来宾路径解析。[打开目录](../test/reference/probes/directory-fd.s)时支持 O_NOFOLLOW 和 O_NOCTTY。O_NOFOLLOW 拒绝路径末尾的符号链接。newfstatat 还可从来宾目录描述符解析相对路径，绝对路径忽略该描述符。stat 标志支持 AT_SYMLINK_NOFOLLOW 和 AT_NO_AUTOMOUNT。来宾 execve 成功后，查询 `/proc/self/exe` 返回当前来宾可执行文件的元数据，包括 setuid 和 setgid 位。 |
 | [`fchownat`、`fchmodat`](../test/reference/probes/directory-mode.s) | 260、268 | 通过 AT_FDCWD 修改目录属主或对文件和目录执行 chmod。修改属主时要求标志为零。目录权限可包含 sticky 和 setgid 位。导入的元数据保持只读。 |
 | [`getrandom`](https://man7.org/linux/man-pages/man2/getrandom.2.html) | 318 | 每次用 Go 的 `crypto/rand` 填充至多 32 KiB 可写来宾内存。接受 0 或 GRND_NONBLOCK，暂不支持 GRND_RANDOM 和 GRND_INSECURE。 |
 

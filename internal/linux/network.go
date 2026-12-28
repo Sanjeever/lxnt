@@ -149,7 +149,10 @@ type streamBuffer struct {
 	reader *Endpoint    // 接收数据的一方
 	data   bytes.Buffer // 尚未消费的字节，上限与来宾管道一致
 	closed bool         // 写端已关闭，读完剩余数据后返回 EOF
+	reset  bool         // 对端关闭时丢弃了未读数据，由读操作或 SO_ERROR 消费
 }
+
+var errPrivateReset = errors.New("private stream reset by peer")
 
 type privateStream struct {
 	rx, tx   *streamBuffer   // 两个方向的独立缓冲区
@@ -164,6 +167,16 @@ func (s *privateStream) Ready() bool {
 	return s.rx.closed || s.rx.data.Len() > 0
 }
 
+func (s *privateStream) pendingReset(clear bool) bool {
+	s.rx.mu.Lock()
+	defer s.rx.mu.Unlock()
+	reset := s.rx.reset
+	if clear {
+		s.rx.reset = false
+	}
+	return reset
+}
+
 func (s *privateStream) Read(dst []byte) (int, error) {
 	if len(dst) == 0 {
 		return 0, nil
@@ -171,6 +184,11 @@ func (s *privateStream) Read(dst []byte) (int, error) {
 	var timeout <-chan time.Time
 	for {
 		s.rx.mu.Lock()
+		if s.rx.data.Len() == 0 && s.rx.reset {
+			s.rx.reset = false
+			s.rx.mu.Unlock()
+			return 0, errPrivateReset
+		}
 		if s.rx.data.Len() > 0 || s.rx.closed {
 			n, err := s.rx.data.Read(dst)
 			s.rx.mu.Unlock()
@@ -214,10 +232,19 @@ func (s *privateStream) CloseWrite() error {
 
 func (s *privateStream) Close() error {
 	s.rx.mu.Lock()
+	unread := s.rx.data.Len() != 0
 	s.rx.closed = true
 	s.rx.mu.Unlock()
-	return s.CloseWrite()
+	s.tx.mu.Lock()
+	s.tx.reset = unread
+	s.tx.closed = true
+	s.tx.mu.Unlock()
+	s.tx.reader.signal()
+	return nil
 }
 
 // 内存流立即通知读端，没有 Nagle 延迟。
 func (s *privateStream) SetNoDelay(bool) error { return nil }
+
+// 端点在同一进程内，关闭时直接通知对端，无需网络存活探测。
+func (s *privateStream) SetKeepAlive(bool) error { return nil }

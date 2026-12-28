@@ -13,6 +13,66 @@ type fileClient struct {
 	output bytes.Buffer
 }
 
+func TestTCPOptionsBeforeConnect(t *testing.T) {
+	t.Run("no-delay", func(t *testing.T) { checkTCPOption(t, 6, 1) })
+	t.Run("keep-alive", func(t *testing.T) { checkTCPOption(t, 1, 9) })
+}
+
+func checkTCPOption(t *testing.T, level, option uint64) {
+	mem := make(data, 32)
+	task := NewTask(mem, io.Discard, io.Discard)
+	defer task.CloseDescriptors()
+	if task.socket(afInet, sockStream|sockNonblock, 0) != 3 || task.dup2(3, 4) != 4 || task.socket(afUnix, sockStream, 0) != 5 {
+		t.Fatal("open streams")
+	}
+	check := func(nr int32, fd, addr, size uint64, want int64) {
+		t.Helper()
+		got, err := task.handleSocket(call{nr, [6]uint64{fd, level, option, addr, size}})
+		if err != nil || got != want {
+			t.Fatalf("syscall %d on %d: %d %v, want %d", nr, fd, got, err, want)
+		}
+	}
+	mem[8] = 4
+	check(sysGetsockopt, 3, 0, 8, 0)
+	if binary.LittleEndian.Uint32(mem) != 0 {
+		t.Fatal("enabled by default")
+	}
+	mem[0] = 2
+	check(sysSetsockopt, 3, 0, 4, 0)
+	check(sysSetsockopt, 3, 0, 3, einval)
+	check(sysSetsockopt, 3, 30, 4, efault)
+	check(sysSetsockopt, 5, 0, 4, enosys)
+	check(sysGetsockopt, 4, 0, 8, 0)
+	if binary.LittleEndian.Uint32(mem) != 1 {
+		t.Fatal("duplicate did not see option")
+	}
+	n := new(Network)
+	server := n.Attach()
+	task.Ingress = n.Attach().Ingress()
+	listener, err := server.listen(5432, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	mem[16] = afInet
+	binary.BigEndian.PutUint16(mem[18:], 5432)
+	binary.BigEndian.PutUint32(mem[20:], server.ip)
+	if task.connect(task.fds[3].openFile, 16, 16) != 0 {
+		t.Fatal("connect")
+	}
+	mem[0] = 0
+	check(sysGetsockopt, 3, 0, 8, 0)
+	if binary.LittleEndian.Uint32(mem) != 1 {
+		t.Fatal("connect lost option")
+	}
+	mem[0] = 0
+	check(sysSetsockopt, 4, 0, 4, 0)
+	check(sysGetsockopt, 3, 0, 8, 0)
+	if binary.LittleEndian.Uint32(mem) != 0 {
+		t.Fatal("option still enabled")
+	}
+}
+
 func (c *fileClient) Write(b []byte) (int, error) {
 	return c.output.Write(b[:min(len(b), 2)])
 }
@@ -99,12 +159,20 @@ func TestForwardMappedWildcard(t *testing.T) {
 		t.Fatalf("wildcard name: %x", mem[40:68])
 	}
 	check(sysListen, [6]uint64{3, 8}, 0)
+	mem[104], mem[108] = 1, 4
+	check(sysSetsockopt, [6]uint64{3, 6, 1, 104, 4}, 0)
+	check(sysSetsockopt, [6]uint64{3, 1, 9, 104, 4}, 0)
 	conn := client.connect(server.ip, 8383, 4356, nil)
 	if conn == nil {
 		t.Fatal("private connection failed")
 	}
 	defer conn.Close()
 	check(sysAccept, [6]uint64{3, 40, 32}, 4)
+	check(sysGetsockopt, [6]uint64{4, 6, 1, 112, 108}, 0)
+	check(sysGetsockopt, [6]uint64{4, 1, 9, 116, 108}, 0)
+	if mem[112] != 1 || mem[116] != 1 {
+		t.Fatal("accepted stream lost listener options")
+	}
 	if mem[32] != 28 || mem[40] != afInet6 || binary.BigEndian.Uint16(mem[42:]) != 4356 ||
 		binary.BigEndian.Uint16(mem[58:]) != 0xffff || binary.BigEndian.Uint32(mem[60:]) != client.ip {
 		t.Fatalf("mapped peer: %x", mem[40:68])

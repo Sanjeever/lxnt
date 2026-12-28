@@ -6,6 +6,12 @@
 
 ## 从这里接续
 
+[Windows 在 `5023852` 上](https://github.com/Sanjeever/lxnt/actions/runs/52247045983)的 GET / 返回 200，POST / 返回 303，随后打开 PostgreSQL 查询表单时返回 403。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52247042778) 通过。Linux Docker 已完成事务、重启读回和清理。登录重定向成功后仍需验证数据库连接。
+
+本机用已初始化的卷副本重放时，来宾 root 无法搜索属主为 999:0、权限为 0700 的目录。`a885fd8` 支持目录搜索后，find 以目录描述符 5 和 AT_SYMLINK_NOFOLLOW 调用 newfstatat，返回 ENOSYS。`48bd18b` 后，find 以描述符 5 和标志 0xb0900 调用 openat，返回 ENOSYS。
+
+诊断时用 gosu postgres 运行入口脚本，数据库就绪。Adminer 复现了 403，正文报告 TCP_NODELAY 设置失败。逐次跟踪又到达 SO_KEEPALIVE、SO_ERROR 及带 MSG_NOSIGNAL 的 8 字节 sendto。另一次较慢的重放中，子进程 21 停在 `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`，随后连接被拒绝。支持 MINSS 并修复私有网络流后，PostgreSQL 收到 8 字节并回复 1 字节。双方又交换多次数据，随后 SQL 页面请求遇到 EOF，PHP 停在 `unsupported instruction at 0x7ffff6774517: POP [RSP+Reg(0)]`。
+
 [`5bef079` 的对照](https://github.com/Sanjeever/lxnt/actions/runs/52244960336)复现了 [Windows 超时](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296)。PostgreSQL 完成卷初始化并以 PID 1 启动。PHP 接受首次回环连接，客户端报 `Adminer HTTP 0 Operation timed out after 15002 milliseconds with 0 bytes received`。Linux Docker 已通过重启读回和清理。Windows 登录、事务、重启读回和清理仍待验收。
 
 本机 Windows 使用固定摘要的 Adminer 镜像单独运行两次，客户端均未请求压缩，并将诊断等待时间延长到 15 秒以上。两次从接受连接到响应均约 41 秒。原始命令返回 HTTP 200，正文为 2517 字节错误页。另一次跟踪显示，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后，返回 5753 字节登录页，包含令牌。此前请求压缩时客户端报告 gzip 解码错误。上述诊断均不计入验收。

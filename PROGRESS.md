@@ -6,6 +6,12 @@
 
 ## Resume here
 
+[Windows at `5023852`](https://github.com/Sanjeever/lxnt/actions/runs/52247045983) returned 200 on GET / and 303 on POST /, then 403 when opening the PostgreSQL query form. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52247042778) passed. Linux Docker completed the transaction, restart readback and cleanup. The login redirect alone leaves the database connection unverified.
+
+On a copy of an initialized volume, guest root could not search the 0700 directory owned by 999:0. After directory search at `a885fd8`, find reported ENOSYS for newfstatat with directory fd 5 and AT_SYMLINK_NOFOLLOW. After `48bd18b`, find reached openat with fd 5 and flags 0xb0900, which returned ENOSYS.
+
+Running the entrypoint through gosu postgres for diagnosis reached database readiness. Adminer reproduced the 403 and reported a failure setting TCP_NODELAY. Successive traces reached SO_KEEPALIVE, SO_ERROR and an eight-byte sendto with MSG_NOSIGNAL. In a slower replay the connection was refused after child 21 stopped at `unsupported prefix at 0x5555004a60f8: MINSS X4, X1`. With MINSS and the private stream changes, PostgreSQL received the eight bytes and sent one byte back. More exchanges followed before the SQL page ended with EOF and PHP stopped at `unsupported instruction at 0x7ffff6774517: POP [RSP+Reg(0)]`.
+
 [The comparison at `5bef079`](https://github.com/Sanjeever/lxnt/actions/runs/52244960336) reproduced the [Windows timeout](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296). PostgreSQL initialized the volume and started as PID 1. PHP accepted the first loopback connection. The client reported `Adminer HTTP 0 Operation timed out after 15002 milliseconds with 0 bytes received`. Linux Docker passed through restart readback and cleanup. Windows login, transaction, restart readback and teardown remain open.
 
 In two isolated Windows runs of the pinned Adminer image, the local client requested no compression and waited beyond 15 seconds. Both took about 41 seconds from accept to response. The original command returned HTTP 200 with a 2517-byte error page. A separate trace showed mmap of 65536 anonymous bytes with protection 7 and flags 0x22 returning EINVAL. PCRE JIT warnings sent headers early, session_start failed and Adminer reported an undefined SID constant. Adding `-d pcre.jit=0` for diagnosis returned a 5753-byte login page with a token. An earlier client requesting compression reported a gzip decoding error. These diagnostics cannot establish a pass.

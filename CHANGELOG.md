@@ -6,6 +6,12 @@
 
 ### Added
 
+- Set TCP_NODELAY and SO_KEEPALIVE before connecting. Private network streams also support SO_ERROR and MSG_NOSIGNAL.
+
+- Execute MINSS on scalar single-precision values in a register or memory.
+
+- Let guest root list and search restored volume directories. Query entries relative to an open directory with `newfstatat`. Renaming a guest file requires write access to both parent directories.
+
 - Resize writable guest files with `ftruncate` so PHP can save file-backed sessions.
 
 - Let the interpreter run guest code generated in private anonymous mappings, including PCRE JIT code. Host pages remain non-executable.

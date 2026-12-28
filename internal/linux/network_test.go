@@ -102,6 +102,69 @@ func TestPrivatePollAndReadv(t *testing.T) {
 	}
 }
 
+func TestPrivateSocketError(t *testing.T) {
+	t.Run("getsockopt", func(t *testing.T) { checkPrivateReset(t, false) })
+	t.Run("read", func(t *testing.T) { checkPrivateReset(t, true) })
+}
+
+func checkPrivateReset(t *testing.T, read bool) {
+	n := new(Network)
+	server := n.Attach()
+	l, err := server.listen(5432, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	mem := make(data, 32)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.Ingress = n.Attach().Ingress()
+	defer task.CloseDescriptors()
+	mem[0] = afInet
+	binary.BigEndian.PutUint16(mem[2:], 5432)
+	binary.BigEndian.PutUint32(mem[4:], server.ip)
+	if task.socket(afInet, sockStream|sockNonblock, 0) != 3 || task.connect(task.fds[3].openFile, 0, 16) != 0 {
+		t.Fatal("connect")
+	}
+	check := func(want uint32) {
+		t.Helper()
+		mem[16], mem[20] = 255, 4
+		got, err := task.handleSocket(call{sysGetsockopt, [6]uint64{3, solSocket, soError, 16, 20}})
+		if err != nil || got != 0 || binary.LittleEndian.Uint32(mem[16:]) != want || mem[20] != 4 {
+			t.Fatalf("SO_ERROR: %d %v, %x want %d", got, err, mem[16:20], want)
+		}
+	}
+	check(0)
+	peer, _, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := [6]uint64{3, 0, 8, 0x4000}
+	if n, err := task.sendto(3, send); n != 8 || err != nil {
+		t.Fatalf("MSG_NOSIGNAL: %d %v", n, err)
+	}
+	var first [1]byte
+	if _, err := io.ReadFull(peer, first[:]); err != nil || first[0] != afInet || peer.Close() != nil {
+		t.Fatal("close peer with unread data")
+	}
+	if task.fds[3].stream.events(0)&pollErr == 0 {
+		t.Fatal("missing reset")
+	}
+	if read {
+		if n, err := task.read(3, 24, 1); n != econnreset || err != nil {
+			t.Fatalf("read reset: %d %v", n, err)
+		}
+	} else {
+		check(104)
+	}
+	check(0)
+	if task.fds[3].stream.events(0)&pollErr != 0 {
+		t.Fatal("reset still pending")
+	}
+	if n, err := task.sendto(3, send); n != epipe || err != nil || task.inbox != nil {
+		t.Fatalf("send after close: %d %v", n, err)
+	}
+}
+
 func TestPrivateHosts(t *testing.T) {
 	image := []File{{Name: "etc", Directory: true}, {Name: "etc/hosts", Data: []byte("old")}}
 	files, err := MountHosts(image, "10.0.0.1 web\n")

@@ -2,6 +2,8 @@ package linux
 
 import (
 	"encoding/binary"
+	"errors"
+	"io"
 	"slices"
 )
 
@@ -12,6 +14,7 @@ const (
 	sockStream    = 1
 	sockDgram     = 2
 	ipprotoTCP    = 6
+	tcpNoDelay    = 1
 	ipprotoUDP    = 17
 	sockNonblock  = nonblockFlag
 	sockCloexec   = cloexecFlag
@@ -19,6 +22,7 @@ const (
 	soReuseAddr   = 2
 	soType        = 3
 	soError       = 4
+	soKeepAlive   = 9
 	soAcceptConn  = 30
 	soProtocol    = 38
 	soDomain      = 39
@@ -38,6 +42,8 @@ type tcpStream struct {
 	unix      *unixSocket  // 非空时使用来宾 Unix 域地址
 	mapped    bool         // IPv6 通配监听及其接受的 IPv4 映射连接
 	reuseAddr bool         // SO_REUSEADDR 开关
+	noDelay   bool         // TCP_NODELAY 在连接前即可设置，重复描述符共享
+	keepAlive bool         // SO_KEEPALIVE 由监听端传给新接收的连接
 	wildcard  bool         // 绑定来宾通配地址
 	port      uint16       // 本地来宾端口
 	refs      int          // 当前端点的描述符引用数
@@ -294,10 +300,13 @@ func (t *Task) socketCall(c call) int64 {
 	}
 	switch option {
 	case soError:
-		if s.unix == nil {
+		if stream, ok := s.host.(*privateStream); ok {
+			if stream.pendingReset(true) {
+				binary.LittleEndian.PutUint32(b[:], -econnreset)
+			}
+		} else if s.unix == nil {
 			return enosys
-		}
-		if s.rx != nil && s.rx.reset {
+		} else if s.rx != nil && s.rx.reset {
 			binary.LittleEndian.PutUint32(b[:], -econnreset)
 			s.rx.reset = false
 		}
@@ -332,7 +341,8 @@ func (t *Task) sendto(fd uint32, args [6]uint64) (int64, error) {
 	const msgNoSignal = 0x4000
 	s := t.fds[fd].stream
 	flags := uint32(args[3])
-	if args[4] != 0 || flags != 0 && (s.unix == nil || flags != msgNoSignal) {
+	_, private := s.host.(*privateStream)
+	if args[4] != 0 || flags != 0 && (flags != msgNoSignal || s.unix == nil && !private) {
 		return enosys, nil
 	}
 	if s.tx == nil && s.host == nil {
@@ -341,7 +351,11 @@ func (t *Task) sendto(fd uint32, args [6]uint64) (int64, error) {
 	if p := s.tx; p != nil && (p.writers == 0 || p.readers == 0) && (flags == msgNoSignal || t.actions[sigPipe-1].handler == 1) {
 		return epipe, nil
 	}
-	return t.write(fd, args[1], args[2])
+	n, err := t.write(fd, args[1], args[2])
+	if private && (flags == msgNoSignal || t.actions[sigPipe-1].handler == 1) && errors.Is(err, io.ErrClosedPipe) {
+		return epipe, nil
+	}
+	return n, err
 }
 
 func (s *tcpStream) peerAddress() uint32 {

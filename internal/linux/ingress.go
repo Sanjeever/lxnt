@@ -25,6 +25,7 @@ type Client interface {
 	Ready() bool
 	CloseWrite() error
 	SetNoDelay(bool) error
+	SetKeepAlive(bool) error
 }
 
 func (t *Task) handleSocket(c call) (int64, error) {
@@ -62,24 +63,54 @@ func (t *Task) handleSocket(c call) (int64, error) {
 			if err != nil {
 				return 0, fmt.Errorf("accept on guest port %d: %w", s.port, err)
 			}
-			s.queue = append(s.queue, &tcpStream{port: s.port, peer: peer, host: conn, reuseAddr: s.reuseAddr, mapped: s.mapped})
+			if err := conn.SetNoDelay(s.noDelay); err != nil {
+				conn.Close()
+				return 0, err
+			}
+			if err := conn.SetKeepAlive(s.keepAlive); err != nil {
+				conn.Close()
+				return 0, err
+			}
+			s.queue = append(s.queue, &tcpStream{port: s.port, peer: peer, host: conn, reuseAddr: s.reuseAddr, noDelay: s.noDelay, keepAlive: s.keepAlive, mapped: s.mapped})
 			t.pending++
 		}
 	case sysShutdown:
 		if s.host != nil && uint32(c.args[1]) == 1 {
 			return 0, s.host.CloseWrite()
 		}
-	case sysSetsockopt:
-		if s.host != nil && uint32(c.args[1]) == ipprotoTCP && uint32(c.args[2]) == 1 {
-			if int32(c.args[4]) < 4 {
-				return einval, nil
-			}
-			var raw [4]byte
-			if t.Memory.Read(c.args[3], raw[:]) != nil {
-				return efault, nil
-			}
-			return 0, s.host.SetNoDelay(raw != [4]byte{})
+	case sysSetsockopt, sysGetsockopt:
+		level, option := uint32(c.args[1]), uint32(c.args[2])
+		var flag *bool
+		var apply func(Client, bool) error
+		switch {
+		case level == ipprotoTCP && option == tcpNoDelay:
+			flag, apply = &s.noDelay, Client.SetNoDelay
+		case level == solSocket && option == soKeepAlive:
+			flag, apply = &s.keepAlive, Client.SetKeepAlive
+		default:
+			return t.socketCall(c), nil
 		}
+		var raw [4]byte
+		if c.number == sysGetsockopt {
+			if *flag {
+				raw[0] = 1
+			}
+			return t.socketResult(c.args[3], c.args[4], raw[:], false), nil
+		}
+		if int32(c.args[4]) < 4 {
+			return einval, nil
+		}
+		if t.Memory.Read(c.args[3], raw[:]) != nil {
+			return efault, nil
+		}
+		enabled := raw != [4]byte{}
+		if s.host != nil {
+			if err := apply(s.host, enabled); err != nil {
+				return 0, err
+			}
+		}
+		*flag = enabled
+		return 0, nil
 	}
 	return t.socketCall(c), nil
 }
@@ -98,6 +129,9 @@ func (t *Task) readHost(f *openFile, addr, count uint64) (int64, error) {
 		return efault, nil
 	}
 	n, err := conn.Read(t.buf[:size])
+	if err == errPrivateReset {
+		return econnreset, nil
+	}
 	if err != nil && err != io.EOF {
 		return 0, fmt.Errorf("read published connection: %w", err)
 	}
