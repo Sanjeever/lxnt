@@ -6,6 +6,8 @@
 
 ### Added
 
+- Single-threaded guest processes can block in `accept` and `accept4` on shared listeners until a client connects or a signal interrupts the wait.
+
 - Duplicate a guest file descriptor with `dup3`, including the close-on-exec option.
 
 - Remove guest-created files relative to directory descriptors with `unlinkat`.
