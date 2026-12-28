@@ -27,7 +27,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		width = 8
 	case x86asm.PINSRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
-		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
+		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU && inst.Op != x86asm.LDDQU
@@ -149,6 +149,24 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			case a == b:
 				c.flags |= zeroFlag
 			}
+		case x86asm.ROUNDSD:
+			bits := binary.LittleEndian.Uint64(value[:])
+			x := math.Float64frombits(bits)
+			// 位 2 选择默认 MXCSR 的就近取偶。位 3 只影响未模拟的精度异常。
+			mode := inst.Args[2].(x86asm.Imm) & 7
+			switch {
+			case math.IsNaN(x):
+				bits |= 1 << 51
+			case mode == 1:
+				bits = math.Float64bits(math.Floor(x))
+			case mode == 2:
+				bits = math.Float64bits(math.Ceil(x))
+			case mode == 3:
+				bits = math.Float64bits(math.Trunc(x))
+			default:
+				bits = math.Float64bits(math.RoundToEven(x))
+			}
+			binary.LittleEndian.PutUint64(reg[:], bits)
 		case x86asm.SQRTSD:
 			bits := binary.LittleEndian.Uint64(value[:])
 			x := math.Float64frombits(bits)

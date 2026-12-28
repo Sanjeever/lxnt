@@ -65,6 +65,8 @@ Scalar XMM operations also include ADDSD, SUBSD, MULSD, CVTSD2SS, CVTTSS2SI, CVT
 
 MINSS compares the low 32-bit floats and preserves the upper 96 bits of the destination. MINSD and MAXSD compare the low doubles. All three select the second operand on equality or an unordered comparison, preserving its zero sign or NaN payload. SQRTSD preserves negative zero and returns the x86 indefinite quiet NaN for negative numbers. The double-precision instructions leave the upper 64 bits of the destination unchanged.
 
+[ROUNDSD](../test/reference/probes/roundsd.s) rounds the low double to an integral value using the immediate rounding mode or the default MXCSR mode (nearest, ties to even). It preserves the high 64 bits of the destination and quiets signaling NaNs while preserving their sign and payload. The interpreter does not record precision or invalid-operation exceptions.
+
 CVTTPS2DQ truncates four single-precision values toward zero to signed 32-bit integers. As with scalar CVTTSS2SI and CVTTSD2SI, an invalid conversion produces the minimum signed integer for its destination width. Each lane converts independently.
 
 PINSRW replaces one 16-bit word in an XMM register with a word from memory or the low 16 bits of a general-purpose register. PEXTRW copies a word from XMM to memory or zero-extends it into a general-purpose register. Both use the low three bits of the immediate to select the word. MOVUPD transfers all 16 bytes between XMM registers or between a register and memory without requiring alignment.

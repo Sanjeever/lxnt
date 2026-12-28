@@ -24,6 +24,54 @@ func TestPackedSignedWordCompare(t *testing.T) {
 	}
 }
 
+func TestRoundScalarDouble(t *testing.T) {
+	negativeZero := math.Copysign(0, -1)
+	for _, tc := range []struct {
+		input float64
+		mode  byte
+		want  float64
+	}{
+		{-2.5, 0, -2}, {3.5, 0, 4}, {-2.5, 9, -3}, {-2.5, 2, -2}, {2.5, 2, 3},
+		{-3.75, 3, -3}, {2.5, 0xf2, 3}, {2.5, 6, 2}, {3.5, 0xff, 4},
+		{negativeZero, 1, negativeZero}, {-0.5, 0, negativeZero}, {-0.5, 2, negativeZero},
+		{-math.SmallestNonzeroFloat64, 9, -1}, {math.Inf(1), 3, math.Inf(1)},
+		{math.MaxFloat64, 0, math.MaxFloat64},
+		{math.Float64frombits(0xfff0000000000042), 1, math.Float64frombits(0xfff8000000000042)},
+		{math.Float64frombits(0x7ff8000000000043), 2, math.Float64frombits(0x7ff8000000000043)},
+	} {
+		c := New(code{0x66, 0x0f, 0x3a, 0x0b, 0xc0, tc.mode, 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xad7
+		binary.LittleEndian.PutUint64(c.xmm[0][:], math.Float64bits(tc.input))
+		copy(c.xmm[0][8:], "abcdefgh")
+		want := c.xmm[0]
+		binary.LittleEndian.PutUint64(want[:], math.Float64bits(tc.want))
+		if err := c.Run(); err != nil || c.xmm[0] != want || c.flags != 0xad7 {
+			t.Errorf("roundsd(%v, %#x): xmm0=%x want=%x flags=%#x err=%v", tc.input, tc.mode, c.xmm[0], want, c.flags, err)
+		}
+	}
+}
+
+func TestRoundScalarDoubleMemory(t *testing.T) {
+	mem := make(code, 25)
+	copy(mem, code{0x66, 0x0f, 0x3a, 0x0b, 0x0f, 9, 0x0f, 5}) // roundsd xmm1,[rdi],9
+	binary.LittleEndian.PutUint64(mem[17:], math.Float64bits(-0.25))
+	for _, addr := range []uint64{17, 18} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = addr
+		copy(c.xmm[1][:], "0123456789abcdef")
+		want := c.xmm[1]
+		err := c.Run()
+		if addr == 17 {
+			binary.LittleEndian.PutUint64(want[:], math.Float64bits(-1))
+			if err != nil || c.xmm[1] != want {
+				t.Errorf("roundsd: xmm1=%x err=%v", c.xmm[1], err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm[1] != want {
+			t.Errorf("short roundsd: ip=%#x xmm1=%x err=%v", c.IP, c.xmm[1], err)
+		}
+	}
+}
+
 func TestInsertQuadword(t *testing.T) {
 	const source = 0xfedcba9876543210
 	for _, imm := range []byte{0, 1, 0xfe, 0xff} {
