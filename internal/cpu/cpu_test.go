@@ -349,6 +349,19 @@ func TestAddressPrefixLEA(t *testing.T) {
 	}
 }
 
+func TestAddressPrefixRegisterMultiply(t *testing.T) {
+	c := New(code{0x67, 0x49, 0xf7, 0xe6}, 0, 0, 1)
+	c.Regs[RAX], c.Regs[R14] = 3, 1<<63
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 4 || c.Regs[RAX] != 1<<63 || c.Regs[RDX] != 1 ||
+		c.flags&(1|overflowFlag) != 1|overflowFlag {
+		t.Fatalf("addr32 mul r14: rdx:rax=%x:%x flags=%x %v", c.Regs[RDX], c.Regs[RAX], c.flags, err)
+	}
+	c = New(code{0x67, 0x48, 0xf7, 0x20}, 0, 0, 1)
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+		t.Fatalf("unsupported 32-bit memory addressing: %v", err)
+	}
+}
+
 func TestAddressPrefixCall(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})

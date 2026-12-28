@@ -145,8 +145,12 @@ func (c *CPU) runUntil(stop uint64) error {
 			continue
 		}
 		prefix := 0
-		if inst.Op == x86asm.LEA && inst.Prefix[0]&0xff == x86asm.PrefixAddrSize && inst.AddrSize == 32 {
-			prefix++
+		if inst.Prefix[0]&0xff == x86asm.PrefixAddrSize && inst.AddrSize == 32 {
+			// 寄存器 MUL 没有地址操作数，67 前缀不改变乘法宽度。
+			_, reg := inst.Args[0].(x86asm.Reg)
+			if inst.Op == x86asm.LEA || inst.Op == x86asm.MUL && reg {
+				prefix++
+			}
 		}
 		// ELF TLS 重定位序列用 66 填充指令。REX.W 仍选择 64 位 LEA 和近调用。
 		_, direct := inst.Args[0].(x86asm.Rel)

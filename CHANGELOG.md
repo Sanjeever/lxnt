@@ -298,6 +298,8 @@
 
 ### Fixed
 
+- Accept the address-size prefix on unsigned register multiplication.
+
 - Ignore unused x86-64 flag bits 2–5 in `open` and `openat` so exclusive file creation with these bits no longer returns EINVAL.
 
 - Execute the LZCNT encoding as BSR when the virtual CPU lacks LZCNT.

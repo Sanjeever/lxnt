@@ -43,6 +43,16 @@ _start:
     jne fail
     cmpq $0x42, pair(%rip)
     jne fail
+    mov $3, %eax
+    movabs $0x8000000000000000, %r14
+    .byte 0x67
+    mul %r14
+    jnc fail
+    jno fail
+    cmp $1, %rdx
+    jne fail
+    cmp %r14, %rax
+    jne fail
     fld1
     fldz
     fcmove %st(1), %st
