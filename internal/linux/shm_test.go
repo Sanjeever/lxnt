@@ -35,7 +35,8 @@ func TestSharedFileMapping(t *testing.T) {
 		task.seek(4, 0, io.SeekEnd) != 4097 {
 		t.Fatal("file and page must share bytes without extending EOF")
 	}
-	if task.open(path, 0x201, 0) >= 0 || task.pwrite(3, path, 1, 4097) >= 0 || task.fallocate(3, 0, 0, 4098) >= 0 {
+	if task.open(path, 0x201, 0) >= 0 || task.pwrite(3, path, 1, 4097) >= 0 || task.fallocate(3, 0, 0, 4098) >= 0 ||
+		task.ftruncate(3, 0) != enosys || task.ftruncate(3, 4098) != enosys || task.ftruncate(3, 4097) != 0 {
 		t.Fatal("resized mapped file")
 	}
 	var child *Task

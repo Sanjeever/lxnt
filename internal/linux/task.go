@@ -69,6 +69,7 @@ const (
 	sysFcntl         = 72
 	sysFsync         = 74
 	sysFdatasync     = 75
+	sysFtruncate     = 77
 	sysGetcwd        = 79
 	sysChdir         = 80
 	sysFchdir        = 81
@@ -567,6 +568,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysFsync, sysFdatasync:
 		complete(r, t.syncFile(uint32(c.args[0])))
+	case sysFtruncate:
+		complete(r, t.ftruncate(uint32(c.args[0]), int64(c.args[1])))
 	case sysFallocate:
 		complete(r, t.fallocate(uint32(c.args[0]), uint32(c.args[1]), int64(c.args[2]), int64(c.args[3])))
 	case sysIoctl:

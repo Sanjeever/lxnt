@@ -446,6 +446,51 @@ func TestWritableFileBudget(t *testing.T) {
 	}
 }
 
+func TestFtruncate(t *testing.T) {
+	task := NewTask(data("session\x00image\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "image", Data: []byte("original")}})
+	call := func(fd uint64, size int64) int64 {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 77, cpu.RDI: fd, cpu.RSI: uint64(size)}
+		if _, exit, err := task.Handle(&r); exit || err != nil {
+			t.Fatalf("ftruncate: exit=%v err=%v", exit, err)
+		}
+		return int64(r[cpu.RAX])
+	}
+	if task.open(0, 0x42, 0600) != 3 || task.open(0, 0, 0) != 4 || task.open(8, 0, 0) != 5 || task.dup2(3, 6) != 6 {
+		t.Fatal("open session")
+	}
+	if n, err := task.write(3, 0, 7); n != 7 || err != nil {
+		t.Fatalf("write session: %d %v", n, err)
+	}
+	task.FilesChanged = false
+	if got := call(6, 2); got != 0 {
+		t.Fatalf("shrink via dup: %d", got)
+	}
+	if !task.FilesChanged || task.written != 2 || task.seek(3, 0, io.SeekCurrent) != 7 || task.seek(4, 0, io.SeekEnd) != 2 {
+		t.Fatal("size, accounting or offset after shrink")
+	}
+	task.FilesChanged = false
+	if call(7, 0) != ebadf || call(7, -1) != einval || call(1, 0) != einval || call(3, -1) != einval ||
+		call(4, 0) != einval || call(5, 0) != einval || call(3, 1<<63-1) != enospc || call(3, 2) != 0 {
+		t.Fatal("invalid or unchanged size")
+	}
+	if task.FilesChanged || task.written != 2 || string(task.Files[0].Data) != "original" || string(task.Files[1].Data) != "se" {
+		t.Fatal("failed truncate modified data or quota")
+	}
+	if call(3, 5) != 0 || !task.FilesChanged || task.written != 5 || string(task.Files[1].Data) != "se\x00\x00\x00" ||
+		task.seek(6, 0, io.SeekCurrent) != 7 || task.seek(4, 0, io.SeekCurrent) != 2 {
+		t.Fatal("zero extension or offset")
+	}
+	if call(3, 0) != 0 || task.written != 0 || task.seek(4, 0, io.SeekEnd) != 0 || task.pwrite(3, 0, 7, 0) != 7 {
+		t.Fatal("truncate and rewrite")
+	}
+	if task.unlink(0) != 0 || call(6, 1) != 0 || task.written != 1 || task.close(3) != 0 ||
+		task.close(4) != 0 || task.close(6) != 0 || task.written != 0 {
+		t.Fatal("unlinked file quota")
+	}
+}
+
 func TestFallocate(t *testing.T) {
 	task := NewTask(data("dev/shm/a\x00out\x00"), io.Discard, io.Discard)
 	task.LoadFiles([]File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}})
@@ -488,6 +533,10 @@ func TestSharedMemoryFiles(t *testing.T) {
 	}
 	if task.open(0, 0x42, 0600) != 3 || task.open(10, 0x42, 0600) != 4 || task.open(20, 0x42, 0600) != 5 {
 		t.Fatal("create files")
+	}
+	if task.ftruncate(3, 1) != 0 || task.shmWritten != 4096 || task.ftruncate(4, 1) != enospc ||
+		task.ftruncate(3, 0) != 0 || task.shmWritten != 0 || task.written != 0 {
+		t.Fatal("truncate shared memory quota")
 	}
 	if task.pwrite(3, 0, 1, 0) != 1 || task.pwrite(4, 0, 1, 0) != enospc || task.pwrite(5, 0, 1, 0) != 1 {
 		t.Fatal("shared memory must charge whole pages independently of regular files")

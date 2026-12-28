@@ -527,6 +527,24 @@ func (t *Task) positionedFile(fd uint32, offset uint64) (*openFile, int64) {
 	}
 }
 
+func (t *Task) ftruncate(fd uint32, length int64) int64 {
+	if length < 0 {
+		return einval
+	}
+	switch t.descriptor(fd) {
+	case closedFD:
+		return ebadf
+	case fileFD:
+	default:
+		return einval
+	}
+	entry := t.fds[fd]
+	if entry.flags&3 == 0 || !t.Files[entry.node-1].Created {
+		return einval
+	}
+	return t.resizeFile(entry.node, length)
+}
+
 func (t *Task) fallocate(fd, mode uint32, offset, length int64) int64 {
 	if t.descriptor(fd) == closedFD {
 		return ebadf
@@ -552,6 +570,14 @@ func (t *Task) fallocate(fd, mode uint32, offset, length int64) int64 {
 	if end < 0 {
 		return -27 // EFBIG
 	}
+	return t.resizeFile(entry.node, max(end, int64(len(f.Data))))
+}
+
+func (t *Task) resizeFile(node uint16, end int64) int64 {
+	f := &t.Files[node-1]
+	if end == int64(len(f.Data)) {
+		return 0
+	}
 	// 来宾文件没有稀疏区间，已有数据都已计入配额。
 	if f.shm {
 		t.reapMappedFiles()
@@ -561,14 +587,17 @@ func (t *Task) fallocate(fd, mode uint32, offset, length int64) int64 {
 	if end > int64(before+limit-*used) {
 		return enospc
 	}
-	if growth := int(end) - len(f.Data); growth > 0 {
-		if t.fileMapped(entry.node) {
-			return enosys
-		}
-		f.Data = append(f.Data, make([]byte, growth)...)
-		*used += f.charge() - before
-		t.FilesChanged = t.FilesChanged || f.Name != ""
+	if t.fileMapped(node) {
+		return enosys
 	}
+	if growth := int(end) - len(f.Data); growth > 0 {
+		f.Data = append(f.Data, make([]byte, growth)...)
+	} else {
+		// 释放截掉的存储，避免共享映射读到新文件末尾之后的旧字节。
+		f.Data = append([]byte(nil), f.Data[:end]...)
+	}
+	*used += f.charge() - before
+	t.FilesChanged = t.FilesChanged || f.Name != ""
 	return 0
 }
 
