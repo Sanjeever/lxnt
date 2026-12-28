@@ -3,10 +3,13 @@ package cpu
 import (
 	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"math/bits"
 
 	"golang.org/x/arch/x86/x86asm"
 )
+
+var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
 // LEA 只计算偏移量，实际访问内存时再加段基址。
 func (c *CPU) address(m x86asm.Mem, next uint64) uint64 {
@@ -174,6 +177,14 @@ func (c *CPU) operate(inst *x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
+	case x86asm.CRC32:
+		width := inst.MemBytes
+		if src, ok := c.register(inst.Args[1]); ok {
+			width = bits.Len64(src.mask) / 8
+			binary.LittleEndian.PutUint64(c.scalar[:], value)
+		}
+		// 内存源已由 readOperand 读入 scalar。指令直接使用未取反的 CRC-32C 累加值。
+		dst.write(uint64(^crc32.Update(^uint32(dst.read()), castagnoli, c.scalar[:width])))
 	case x86asm.POPCNT:
 		c.flags &^= ahFlags | overflowFlag
 		if value == 0 {

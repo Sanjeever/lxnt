@@ -186,8 +186,8 @@ func (c *CPU) runUntil(stop uint64) error {
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
 			prefix++
 		}
-		// 16 位操作数前缀既可位于 F3 之前，也可位于其后。
-		if (inst.Op == x86asm.POPCNT || inst.Op == x86asm.LZCNT) && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
+		// 16 位操作数前缀既可位于 F2/F3 之前，也可位于其后。
+		if (inst.Op == x86asm.POPCNT || inst.Op == x86asm.LZCNT || inst.Op == x86asm.CRC32) && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			prefix++
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
@@ -211,7 +211,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		} else if inst.Prefix[prefix]&0xff == x86asm.PrefixREPN {
 			switch inst.Op {
-			case x86asm.MOVDDUP, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
+			case x86asm.CRC32, x86asm.MOVDDUP, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
 				x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.PSHUFLW, x86asm.LDDQU:
 				prefix++
 			}
@@ -232,7 +232,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
-			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT, x86asm.POPCNT, x86asm.BSR,
+			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT, x86asm.POPCNT, x86asm.BSR, x86asm.CRC32,
 				x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
 				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV,
@@ -531,7 +531,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
-			x86asm.BSF, x86asm.BSR, x86asm.POPCNT, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B:
+			x86asm.BSF, x86asm.BSR, x86asm.POPCNT, x86asm.CRC32, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B:
 			if err := c.executeData(&inst, next); err != nil {
 				return err
 			}
