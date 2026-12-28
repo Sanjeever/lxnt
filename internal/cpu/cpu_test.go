@@ -411,6 +411,18 @@ func TestAddressPrefixRegisterShift(t *testing.T) {
 	}
 }
 
+func TestAddressPaddingOnVectorRegisters(t *testing.T) {
+	c := New(code{0x67, 0x67, 0x66, 0x0f, 0x6f, 0xd1, 0x0f, 5}, 0, 0, 2)
+	copy(c.xmm[1][:], "0123456789abcdef")
+	if err := c.Run(); err != nil || c.IP != 8 || c.xmm[2] != c.xmm[1] || c.flags != 0x202 {
+		t.Fatalf("padded MOVDQA: ip=%x result=%x err=%v", c.IP, c.xmm[2], err)
+	}
+	c = New(code{0x67, 0x67, 0x66, 0x0f, 0x6f, 0x11}, 0, 0, 1)
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix") || c.IP != 0 {
+		t.Fatalf("accepted 32-bit memory source: %v", err)
+	}
+}
+
 func TestAddressPrefixCall(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{0x67, 0xe8, 2, 0, 0, 0, 0x0f, 5, 0xf3, 0xc3})

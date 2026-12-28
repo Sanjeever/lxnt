@@ -82,6 +82,10 @@ _start:
     fcmove %st(1), %st
     faddp %st, %st(1)
     movaps one(%rip), %xmm3
+    .byte 0x67, 0x67
+    movdqa %xmm3, %xmm2
+    pxor %xmm3, %xmm3
+    movdqa %xmm2, %xmm3
     addps %xmm3, %xmm3
     movapd two(%rip), %xmm4
     mulpd %xmm4, %xmm4

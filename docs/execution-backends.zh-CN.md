@@ -49,7 +49,7 @@ MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/
 
 解释器支持被 REX.W 覆盖的操作数长度前缀，包括 64 位算术、MOV、LEA 和直接 CALL。计算 RIP 相对地址和返回地址时均计入前缀字节。
 
-LEA 也支持地址长度前缀。基址、变址乘以比例因子和位移相加后按 32 位回绕，写入 64 位目标时零扩展。相同前缀用于 MUL 和 SHR 等寄存器运算时，操作数宽度保持不变。
+LEA 也支持地址长度前缀。基址、变址乘以比例因子和位移相加后按 32 位回绕，写入 64 位目标时零扩展。MUL、SHR 和 MOVDQA 等寄存器运算即使带有多个地址长度前缀，操作数宽度也保持不变。
 
 PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd) 和 [MOVHPD](https://www.felixcloutier.com/x86/movhpd)。解释器在内存与 XMM 寄存器指定的半部之间传送 8 字节，加载时保留另一半。PSUBB 逐字节独立相减，结果按 8 位回绕。
 

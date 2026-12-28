@@ -149,12 +149,14 @@ func (c *CPU) runUntil(stop uint64) error {
 			// 纯寄存器和立即数运算没有地址操作数，67 前缀不改变操作数宽度。
 			_, reg := inst.Args[0].(x86asm.Reg)
 			if inst.Op == x86asm.LEA || reg && inst.MemBytes == 0 {
-				prefix++
+				for inst.Prefix[prefix]&0xff == x86asm.PrefixAddrSize {
+					prefix++
+				}
 			}
 		}
 		// REX.W 优先于填充用的 66 前缀。地址计算仍计入全部前缀字节。
-		if inst.DataSize == 64 && inst.Prefix[0]&0xff == x86asm.PrefixDataSize {
-			i := 0
+		if inst.DataSize == 64 && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
+			i := prefix
 			for inst.Prefix[i]&0xff == x86asm.PrefixDataSize && inst.Prefix[i]&x86asm.PrefixIgnored != 0 {
 				i++
 			}

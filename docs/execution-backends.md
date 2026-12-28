@@ -49,7 +49,7 @@ Packed integer operations include PAND, PANDN, POR, PADDB, PADDD, PSUBD, PSUBQ, 
 
 The interpreter accepts operand-size prefixes overridden by REX.W, including those on 64-bit arithmetic, MOV, LEA and direct CALL. Both RIP-relative addressing and the return address include the prefix bytes.
 
-LEA also accepts the address-size override. Base, scaled index and displacement wrap at 32 bits before a 64-bit destination receives the zero-extended result. On register operations such as MUL and SHR, the same prefix leaves the operand width unchanged.
+LEA also accepts the address-size override. Base, scaled index and displacement wrap at 32 bits before a 64-bit destination receives the zero-extended result. On register operations such as MUL, SHR and MOVDQA, even repeated address-size prefixes leave the operand width unchanged.
 
 The dynamic loader in the PostgreSQL image uses [MOVLPD](https://www.felixcloutier.com/x86/movlpd) and [MOVHPD](https://www.felixcloutier.com/x86/movhpd). The interpreter transfers eight bytes between memory and the selected half of an XMM register, preserving the other half on loads. PSUBB subtracts each byte independently with wraparound.
 
