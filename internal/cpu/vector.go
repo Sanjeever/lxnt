@@ -27,7 +27,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		width = 8
 	case x86asm.PINSRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
-		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
+		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVDDUP, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU && inst.Op != x86asm.LDDQU
@@ -111,6 +111,9 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			copy(reg[8:], value[:8])
 		case x86asm.MOVLPD, x86asm.MOVHLPS:
 			copy(reg[:8], value[:8])
+		case x86asm.MOVDDUP:
+			copy(reg[:8], value[:8])
+			copy(reg[8:], value[:8])
 		case x86asm.CVTSI2SD, x86asm.CVTSI2SS:
 			n := int64(binary.LittleEndian.Uint64(value[:]))
 			if width == 4 {

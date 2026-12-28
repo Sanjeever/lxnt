@@ -232,6 +232,41 @@ func TestMoveHighPackedDouble(t *testing.T) {
 	}
 }
 
+func TestMoveDuplicateDouble(t *testing.T) {
+	for _, src := range []byte{1, 2} {
+		c := New(code{0xf2, 0x0f, 0x12, 0xc8 | src, 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xad7
+		copy(c.xmm[src][:], "0123456789abcdef")
+		// 信号 NaN 必须按位复制。
+		binary.LittleEndian.PutUint64(c.xmm[src][:], 0xfff0000000000042)
+		want := c.xmm
+		binary.LittleEndian.PutUint64(want[1][:], 0xfff0000000000042)
+		binary.LittleEndian.PutUint64(want[1][8:], 0xfff0000000000042)
+		if err := c.Run(); err != nil || c.xmm != want || c.flags != 0xad7 {
+			t.Errorf("movddup xmm1,xmm%d: %x flags=%#x err=%v", src, c.xmm[1], c.flags, err)
+		}
+	}
+}
+
+func TestMoveDuplicateDoubleMemory(t *testing.T) {
+	mem := make(code, 25)
+	copy(mem, code{0xf2, 0x0f, 0x12, 0x0f, 0x0f, 5}) // movddup xmm1,[rdi]
+	copy(mem[17:], "abcdefgh")
+	for _, addr := range []uint64{17, 18} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = addr
+		copy(c.xmm[1][:], "0123456789abcdef")
+		err := c.Run()
+		if addr == 17 {
+			if err != nil || string(c.xmm[1][:]) != "abcdefghabcdefgh" {
+				t.Errorf("movddup: %x %v", c.xmm[1], err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[1][:]) != "0123456789abcdef" {
+			t.Errorf("short movddup: ip=%#x xmm1=%x err=%v", c.IP, c.xmm[1], err)
+		}
+	}
+}
+
 func TestMoveHighToLow(t *testing.T) {
 	for _, modRM := range []byte{0xf3, 0xf6} {
 		c := New(code{0x0f, 0x12, modRM, 0x0f, 5}, 0, 0, 2)
