@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+In pull sessions, the pipe owner can set `--threads <count>` after the optional `--forks` and before memory options. The limit is 1–24 live guest threads per process, including the initial thread. The default is 16. Threads share the process's memory budget and use separate interpreter registers, TLS and signal state. The interpreter schedules them serially. Increasing this limit does not raise the process or instruction budgets.
+
 In pull sessions, place `--allow-image-search` after the optional `--large-images` and before environment or mount options to let guest UID 0 list and traverse directories in authorized images. This exposes names and metadata below private directories to guest root. File access, directory writes and host paths retain their existing checks. Dropping UID 0 removes this permission. Docker clients cannot enable it.
 
 With an authorized `--forward`, a guest can bind the IPv6 wildcard `[::]` on the selected TCP port. LXNT presents incoming IPv4 peers as IPv4-mapped IPv6 addresses. The host listener remains on 127.0.0.1. No host IPv6 or UDP socket is opened.

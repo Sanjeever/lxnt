@@ -37,7 +37,15 @@ type thread struct {
 	savedMask     uint64         // 进入 rt_sigsuspend 前的掩码
 }
 
-const maxThreads = 16
+const MaxThreads = 24
+
+func (t *Task) SetThreadLimit(limit int) error {
+	if limit < 1 || limit > MaxThreads {
+		return fmt.Errorf("thread limit must be between 1 and %d", MaxThreads)
+	}
+	t.threadLimit = limit
+	return nil
+}
 
 const (
 	childClearTID = 0x200000
@@ -52,10 +60,10 @@ func (t *Task) ThreadExited() bool { return t.exited }
 
 func (t *Task) clone(args [6]uint64) int64 {
 	const (
-		shared        = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 // VM、FS、FILES、SIGHAND、THREAD、SYSVSEM
-		setTLS        = 0x80000
-		parentSetTID  = 0x100000
-		detached      = 0x400000
+		shared       = 0x100 | 0x200 | 0x400 | 0x800 | 0x10000 | 0x40000 // VM、FS、FILES、SIGHAND、THREAD、SYSVSEM
+		setTLS       = 0x80000
+		parentSetTID = 0x100000
+		detached     = 0x400000
 	)
 	flags, stack, parent, child, tls := args[0], args[1], args[2], args[3], args[4]
 	if t.SpawnThread == nil || flags&^(detached|parentSetTID|childClearTID) != shared|setTLS {
@@ -64,7 +72,7 @@ func (t *Task) clone(args [6]uint64) int64 {
 	if stack == 0 || stack >= 1<<47 || tls >= 1<<47-4096 {
 		return eperm
 	}
-	if len(t.threads) >= maxThreads {
+	if max(1, len(t.threads)) >= t.threadLimit {
 		return eagain
 	}
 	id := t.lastID + 1

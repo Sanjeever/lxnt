@@ -9,6 +9,37 @@ import (
 	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
+func TestThreadLimit(t *testing.T) {
+	for _, limit := range []int{0, 1, 18, 24} {
+		task := NewTask(make(data, 128), io.Discard, io.Discard)
+		task.SpawnThread = func(int32, uint64, uint64) {}
+		if limit != 0 {
+			if err := task.SetThreadLimit(limit); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			limit = 16
+		}
+		args := [6]uint64{0xd0f00, 120}
+		for id := 2; id <= limit; id++ {
+			if got := task.clone(args); got != int64(id) {
+				t.Fatalf("thread %d of %d: %d", id, limit, got)
+			}
+		}
+		if task.clone(args) != eagain || task.lastID != int32(limit) {
+			t.Fatalf("exceeded limit %d", limit)
+		}
+		if limit > 1 {
+			if id, err := task.NextThread(); err != nil || id != 2 || task.exitThread() != nil {
+				t.Fatalf("exit worker: %d %v", id, err)
+			}
+			if _, err := task.NextThread(); err != nil || task.clone(args) != int64(limit+1) {
+				t.Fatalf("failed to reuse thread slot: %v", err)
+			}
+		}
+	}
+}
+
 func TestThreadCredentials(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})

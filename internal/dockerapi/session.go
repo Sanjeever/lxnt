@@ -24,6 +24,7 @@ type session struct {
 	dynamicMiB   int                        // 管道启动者设置的来宾动态内存预算
 	writableMiB  int                        // 管道启动者设置的可写文件预算
 	forks        int32                      // 启动者授权的累计 fork 上限
+	threads      int                        // 启动者授权的每进程存活线程上限
 	intelVendor  bool                       // 由管道启动者选择的虚拟 CPU 厂商
 	x86V2        bool                       // 由管道启动者选择的 x86-64-v2 特性位
 	imageSearch  bool                       // 是否允许来宾 UID 0 列出和搜索镜像目录
@@ -338,6 +339,7 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 	resources.IntelVendor = s.intelVendor
 	resources.X86V2 = s.x86V2
 	resources.Forks = s.forks
+	resources.Threads = s.threads
 	resources.DynamicMiB = s.dynamicMiB
 	resources.WritableMiB = s.writableMiB
 	resources.VolumeItems = s.volumeItems

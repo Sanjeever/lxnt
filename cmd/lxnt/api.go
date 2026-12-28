@@ -61,6 +61,14 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.Forks = int32(n)
 		args = args[2:]
 	}
+	if opt.pipe && len(args) >= 4 && args[0] == "--threads" {
+		n, err := strconv.ParseUint(args[1], 10, 32)
+		if err != nil || n == 0 || n > runner.MaxThreads {
+			return opt, false
+		}
+		opt.pull.Threads = int(n)
+		args = args[2:]
+	}
 	if opt.pipe && len(args) >= 4 && args[0] == "--dynamic-mib" {
 		n, err := strconv.ParseUint(args[1], 10, 32)
 		if err != nil || n == 0 || n > runner.MaxDynamicMiB {

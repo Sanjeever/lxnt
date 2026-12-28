@@ -65,6 +65,7 @@ type Resources struct {
 	WritableMiB  int             // 容器可写文件的总预算
 	DynamicMiB   int             // 每个地址空间的动态内存上限
 	Forks        int32           // 运行器可创建的子进程总数
+	Threads      int             // 每个来宾进程的存活线程上限
 	IntelVendor  bool            // 会话选定的虚拟 CPU 厂商
 	X86V2        bool            // 会话启用的 x86-64-v2 特性位
 	RestartEvent func(*uint8)    // 重启时报告退出码，重新启动时传入 nil
@@ -95,6 +96,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		opts.IntelVendor = resources.IntelVendor
 		opts.X86V2 = resources.X86V2
 		opts.Forks = resources.Forks
+		opts.Threads = resources.Threads
 		opts.DynamicMiB = resources.DynamicMiB
 		opts.WritableMiB = resources.WritableMiB
 		opts.VolumeItems = resources.VolumeItems

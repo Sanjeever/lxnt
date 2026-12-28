@@ -39,6 +39,10 @@ func TestPipePullOptions(t *testing.T) {
 	if !valid || forks.pull.Forks != 32 || opt.pull.Forks != 0 {
 		t.Fatal("fork budget")
 	}
+	threads, valid := parseAPI([]string{"--pipe", "--forks", "80", "--threads", "24", "--dynamic-mib", "272", "--allow-pull", "pin"})
+	if !valid || threads.pull.Threads != 24 || forks.pull.Threads != 0 || threads.pull.Forks != 80 {
+		t.Fatal("thread limit")
+	}
 	intel, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--allow-pull", "pin"})
 	if !valid || !intel.pull.IntelVendor || intel.pull.X86V2 || opt.pull.IntelVendor || opt.pull.X86V2 {
 		t.Fatal("virtual CPU vendor and v2 features must be opt-in")
@@ -84,6 +88,10 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--forks", "81", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "0", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "32"},
+		{"--pipe", "--threads", "0", "--allow-pull", "pin"},
+		{"--pipe", "--threads", "25", "--allow-pull", "pin"},
+		{"--pipe", "--threads", "24"},
+		{"--listen", "0", "--threads", "24", "--allow-pull", "pin"},
 		{"--pipe", "--cpu-vendor", "host", "--allow-pull", "pin"},
 		{"--pipe", "--cpu-vendor", "intel"},
 		{"--pipe", "--cpu-level", "host", "--allow-pull", "pin"},

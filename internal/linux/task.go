@@ -176,6 +176,7 @@ type guestRoot struct {
 	processes    map[int32]*Task          // 同一次运行内可接收信号的进程
 	forks        int32                    // 所有后代已消耗的 fork 次数
 	forkBudget   int32                    // 本次执行的累计 fork 上限
+	threadLimit  int                      // 每个来宾进程同时存活的线程数上限，包含主线程
 	Files        []File                   // 进程树共享的文件表
 	fileRefs     [MaxLargeFiles]uint16    // 各节点尚未关闭的文件描述符数量，整棵进程树共享
 	locks        []recordLock             // 进程树内按普通文件节点和来宾 PID 记录的字节范围锁
@@ -236,7 +237,7 @@ func DefaultUser() Owner { return Owner{UID: 1000, GID: 1000} }
 func (t *Task) Identity() Owner { return Owner{UID: t.uid, GID: t.gid, groups: t.groups} }
 
 func NewTaskAs(mem Memory, stdout, stderr io.Writer, user Owner) *Task {
-	return &Task{pid: 1, sid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, writeLimit: MaxWritten, volumeItems: DefaultVolumeEntries, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
+	return &Task{pid: 1, sid: 1, thread: &thread{tid: 1, uid: user.UID, gid: user.GID, groups: user.groups}, guestRoot: &guestRoot{lastID: 1, forkBudget: maxForks, threadLimit: 16, writeLimit: MaxWritten, volumeItems: DefaultVolumeEntries, rootCreated: time.Now(), rootOwner: user}, Memory: mem,
 		nofile: fileLimits{maxFDs, maxFDs}, Stdout: stdout, Stderr: stderr, fds: [maxFDs]fdEntry{
 			{openFile: &openFile{kind: stdinFD}},
 			{openFile: &openFile{kind: stdoutFD, flags: 1}},
