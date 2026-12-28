@@ -210,6 +210,8 @@ type process struct {
 
 // 子进程优先。等待事件或子进程时，让其他进程继续使用同一解释器和指令预算。
 func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
+	var progress runProgress
+	progress.start(c, task)
 	var processes []process
 	startProcess(&processes, c, task, nil)
 	defer func() {
@@ -242,6 +244,7 @@ func run(c *cpu.CPU, task *linux.Task) (uint8, error) {
 				continue
 			}
 			status, exit, err := p.step(id)
+			progress.sample(c)
 			if err != nil {
 				if p.parent != nil {
 					return 0, fmt.Errorf("guest child %d: %w", p.pid, err)
