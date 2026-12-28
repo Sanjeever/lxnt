@@ -60,14 +60,14 @@ func TestStatCurrentExecutable(t *testing.T) {
 		want                      int64
 	}{
 		{262, cwd, 5, 64, 0, 0}, {262, cwd, 5, 511, 0, efault}, {262, cwd, 5, 64, 1, enosys},
-		{257, 3, 0, 0, 0, enosys}, {257, cwd, 0, cloexecFlag, 0, 3},
+		{257, 3, 0, 0, 0, 3}, {257, cwd, 0, cloexecFlag, 0, 4},
 	} {
 		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.dir, cpu.RSI: tc.path, cpu.RDX: tc.arg, cpu.R10: tc.flags}
 		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
 			t.Fatalf("%+v: %d %v", tc, int64(r[cpu.RAX]), err)
 		}
 	}
-	if task.stat(0, 224) != 0 || !bytes.Equal(mem[64:208], mem[224:368]) || binary.LittleEndian.Uint32(mem[88:]) != 0o106755 || !task.fds[3].cloexec {
+	if task.stat(0, 224) != 0 || !bytes.Equal(mem[64:208], mem[224:368]) || binary.LittleEndian.Uint32(mem[88:]) != 0o106755 || !task.fds[4].cloexec {
 		t.Fatal("lost guest executable identity, special permissions or descriptor flags")
 	}
 }
@@ -178,6 +178,47 @@ func TestStatAtDirectoryDescriptor(t *testing.T) {
 	}
 	check(3, "leaf", 0, ebadf, 0)
 	check(3, "/leaf", 0, 0, 0100644)
+}
+
+func TestOpenAtDirectoryDescriptor(t *testing.T) {
+	mem := make(data, 128)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "tree", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "tree/child", Directory: true, Mode: 0777, Owner: &Owner{}},
+		{Name: "tree/alias", Link: "child"},
+		{Name: "tree/child/item", Data: []byte("content")},
+	})
+	open := func(fd uint64, path string, flags uint64, want int64) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		r := cpu.Registers{cpu.RAX: 257, cpu.RDI: fd, cpu.RDX: flags, cpu.R10: 0600}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want || task.CWD != (Directory{}) {
+			t.Fatalf("openat(%d, %q, %#x): result %d cwd %+v err %v", fd, path, flags, int64(r[cpu.RAX]), task.CWD, err)
+		}
+	}
+	open(0xffffff9c, "tree", directoryFlag, 3)
+	open(3, "child", 0xb0900, 4)
+	if task.fcntl(4, 1, 0) != 1 || task.fcntl(4, 3, 0) != 0x38800 {
+		t.Fatal("directory descriptor flags")
+	}
+	open(3, "alias", 0xb0900, enotdir)
+	open(4, "item", 0, 5)
+	if n, err := task.read(5, 64, 7); n != 7 || err != nil || string(mem[64:71]) != "content" {
+		t.Fatalf("read child: %d %v", n, err)
+	}
+	open(5, "item", 0, enotdir)
+	open(3, "new", 0x41, eacces)
+	open(4, "new", 0xc1, 6)
+	open(3, "child/new", 0xc1, eexist)
+	open(3, "child/item", 0x201, eacces)
+	task.Files[0].Mode = 0744
+	open(3, "child", 0xb0900, eacces)
+	if task.close(3) != 0 {
+		t.Fatal("close directory")
+	}
+	open(3, "child", 0xb0900, ebadf)
+	open(3, "/tree", directoryFlag, 3)
 }
 
 func TestOpenDirectoryNoFollow(t *testing.T) {

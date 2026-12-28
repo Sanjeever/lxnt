@@ -33,6 +33,25 @@ _start:
     cmp $0x38800, %rax
     jne fail
     # 当前目录还没有切换，子项只能通过刚打开的目录描述符找到。
+    mov %edi, %ebx
+    mov $257, %eax
+    lea child(%rip), %rsi
+    mov $0xb0900, %edx
+    xor %r10d, %r10d
+    syscall
+    test %rax, %rax
+    js fail
+    mov %eax, %edi
+    mov $72, %eax
+    mov $1, %esi
+    syscall
+    cmp $1, %rax
+    jne fail
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov %ebx, %edi
     mov $262, %eax
     lea child(%rip), %rsi
     lea info(%rip), %rdx

@@ -103,6 +103,10 @@ func (t *Task) descriptor(fd uint32) descriptor {
 }
 
 func (t *Task) open(addr uint64, flags, mode uint32) int64 {
+	return t.openAt(atFDCWD, addr, flags, mode)
+}
+
+func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 	const (
 		create    = 0x40
 		exclusive = 0x80
@@ -115,7 +119,11 @@ func (t *Task) open(addr uint64, flags, mode uint32) int64 {
 		return einval
 	}
 	openFlags := flags&^(cloexecFlag|create|exclusive|noCTTY|truncate) | largefileFlag
-	node, missing, errno := t.lookupPath(addr, flags&(noFollowFlag|exclusive) == 0)
+	path, errno := t.pathname(addr)
+	if errno != 0 {
+		return errno
+	}
+	node, missing, errno := t.resolveAt(dirfd, path, flags&(noFollowFlag|exclusive) == 0)
 	// 独占创建不得跟随末尾的符号链接，即使目标尚不存在。
 	if flags&exclusive != 0 && errno == 0 {
 		return eexist

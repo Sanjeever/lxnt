@@ -575,11 +575,7 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysOpen:
 		complete(r, t.open(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysOpenat:
-		if int32(c.args[0]) != -100 {
-			complete(r, enosys)
-		} else {
-			complete(r, t.open(c.args[1], uint32(c.args[2]), uint32(c.args[3])))
-		}
+		complete(r, t.openAt(int32(c.args[0]), c.args[1], uint32(c.args[2]), uint32(c.args[3])))
 	case sysClose:
 		complete(r, t.close(uint32(c.args[0])))
 	case sysLseek:
