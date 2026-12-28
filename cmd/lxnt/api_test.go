@@ -39,8 +39,8 @@ func TestPipePullOptions(t *testing.T) {
 	if !valid || forks.pull.Forks != 32 || opt.pull.Forks != 0 {
 		t.Fatal("fork budget")
 	}
-	threads, valid := parseAPI([]string{"--pipe", "--forks", "80", "--threads", "24", "--dynamic-mib", "272", "--allow-pull", "pin"})
-	if !valid || threads.pull.Threads != 24 || forks.pull.Threads != 0 || threads.pull.Forks != 80 {
+	threads, valid := parseAPI([]string{"--pipe", "--forks", "80", "--threads", "32", "--dynamic-mib", "272", "--allow-pull", "pin"})
+	if !valid || threads.pull.Threads != 32 || forks.pull.Threads != 0 || threads.pull.Forks != 80 {
 		t.Fatal("thread limit")
 	}
 	intel, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--allow-pull", "pin"})
@@ -89,9 +89,9 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--forks", "0", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "32"},
 		{"--pipe", "--threads", "0", "--allow-pull", "pin"},
-		{"--pipe", "--threads", "25", "--allow-pull", "pin"},
-		{"--pipe", "--threads", "24"},
-		{"--listen", "0", "--threads", "24", "--allow-pull", "pin"},
+		{"--pipe", "--threads", "33", "--allow-pull", "pin"},
+		{"--pipe", "--threads", "32"},
+		{"--listen", "0", "--threads", "32", "--allow-pull", "pin"},
 		{"--pipe", "--cpu-vendor", "host", "--allow-pull", "pin"},
 		{"--pipe", "--cpu-vendor", "intel"},
 		{"--pipe", "--cpu-level", "host", "--allow-pull", "pin"},
