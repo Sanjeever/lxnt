@@ -193,6 +193,79 @@ func TestChmodRegularFile(t *testing.T) {
 	}
 }
 
+func TestDescriptorMetadata(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "vol/item\x00vol/dir\x00image\x00/\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "vol", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "image", Mode: 0644, Owner: &Owner{}},
+	})
+	if err := task.MountVolume("vol", func([]File) error { return nil }, true); err != nil {
+		t.Fatal(err)
+	}
+	if task.open(0, 0x42, 0600) != 3 || task.mkdir(9, 0700) != 0 || task.open(9, directoryFlag, 0) != 4 ||
+		task.open(17, 0, 0) != 5 || task.open(23, directoryFlag, 0) != 6 {
+		t.Fatal("open file, directory, snapshot and root")
+	}
+	call := func(nr, fd, a, b uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: fd, cpu.RSI: a, cpu.RDX: b}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("syscall %d fd %d: %d %v, want %d", nr, fd, int64(r[cpu.RAX]), err, want)
+		}
+	}
+	check := func(fd uint64, mode, uid, gid uint32) {
+		t.Helper()
+		call(5, fd, 64, 0, 0)
+		le := binary.LittleEndian
+		if le.Uint32(mem[88:]) != mode || le.Uint32(mem[92:]) != uid || le.Uint32(mem[96:]) != gid {
+			t.Fatalf("fstat %d: mode %o uid %d gid %d", fd, le.Uint32(mem[88:]), le.Uint32(mem[92:]), le.Uint32(mem[96:]))
+		}
+	}
+	task.FilesChanged = false
+	for _, nr := range []uint64{91, 93} {
+		call(nr, ^uint64(0), 0, 0, ebadf)
+		for _, fd := range []uint64{1, 5, 6} {
+			call(nr, fd, 0, 0, enosys)
+		}
+	}
+	call(91, 3, 04755, 0, enosys)
+	call(91, 3, 0666, 0, enosys)
+	if task.FilesChanged {
+		t.Fatal("failed operation changed volume")
+	}
+	call(93, 3, 33, 33, 0)
+	if !task.FilesChanged {
+		t.Fatal("fchown did not mark volume dirty")
+	}
+	task.FilesChanged = false
+	call(91, 3, 0644, 0, 0)
+	if !task.FilesChanged {
+		t.Fatal("fchmod did not mark volume dirty")
+	}
+	check(3, 0100644, 33, 33)
+	call(93, 4, 33, ^uint64(0), 0)
+	call(91, 4, 01755, 0, 0)
+	check(4, 041755, 33, 0)
+	task.uid, task.gid = 33, 33
+	call(93, 3, 34, 33, eperm)
+	call(93, 3, ^uint64(0), 42, eperm)
+	call(93, 3, ^uint64(0), 33, 0)
+	call(91, 3, 0755, 0, 0)
+	if task.Files[2].canExecute(task.Identity()) {
+		t.Fatal("fchmod granted executable import status")
+	}
+	task.uid = 34
+	task.FilesChanged = false
+	call(91, 3, 0600, 0, eperm)
+	call(93, 3, 34, 33, eperm)
+	check(3, 0100755, 33, 33)
+	if task.FilesChanged {
+		t.Fatal("non-owner changed volume")
+	}
+}
+
 func TestDirectoryMetadataAt(t *testing.T) {
 	mem := data("data\x00image\x00")
 	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})

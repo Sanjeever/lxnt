@@ -158,6 +158,10 @@ func (t *Task) chmod(addr uint64, mode uint32) int64 {
 	if errno != 0 {
 		return errno
 	}
+	return t.chmodNode(node, mode)
+}
+
+func (t *Task) chmodNode(node uint16, mode uint32) int64 {
 	if node == 0 || !t.Files[node-1].Created || mode&04000 != 0 {
 		return enosys
 	}
@@ -184,7 +188,14 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if node == 0 || !t.Files[node-1].Directory || !t.Files[node-1].Created {
+	if node == 0 || !t.Files[node-1].Directory {
+		return enosys
+	}
+	return t.chownNode(node, uid, gid)
+}
+
+func (t *Task) chownNode(node uint16, uid, gid uint32) int64 {
+	if node == 0 || !t.Files[node-1].Created {
 		return enosys
 	}
 	f := &t.Files[node-1]

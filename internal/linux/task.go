@@ -78,7 +78,9 @@ const (
 	sysUnlink        = 87
 	sysReadlink      = 89
 	sysChmod         = 90
+	sysFchmod        = 91
 	sysChown         = 92
+	sysFchown        = 93
 	sysGettimeofday  = 96
 	sysGetrlimit     = 97
 	sysGetuid        = 102
@@ -495,6 +497,21 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		complete(r, t.chown(c.args[0], uint32(c.args[1]), uint32(c.args[2])))
 	case sysChmod:
 		complete(r, t.chmod(c.args[0], uint32(c.args[1])))
+	case sysFchmod, sysFchown:
+		fd := uint32(c.args[0])
+		switch t.descriptor(fd) {
+		case rootFD, fileFD:
+			node := t.fds[fd].node
+			if c.number == sysFchmod {
+				complete(r, t.chmodNode(node, uint32(c.args[1])))
+			} else {
+				complete(r, t.chownNode(node, uint32(c.args[1]), uint32(c.args[2])))
+			}
+		case closedFD:
+			complete(r, ebadf)
+		default:
+			complete(r, enosys)
+		}
 	case sysFchownat:
 		if int32(c.args[0]) != -100 || c.args[4] != 0 {
 			complete(r, enosys)
