@@ -291,7 +291,14 @@ func (t *Task) statAt(dirfd int32, addr, out uint64, follow bool) int64 {
 	if follow && string(path) == "/proc/self/exe" && t.executable != 0 {
 		return t.statNode(t.executable, out)
 	}
-	node, _, errno := t.resolveAt(dirfd, path, follow)
+	node, missing, errno := t.resolveAt(dirfd, path, follow)
+	if name, ok := t.pipePath(missing); follow && ok {
+		entry, err := t.pipeReadEnd(name, 0)
+		if err != 0 {
+			return err
+		}
+		return t.statPipe(entry, out)
+	}
 	if errno != 0 {
 		return errno
 	}

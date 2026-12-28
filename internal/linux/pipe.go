@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
 )
@@ -146,22 +147,31 @@ func MountPipeDescriptors(files []File) ([]File, error) {
 	return append(files, File{Name: "dev/fd", Directory: true, Owner: &Owner{}, Mode: 0555, pipeDirectory: true}), nil
 }
 
-func (t *Task) reopenPipe(name string, flags uint32) int64 {
+func (t *Task) pipePath(missing string) (string, bool) {
+	name, ok := strings.CutPrefix(missing, "dev/fd/")
+	if !ok || strings.Contains(name, "/") {
+		return "", false
+	}
+	dir := findNode(t.Files, "dev/fd")
+	return name, dir != 0 && t.Files[dir-1].pipeDirectory
+}
+
+func (t *Task) pipeReadEnd(name string, flags uint32) (*openFile, int64) {
 	n, err := strconv.ParseUint(name, 10, 32)
 	if err != nil || strconv.FormatUint(n, 10) != name || t.descriptor(uint32(n)) == closedFD {
-		return enoent
+		return nil, enoent
 	}
 	if flags&directoryFlag != 0 {
-		return enotdir
+		return nil, enotdir
 	}
 	if flags&noFollowFlag != 0 {
-		return eloop
+		return nil, eloop
 	}
 	entry := t.fds[n]
 	if entry.kind != pipeReadFD || entry.pipe.uid != t.uid || flags&^(cloexecFlag|nonblockFlag|largefileFlag) != 0 {
-		return eacces
+		return nil, eacces
 	}
-	return t.install(0, &openFile{kind: pipeReadFD, pipe: entry.pipe, flags: flags & nonblockFlag}, flags&cloexecFlag != 0)
+	return entry.openFile, 0
 }
 
 func (t *Task) installPair(addr uint64, cloexec bool, first, second *openFile) int64 {

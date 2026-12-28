@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"testing"
@@ -262,6 +263,44 @@ func TestRestartPipeReadAfterSignal(t *testing.T) {
 	}
 	if _, _, err := child.Handle(&c.Regs); err != nil || c.Regs[cpu.RAX] != 4 || string(mem.data[32:36]) != "data" {
 		t.Fatalf("read after restart: %d %v", c.Regs[cpu.RAX], err)
+	}
+}
+
+func TestStatGuestPipePath(t *testing.T) {
+	mem := make(data, 320)
+	task := NewTask(mem, io.Discard, io.Discard)
+	files, err := MountPipeDescriptors([]File{{Name: "dev", Directory: true, Owner: &Owner{}, Mode: 0755}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.LoadFiles(files)
+	if task.pipe(16) != 0 || task.dup2(3, 63) != 63 {
+		t.Fatal("setup pipe")
+	}
+	copy(mem, "/dev/fd/63\x00")
+	r := cpu.Registers{cpu.RAX: sysNewfstatat, cpu.RDI: 0xffffff9c, cpu.RDX: 32}
+	if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 0 {
+		t.Fatalf("newfstatat: %d %v", int64(r[cpu.RAX]), err)
+	}
+	r = cpu.Registers{cpu.RAX: sysFstat, cpu.RDI: 3, cpu.RSI: 176}
+	if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 0 || !bytes.Equal(mem[32:176], mem[176:]) ||
+		binary.LittleEndian.Uint32(mem[56:]) != 0o010600 {
+		t.Fatal("pipe path and descriptor disagree")
+	}
+	if task.stat(0, 177) != efault || task.statAt(atFDCWD, 0, 32, false) != enoent {
+		t.Fatal("invalid output or no-follow lookup")
+	}
+	task.uid++
+	if task.stat(0, 32) != eacces {
+		t.Fatal("different pipe owner")
+	}
+	task.uid--
+	if task.close(63) != 0 || task.stat(0, 32) != enoent {
+		t.Fatal("closed pipe descriptor")
+	}
+	copy(mem, "/dev/fd/4\x00")
+	if task.stat(0, 32) != eacces {
+		t.Fatal("write end exposed")
 	}
 }
 

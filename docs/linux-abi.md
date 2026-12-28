@@ -30,7 +30,7 @@ The same mount rules apply to [`/dev/urandom`](https://man7.org/linux/man-pages/
 
 In that directory, `open` can reopen the current guest output streams for writing through `/dev/stdout` and `/dev/stderr`. Existing image entries take precedence. Closed descriptors return ENOENT. Streams redirected to other descriptor types and general `/proc/self/fd` lookup remain unsupported.
 
-When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permits read-only opens of `/dev/fd/N` for a pipe read end held by the calling process. The caller's guest UID must match the pipe creator. Reopening uses independent status flags and the same pipe buffer. Host descriptors are never consulted.
+When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permits [stat and following newfstatat](../test/reference/probes/pipe-path.s) and read-only opens of `/dev/fd/N` for a pipe read end held by the calling process. The caller's guest UID must match the pipe creator. The path reports the same pipe identity and mode as fstat. Reopening uses independent status flags and the same pipe buffer. Host descriptors are never consulted.
 
 | Syscall | Number | Prototype scope |
 | --- | --- | --- |

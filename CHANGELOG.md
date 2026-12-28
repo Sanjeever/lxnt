@@ -126,7 +126,7 @@
 
 - Execute packed 64-bit logical right shifts and the padded LEA and CALL sequences used during PHP startup.
 
-- Let image entrypoints pass pipe input through `/dev/fd/N` and let initializers set permissions on guest-created files and directories with `chmod`.
+- Let image entrypoints inspect and read guest pipes through `/dev/fd/N` and let initializers set permissions on guest-created files and directories with `chmod`.
 
 - Support the MAP_STACK and shared-address-space clone sequence used by glibc to launch a subprocess on its own stack.
 

@@ -180,10 +180,12 @@ func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 	if flags&exclusive != 0 && errno == 0 {
 		return eexist
 	}
-	if name, ok := strings.CutPrefix(missing, "dev/fd/"); ok && parent(missing) == "dev/fd" {
-		if dir := findNode(t.Files, "dev/fd"); dir != 0 && t.Files[dir-1].pipeDirectory {
-			return t.reopenPipe(name, flags)
+	if name, ok := t.pipePath(missing); ok {
+		entry, err := t.pipeReadEnd(name, flags)
+		if err != 0 {
+			return err
 		}
+		return t.install(0, &openFile{kind: pipeReadFD, pipe: entry.pipe, flags: flags & nonblockFlag}, flags&cloexecFlag != 0)
 	}
 	if node != 0 && t.Files[node-1].Link != "" {
 		if flags&directoryFlag != 0 {
