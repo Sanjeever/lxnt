@@ -138,6 +138,48 @@ func TestStatAtNoFollow(t *testing.T) {
 	}
 }
 
+func TestStatAtDirectoryDescriptor(t *testing.T) {
+	mem := make(data, 256)
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "tree", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "tree/leaf", Mode: 0600, Owner: &Owner{UID: 999}},
+		{Name: "tree/link", Link: "leaf", Mode: 0777, Owner: &Owner{}},
+		{Name: "leaf", Mode: 0644, Owner: &Owner{}},
+	})
+	copy(mem, "tree\x00leaf\x00")
+	if task.open(0, directoryFlag, 0) != 3 || task.open(5, 0, 0) != 4 {
+		t.Fatal("open guest directory and regular file")
+	}
+	check := func(fd uint64, path string, flags uint64, want int64, mode uint32) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		clear(mem[64:])
+		r := cpu.Registers{cpu.RAX: 262, cpu.RDI: fd, cpu.RDX: 64, cpu.R10: flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want || binary.LittleEndian.Uint32(mem[88:]) != mode {
+			t.Fatalf("newfstatat(%d, %q, %#x): result %d mode %#o err %v", fd, path, flags, int64(r[cpu.RAX]), binary.LittleEndian.Uint32(mem[88:]), err)
+		}
+	}
+	check(3, "leaf", 0x100, 0, 0100600)
+	if uid := binary.LittleEndian.Uint32(mem[92:]); uid != 999 {
+		t.Fatalf("child owner: %d", uid)
+	}
+	check(3, "link", 0, 0, 0100600)
+	check(3, "link", 0x900, 0, 0120777)
+	check(3, "../leaf", 0, 0, 0100644)
+	check(0xffffff9c, "leaf", 0, 0, 0100644)
+	check(3, "missing", 0, enoent, 0)
+	check(4, "leaf", 0, enotdir, 0)
+	check(4, "/leaf", 0, 0, 0100644)
+	task.Files[0].Mode = 0744
+	check(3, "leaf", 0x100, eacces, 0)
+	if task.close(3) != 0 {
+		t.Fatal("close directory")
+	}
+	check(3, "leaf", 0, ebadf, 0)
+	check(3, "/leaf", 0, 0, 0100644)
+}
+
 func TestOpenDirectoryNoFollow(t *testing.T) {
 	mem := make(data, 128)
 	task := NewTask(mem, io.Discard, io.Discard)

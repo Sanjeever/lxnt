@@ -276,23 +276,33 @@ func (t *Task) access(addr uint64, mode uint32) int64 {
 	return 0
 }
 
-func (t *Task) lstat(addr, out uint64) int64 {
-	node, _, errno := t.lookupPath(addr, false)
-	if errno != 0 {
-		return errno
-	}
-	return t.statNode(node, out)
-}
+const atFDCWD = -100
 
 func (t *Task) stat(addr, out uint64) int64 {
+	return t.statAt(atFDCWD, addr, out, true)
+}
+
+func (t *Task) statAt(dirfd int32, addr, out uint64, follow bool) int64 {
 	path, errno := t.pathname(addr)
 	if errno != 0 {
 		return errno
 	}
-	if string(path) == "/proc/self/exe" && t.executable != 0 {
+	if follow && string(path) == "/proc/self/exe" && t.executable != 0 {
 		return t.statNode(t.executable, out)
 	}
-	node, _, errno := t.Identity().resolve(t.Files, t.CWD.node, string(path), true)
+	// 绝对路径忽略 dirfd。相对路径按调用时的来宾身份重新检查目录搜索权限。
+	start := t.CWD.node
+	if path[0] != '/' && dirfd != atFDCWD {
+		switch t.descriptor(uint32(dirfd)) {
+		case closedFD:
+			return ebadf
+		case rootFD:
+			start = t.fds[dirfd].node
+		default:
+			return enotdir
+		}
+	}
+	node, _, errno := t.Identity().resolve(t.Files, start, string(path), follow)
 	if errno != 0 {
 		return errno
 	}

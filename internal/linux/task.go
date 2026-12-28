@@ -422,15 +422,13 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysNewfstatat:
 		const atSymlinkNoFollow = 0x100
 		const atNoAutomount = 0x800 // 来宾目录树没有自动挂载点。
-		if int32(c.args[0]) != -100 || c.args[3]&^(atSymlinkNoFollow|atNoAutomount) != 0 {
+		if c.args[3]&^(atSymlinkNoFollow|atNoAutomount) != 0 {
 			complete(r, enosys)
-		} else if c.args[3]&atSymlinkNoFollow != 0 {
-			complete(r, t.lstat(c.args[1], c.args[2]))
 		} else {
-			complete(r, t.stat(c.args[1], c.args[2]))
+			complete(r, t.statAt(int32(c.args[0]), c.args[1], c.args[2], c.args[3]&atSymlinkNoFollow == 0))
 		}
 	case sysLstat:
-		complete(r, t.lstat(c.args[0], c.args[1]))
+		complete(r, t.statAt(atFDCWD, c.args[0], c.args[1], false))
 	case sysFstat:
 		fd := uint32(c.args[0])
 		switch t.descriptor(fd) {
