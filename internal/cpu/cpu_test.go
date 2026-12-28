@@ -332,6 +332,27 @@ func TestDataPrefixesBeforeREXW(t *testing.T) {
 	}
 }
 
+func TestDataPrefixBeforeWideMove(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0x66, 0x48, 0x8b, 0x1f, // mov rbx,[rdi]
+		0x66, 0x66, 0x48, 0x89, 0x5f, 8, // mov [rdi+8],rbx
+		0x0f, 5,
+	})
+	const value = 0x8000000087654321
+	binary.LittleEndian.PutUint64(b[16:], value)
+	c := New(b, 0, 0, 3)
+	c.Regs[RDI] = 16
+	if err := c.Run(); err != nil || c.Regs[RBX] != value || binary.LittleEndian.Uint64(b[24:]) != value || c.flags != 0x202 {
+		t.Fatalf("prefixed MOV: rbx=%#x data=%x %v", c.Regs[RBX], b[24:], err)
+	}
+	c = New(b[:23], 0, 0, 1)
+	c.Regs[RDI] = 16
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RBX] != 0 {
+		t.Fatalf("truncated prefixed MOV: %v", err)
+	}
+}
+
 func TestAddressPrefixLEA(t *testing.T) {
 	for _, tc := range []struct {
 		code code

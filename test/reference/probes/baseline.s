@@ -59,6 +59,13 @@ _start:
     jnc fail
     cmp $1, %r10
     jne fail
+    lea pair(%rip), %rdi
+    .byte 0x66, 0x66
+    mov %r14, (%rdi)
+    .byte 0x66
+    mov (%rdi), %rbx
+    cmp %r14, %rbx
+    jne fail
     fld1
     fldz
     fcmove %st(1), %st

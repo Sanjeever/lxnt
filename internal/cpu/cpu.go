@@ -152,9 +152,9 @@ func (c *CPU) runUntil(stop uint64) error {
 				prefix++
 			}
 		}
-		// ELF TLS 重定位序列用 66 填充指令。REX.W 仍选择 64 位 LEA 和近调用。
+		// REX.W 优先于填充用的 66 前缀。地址计算仍计入全部前缀字节。
 		_, direct := inst.Args[0].(x86asm.Rel)
-		if inst.DataSize == 64 && (inst.Op == x86asm.LEA || inst.Op == x86asm.CALL && direct) {
+		if inst.DataSize == 64 && (inst.Op == x86asm.MOV || inst.Op == x86asm.LEA || inst.Op == x86asm.CALL && direct) {
 			i := 0
 			for inst.Prefix[i]&0xff == x86asm.PrefixDataSize {
 				i++

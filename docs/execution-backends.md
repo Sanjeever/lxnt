@@ -47,7 +47,7 @@ MMX aliases the physical x87 registers. EMMS marks the stack empty. The [MMX pro
 
 Packed integer operations include PAND, PANDN, POR, PADDB, PADDD, PSUBD, PSUBQ, PSLLW, PSRLW, PSLLD, PSRLD, PSLLQ, PSRLQ, PSRLDQ, PSLLDQ, PMINUB, PMAXUB, PCMPGTB, PACKUSWB and high/low PUNPCK for byte, word, doubleword and quadword lanes.
 
-In 64-bit LEA and direct CALL sequences for thread-local storage, the interpreter accepts operand-size padding before REX.W. Both RIP-relative addressing and the return address include the prefix bytes.
+The interpreter accepts operand-size padding before REX.W on 64-bit MOV, LEA and direct CALL. Both RIP-relative addressing and the return address include the prefix bytes.
 
 LEA also accepts the address-size override. Base, scaled index and displacement wrap at 32 bits before a 64-bit destination receives the zero-extended result. On register operations such as MUL and SHR, the same prefix leaves the operand width unchanged.
 

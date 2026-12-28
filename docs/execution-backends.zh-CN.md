@@ -47,7 +47,7 @@ MMX 复用 x87 物理寄存器。EMMS 将栈标记为空。[MMX 探针](../test/
 
 打包整数运算支持 PAND、PANDN、POR、PADDB、PADDD、PSUBD、PSUBQ、PSLLW、PSRLW、PSLLD、PSRLD、PSLLQ、PSRLQ、PSRLDQ、PSLLDQ、PMINUB、PMAXUB、PCMPGTB、PACKUSWB，以及按字节、字、双字和四字交错解包高位或低位的 PUNPCK。
 
-在线程局部存储使用的 64 位 LEA 和直接 CALL 序列中，解释器支持 REX.W 前的操作数长度填充前缀。计算 RIP 相对地址和返回地址时均计入前缀字节。
+在 64 位 MOV、LEA 和直接 CALL 中，解释器支持 REX.W 前的操作数长度填充前缀。计算 RIP 相对地址和返回地址时均计入前缀字节。
 
 LEA 也支持地址长度前缀。基址、变址乘以比例因子和位移相加后按 32 位回绕，写入 64 位目标时零扩展。相同前缀用于 MUL 和 SHR 等寄存器运算时，操作数宽度保持不变。
 
