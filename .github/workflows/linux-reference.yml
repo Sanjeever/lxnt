@@ -88,6 +88,14 @@ jobs:
           chmod +x a b c d e f
           sha256sum a b c d e f script-chain
           timeout 5s ./script-chain
+          # 静态 exec 样例替换为固定地址程序，由同一来宾解释器检查辅助向量。
+          cp ../results/interpreter .
+          ld -m elf_x86_64 -no-pie --dynamic-linker ./interpreter -e _start ../pie.o --no-as-needed ./interpreter -o exec
+          readelf -hW -lW exec
+          sha256sum exec interpreter
+          status=0
+          timeout 5s ../results/exec || status=$?
+          test "$status" -eq 24
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.suite == 'elf'
         with:
@@ -178,6 +186,8 @@ jobs:
           }
           ./.tmp/lxnt.exe exec @chain .tmp/linux/probes/script-chain
           if ($LASTEXITCODE) { throw "script-chain exited $LASTEXITCODE" }
+          ./.tmp/lxnt.exe exec --executable .tmp/linux/probes/exec --executable .tmp/linux/probes/interpreter .tmp/linux/elf/exec
+          if ($LASTEXITCODE -ne 24) { throw "fixed executable exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/vfork
           if ($LASTEXITCODE) { throw "vfork exited $LASTEXITCODE" }
           ./.tmp/lxnt.exe exec .tmp/linux/probes/clone-process

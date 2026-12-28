@@ -10,7 +10,7 @@ import (
 
 const (
 	maxFileSize = 16 << 20
-	maxGuestELF = 32 << 20
+	maxGuestELF = 56 << 20
 	maxLoadSize = 64 << 20
 	userEnd     = 1 << 47
 	pageSize    = 4096
@@ -21,6 +21,7 @@ type Image struct {
 	Start       uint64
 	interpBase  uint64
 	loadSize    uint64
+	heapBase    uint64 // 主程序最后一个加载段之后的页边界，与解释器位置无关
 	phdr, phnum uint64
 	segments    []segment
 }
@@ -65,16 +66,20 @@ func (program *Image) withInterpreter(interpreter io.Reader) (*Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("interpreter: %w", err)
 	}
-	last := ld.segments[len(ld.segments)-1]
-	if last.Vaddr+last.Memsz > program.segments[0].Vaddr {
-		return nil, fmt.Errorf("interpreter overlaps program address range")
-	}
 	if program.loadSize+ld.loadSize > maxLoadSize {
 		return nil, fmt.Errorf("combined images exceed %d bytes", maxLoadSize)
 	}
+	// 固定地址主程序可位于解释器下方。内存查找要求区域按地址递增且互不重叠。
+	switch {
+	case ld.heapBase <= program.segments[0].Vaddr:
+		program.segments = append(ld.segments, program.segments...)
+	case program.heapBase <= ld.segments[0].Vaddr:
+		program.segments = append(program.segments, ld.segments...)
+	default:
+		return nil, fmt.Errorf("interpreter overlaps program address range")
+	}
 	program.Start = ld.Entry
 	program.interpBase = interpreterBase
-	program.segments = append(ld.segments, program.segments...)
 	return program, nil
 }
 
@@ -97,15 +102,19 @@ func parseImage(data []byte, bias uint64, resolve func(string) ([]byte, error)) 
 	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Machine != elf.EM_X86_64 {
 		return nil, fmt.Errorf("unsupported ELF target: %s %s %s", f.Class, f.Data, f.Machine)
 	}
+	guestInterp := false
+	if resolve != nil {
+		for _, p := range f.Progs {
+			if p.Type == elf.PT_INTERP {
+				guestInterp = true
+				break
+			}
+		}
+	}
 	if bias == 0 && f.Type == elf.ET_DYN {
 		bias = interpreterBase
-		if resolve != nil {
-			for _, p := range f.Progs {
-				if p.Type == elf.PT_INTERP {
-					bias = programBase
-					break
-				}
-			}
+		if guestInterp {
+			bias = programBase
 		}
 	}
 	if bias == 0 && f.Type != elf.ET_EXEC {
@@ -135,7 +144,7 @@ func parseImage(data []byte, bias uint64, resolve func(string) ([]byte, error)) 
 	for i, p := range f.Progs {
 		switch p.Type {
 		case elf.PT_INTERP:
-			if bias != programBase || interp != "" {
+			if interp != "" || bias != programBase && !guestInterp {
 				return nil, fmt.Errorf("unexpected PT_INTERP")
 			}
 			if p.Filesz < 2 || p.Filesz > 4096 || p.Off > uint64(len(data)) || p.Filesz > uint64(len(data))-p.Off {
@@ -148,7 +157,7 @@ func parseImage(data []byte, bias uint64, resolve func(string) ([]byte, error)) 
 			interp = string(name[:len(name)-1])
 			continue
 		case elf.PT_DYNAMIC:
-			if bias == 0 {
+			if bias == 0 && !guestInterp {
 				return nil, fmt.Errorf("unsupported dynamic ELF: %s", p.Type)
 			}
 			continue
@@ -217,6 +226,7 @@ func parseImage(data []byte, bias uint64, resolve func(string) ([]byte, error)) 
 	if !mappedHeaders {
 		return nil, fmt.Errorf("program headers outside readable file-backed segments")
 	}
+	img.heapBase = pageEnd(end)
 	if resolve != nil && interp != "" {
 		data, err := resolve(interp)
 		if err != nil {

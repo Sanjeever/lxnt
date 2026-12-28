@@ -106,16 +106,62 @@ func TestRead(t *testing.T) {
 }
 
 func TestGuestImageSize(t *testing.T) {
-	data := make([]byte, 32<<20+1)
+	data := make([]byte, 56<<20+1)
 	copy(data, fixture(t, nil))
 	if _, err := Read(bytes.NewReader(data)); err == nil || !strings.Contains(err.Error(), "16777216") {
 		t.Fatalf("unexpected direct file limit: %v", err)
 	}
-	if _, err := LoadGuest(data[:32<<20], nil); err != nil {
+	if _, err := LoadGuest(data[:56<<20], nil); err != nil {
 		t.Fatalf("guest ELF at limit: %v", err)
 	}
-	if _, err := LoadGuest(data, nil); err == nil || !strings.Contains(err.Error(), "33554432") {
+	if _, err := LoadGuest(data, nil); err == nil || !strings.Contains(err.Error(), "58720256") {
 		t.Fatalf("guest ELF beyond limit: %v", err)
+	}
+}
+
+func TestFixedAddressGuestWithInterpreter(t *testing.T) {
+	program := fixture(t, func(h *elf.Header64, p []elf.Prog64) {
+		p[1] = elf.Prog64{Type: uint32(elf.PT_INTERP), Off: 176, Filesz: 4}
+	})
+	program = append(program, '/', 'l', 'd', 0)
+	interp := fixture(t, func(h *elf.Header64, p []elf.Prog64) { h.Type = uint16(elf.ET_DYN) })
+	resolve := func(name string) ([]byte, error) {
+		if name != "/ld" {
+			t.Fatalf("interpreter %q", name)
+		}
+		return interp, nil
+	}
+	if _, err := Read(bytes.NewReader(program)); err == nil {
+		t.Fatal("loaded dynamic executable without a guest interpreter")
+	}
+	missing := fixture(t, func(_ *elf.Header64, p []elf.Prog64) { p[1].Type = uint32(elf.PT_DYNAMIC) })
+	if _, err := LoadGuest(missing, resolve); err == nil || !strings.Contains(err.Error(), "PT_DYNAMIC") {
+		t.Fatalf("dynamic executable without PT_INTERP: %v", err)
+	}
+	img, err := LoadGuest(program, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Entry != 0x400000 || img.phdr != 0x400040 || img.Start != interpreterBase+0x400000 || img.interpBase != interpreterBase {
+		t.Fatalf("unexpected addresses: entry=%#x phdr=%#x start=%#x base=%#x", img.Entry, img.phdr, img.Start, img.interpBase)
+	}
+	m, err := img.Map("dynamic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Brk(0) != 0x401000 || m.Brk(0x402000) != 0x402000 {
+		t.Fatal("heap must follow the main executable")
+	}
+	for _, addr := range []uint64{img.Entry, img.Start} {
+		var b [4]byte
+		if _, err := m.Fetch(addr, b[:]); err != nil || string(b[:]) != "\x7fELF" {
+			t.Fatalf("fetch at %#x: %x %v", addr, b, err)
+		}
+	}
+	binary.LittleEndian.PutUint64(program[24:], img.Start)
+	binary.LittleEndian.PutUint64(program[64+16:], img.Start)
+	if _, err := LoadGuest(program, resolve); err == nil || !strings.Contains(err.Error(), "overlap") {
+		t.Fatalf("interpreter collision: %v", err)
 	}
 }
 

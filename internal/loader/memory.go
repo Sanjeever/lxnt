@@ -75,8 +75,7 @@ func (img *Image) MapEnv(argv, envp []string) (*Memory, error) {
 	if last.Vaddr+last.Memsz > stackTop-stackSize {
 		return nil, fmt.Errorf("PT_LOAD conflicts with reserved stack range")
 	}
-	base := pageEnd(last.Vaddr + last.Memsz)
-	m := &Memory{heapBase: base, brk: base}
+	m := &Memory{heapBase: img.heapBase, brk: img.heapBase}
 	for _, s := range img.segments {
 		data := make([]byte, s.Memsz)
 		copy(data, s.data)
