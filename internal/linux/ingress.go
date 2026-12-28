@@ -34,6 +34,15 @@ func (t *Task) handleSocket(c call) (int64, error) {
 		return t.socketCall(c), nil
 	}
 	s := t.fds[fd].stream
+	if c.number == sysAccept || c.number == sysAccept4 {
+		// 检查参数和可用描述符之后才能从私有网络或宿主接收连接。
+		if c.number == sysAccept4 && uint32(c.args[3])&^(sockCloexec|sockNonblock) != 0 {
+			return einval, nil
+		}
+		if t.freeFD(0) < 0 {
+			return emfile, nil
+		}
+	}
 	if s.unix != nil {
 		return t.socketCall(c), nil
 	}

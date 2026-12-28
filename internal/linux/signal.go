@@ -291,7 +291,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		le.PutUint64(sc[i*8:], f.saved.Regs[r])
 	}
 	ip := c.IP
-	if t.restartPipe {
+	if t.restartIO {
 		// 阻塞前尚未写回 RAX，返回后重新执行两字节的 SYSCALL，重新检查描述符。
 		ip -= 2
 	}
@@ -321,7 +321,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	}
 	f.context = [304]byte(uc)
 	t.frame = f
-	t.restartPipe = false
+	t.restartIO = false
 	q.pending &^= 1 << (sig - 1)
 	t.suspended = false
 	t.blocked |= a.mask

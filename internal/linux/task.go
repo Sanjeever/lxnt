@@ -312,6 +312,15 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if err != nil {
 			return 0, false, err
 		}
+		// 等待由监听端的 O_NONBLOCK 决定，accept4 的标志只作用于新连接。
+		if (c.number == sysAccept || c.number == sysAccept4) && result == eagain && t.fds[uint32(c.args[0])].flags&sockNonblock == 0 {
+			if !t.Threaded() {
+				t.trackWait()
+				t.acceptWait = r
+				break
+			}
+			result = enosys
+		}
 		complete(r, result)
 	case sysExit, sysExitGroup:
 		if c.number == sysExit && len(t.threads) > 1 {

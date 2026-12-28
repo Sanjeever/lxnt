@@ -51,6 +51,70 @@ func TestPrivateNetwork(t *testing.T) {
 	}
 }
 
+func TestPrivateAcceptWait(t *testing.T) {
+	n := new(Network)
+	server, client := n.Attach(), n.Attach()
+	mem := make(data, 64)
+	mem[0], mem[16] = afInet, 16
+	binary.BigEndian.PutUint16(mem[2:], 8080)
+	parent := NewTask(mem, io.Discard, io.Discard)
+	parent.Ingress = server.Ingress()
+	defer parent.CloseDescriptors()
+	if parent.socket(afInet, sockStream, 0) != 3 || parent.bind(parent.fds[3].stream, 0, 16) != 0 {
+		t.Fatal("bind private listener")
+	}
+	if got, err := parent.handleSocket(call{sysListen, [6]uint64{3, 8}}); got != 0 || err != nil {
+		t.Fatalf("listen: %d %v", got, err)
+	}
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) {
+		child = c
+		child.Memory = make(data, 64)
+		return 0, ErrChildRunning
+	}
+	if pid, err := parent.fork(); err != nil || pid != 2 {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	defer child.CloseDescriptors()
+	// 两个进程共享监听器，每次只能唤醒取得连接的一方。
+	a := cpu.Registers{cpu.RAX: sysAccept4, cpu.RDI: 3, cpu.RSI: 24, cpu.RDX: 16, cpu.R10: sockCloexec | sockNonblock}
+	b := cpu.Registers{cpu.RAX: sysAccept, cpu.RDI: 3}
+	for task, regs := range map[*Task]*cpu.Registers{parent: &a, child: &b} {
+		if _, _, err := task.Handle(regs); err != nil {
+			t.Fatal(err)
+		}
+		if tid, until, err := task.PollThread(); err != nil || tid != 0 || !until.IsZero() {
+			t.Fatalf("accept did not wait: %d %v %v rax=%d", tid, until, err, int64(regs[cpu.RAX]))
+		}
+	}
+	connect := func(port uint16) {
+		t.Helper()
+		c := client.connect(server.ip, 8080, port, nil)
+		if c == nil {
+			t.Fatal("connect")
+		}
+		t.Cleanup(func() { c.Close() })
+		select {
+		case <-parent.Ingress.Notify:
+		default:
+			t.Fatal("missing scheduler notification")
+		}
+	}
+	connect(3010)
+	if tid, _, err := child.PollThread(); err != nil || tid != 2 || b[cpu.RAX] != 4 || child.fcntl(4, 3, 0) != 2 {
+		t.Fatalf("accept wake: %d %v %d", tid, err, b[cpu.RAX])
+	}
+	if tid, _, err := parent.PollThread(); err != nil || tid != 0 {
+		t.Fatalf("other waiter resumed early: %d %v", tid, err)
+	}
+	connect(3020)
+	if tid, _, err := parent.PollThread(); err != nil || tid != 1 || a[cpu.RAX] != 4 ||
+		parent.fcntl(4, 3, 0) != 2|sockNonblock || parent.fcntl(4, 1, 0) != 1 ||
+		binary.BigEndian.Uint16(mem[26:]) != 3020 || binary.BigEndian.Uint32(mem[28:]) != client.ip || n.pending != 0 {
+		t.Fatalf("accept4 wake: %d %v %d %x", tid, err, a[cpu.RAX], mem[24:40])
+	}
+}
+
 func TestPrivatePollAndReadv(t *testing.T) {
 	n := new(Network)
 	server, client := n.Attach(), n.Attach()

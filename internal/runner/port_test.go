@@ -54,6 +54,13 @@ func TestPrivateLoopbackForward(t *testing.T) {
 	if !strings.HasPrefix(target, "127.0.0.1:") {
 		t.Fatalf("unexpected address %s", target)
 	}
+	accept := cpu.Registers{cpu.RAX: 43, cpu.RDI: 3}
+	if _, _, err := srv.Handle(&accept); err != nil {
+		t.Fatal(err)
+	}
+	if tid, _, err := srv.PollThread(); err != nil || tid != 0 {
+		t.Fatalf("accept before host connect: %d %v", tid, err)
+	}
 	host, err := net.DialTimeout("tcp4", target, time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +71,9 @@ func TestPrivateLoopbackForward(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("missed host notification")
 	}
-	call(srv, 43, 3, 0, 0, 4)
+	if tid, _, err := srv.PollThread(); err != nil || tid != 1 || accept[cpu.RAX] != 4 {
+		t.Fatalf("accept after host connect: %d %v %d", tid, err, accept[cpu.RAX])
+	}
 	copy(sa[4:], net.ParseIP(server.Address()).To4())
 	if err := mem.Write(addr, sa[:]); err != nil {
 		t.Fatal(err)

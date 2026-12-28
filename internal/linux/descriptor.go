@@ -233,14 +233,21 @@ func (t *Task) newFileOwner(name string) *Owner {
 	return owner
 }
 
-func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
+func (t *Task) freeFD(minFD uint32) int64 {
 	for fd := minFD; fd < t.nofile.soft; fd++ {
 		if t.fds[fd].openFile == nil {
-			t.setFD(fd, fdEntry{file, cloexec})
 			return int64(fd)
 		}
 	}
 	return emfile
+}
+
+func (t *Task) install(minFD uint32, file *openFile, cloexec bool) int64 {
+	fd := t.freeFD(minFD)
+	if fd >= 0 {
+		t.setFD(uint32(fd), fdEntry{file, cloexec})
+	}
+	return fd
 }
 
 func (t *Task) setFD(fd uint32, entry fdEntry) {

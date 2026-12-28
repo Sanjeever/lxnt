@@ -78,10 +78,7 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 		return einval
 	}
 	if len(s.queue) == 0 {
-		if f.flags&sockNonblock != 0 {
-			return eagain
-		}
-		return enosys
+		return eagain
 	}
 	peer := s.queue[0]
 	fd := t.install(0, &openFile{kind: socketFD, flags: 2 | flags&sockNonblock, stream: peer}, flags&sockCloexec != 0)

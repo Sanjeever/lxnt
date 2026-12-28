@@ -29,7 +29,8 @@ type thread struct {
 	childWait     *childWait     // 待完成的 wait4 调用
 	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道
 	pipeWrite     *pipeWriteWait // 等待其他进程读取或关闭管道
-	restartPipe   bool           // 信号帧应从被中断且尚未传输数据的管道系统调用恢复
+	acceptWait    *cpu.Registers // 单线程进程等待监听队列时保留原系统调用寄存器
+	restartIO     bool           // 信号帧应从被中断且尚未完成传输的系统调用恢复
 	frame         *signalFrame   // 当前信号处理器的返回状态
 	altStack      alternateStack // 线程专属的备用信号栈
 	suspended     bool           // 正在临时掩码下等待信号
@@ -175,23 +176,8 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				complete(p.regs, -4)
 				next.childWait = nil
 			}
-			if p := next.pipeRead; p != nil {
-				if t.actions[sig-1].flags&0x10000000 != 0 { // SA_RESTART
-					next.restartPipe = true
-				} else {
-					complete(p.regs, -4)
-				}
-				next.pipeRead = nil
-			}
-			if p := next.pipeWrite; p != nil {
-				if p.written != 0 {
-					complete(p.regs, p.written)
-				} else if t.actions[sig-1].flags&0x10000000 != 0 { // SA_RESTART
-					next.restartPipe = true
-				} else {
-					complete(p.regs, -4)
-				}
-				next.pipeWrite = nil
+			if next.acceptWait != nil || next.pipeRead != nil || next.pipeWrite != nil {
+				next.interruptIO(t.actions[sig-1].flags&0x10000000 != 0) // SA_RESTART
 			}
 		} else if next.waiting {
 			if next.waitKey.shared != nil && len(t.processes) > 1 {
@@ -201,6 +187,23 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 		} else if next.suspended {
 			blocked = true
 			continue
+		}
+		if regs := next.acceptWait; regs != nil {
+			// 多个子进程可共享监听器。队列仍有连接时才重试接收。
+			if t.fds[uint32(regs[cpu.RDI])].stream.events(in) == 0 {
+				blocked = true
+				continue
+			}
+			n, err := t.handleSocket(decode(regs))
+			if err != nil {
+				return 0, until, err
+			}
+			if n == eagain {
+				blocked = true
+				continue
+			}
+			complete(regs, n)
+			next.acceptWait = nil
 		}
 		if p := next.pipeRead; p != nil {
 			if p.pipe.data.Len() == 0 && p.pipe.writers != 0 {
@@ -267,6 +270,26 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 		return 0, until, errors.New("all guest threads are waiting on futexes")
 	}
 	return 0, until, nil
+}
+
+func (th *thread) interruptIO(restart bool) {
+	regs := th.acceptWait
+	th.acceptWait = nil
+	if p := th.pipeRead; p != nil {
+		regs, th.pipeRead = p.regs, nil
+	}
+	if p := th.pipeWrite; p != nil {
+		regs, th.pipeWrite = p.regs, nil
+		if p.written != 0 {
+			complete(regs, p.written)
+			return
+		}
+	}
+	if restart {
+		th.restartIO = true
+	} else {
+		complete(regs, -4) // EINTR
+	}
 }
 
 func (t *Task) WaitForEvent(until time.Time) error {
