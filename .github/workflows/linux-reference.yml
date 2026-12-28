@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir .tmp/probes .tmp/probe-root
           cp .tmp/results/sample.bin .tmp/probe-root/
-          for probe in vfork clone-process clone-vfork setsid parent-signal denywrite private-code pop-memory fxstate mmx baseline remainder directory-fd wall-time seek directory-mode signalfd signal-redirect nested-signal lockfile unix-stream tcp-options shared-segment shared-futex fallocate truncate shared-file pipe-read pipe-ignored pipe-restart pipe-pressure real-timer; do
+          for probe in vfork clone-process clone-vfork setsid parent-signal denywrite private-code pop-memory fxstate mmx baseline remainder v2-scalar packed-lanes pcmpistri directory-fd wall-time seek directory-mode signalfd signal-redirect nested-signal lockfile unix-stream tcp-options shared-segment shared-futex fallocate truncate shared-file pipe-read pipe-ignored pipe-restart pipe-pressure real-timer; do
             as --64 "test/reference/probes/$probe.s" -o ".tmp/$probe.o"
             ld -m elf_x86_64 -static -no-pie -e _start ".tmp/$probe.o" -o ".tmp/probes/$probe"
             sha256sum ".tmp/probes/$probe"
@@ -73,6 +73,9 @@ jobs:
           test "$(wc -c < .tmp/probes/mmx.stdout)" -eq 416
           test "$(wc -c < .tmp/probes/baseline.stdout)" -eq 56
           test "$(wc -c < .tmp/probes/remainder.stdout)" -eq 24
+          test "$(wc -c < .tmp/probes/v2-scalar.stdout)" -eq 96
+          test "$(wc -c < .tmp/probes/packed-lanes.stdout)" -eq 128
+          test "$(wc -c < .tmp/probes/pcmpistri.stdout)" -eq 3840
           as --64 test/reference/probes/script-chain.s -o .tmp/script-chain.o
           ld -m elf_x86_64 -static -no-pie -e _start .tmp/script-chain.o -o .tmp/probes/script-chain
           cd .tmp/probes
@@ -236,7 +239,7 @@ jobs:
       - name: Compare CPU probe results byte for byte
         shell: bash
         run: |
-          for probe in mmx baseline remainder; do
+          for probe in mmx baseline remainder v2-scalar packed-lanes pcmpistri; do
             .tmp/lxnt.exe exec ".tmp/linux/probes/$probe" > ".tmp/$probe.stdout"
             cmp ".tmp/linux/probes/$probe.stdout" ".tmp/$probe.stdout"
           done

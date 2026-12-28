@@ -13,6 +13,8 @@ The central experiment is whether a Windows user process can mediate Linux x86-6
 
 ## Backend decision
 
+The [MySQL and WordPress comparison](../test/reference/wordpress-mysql.sh) exercises a newer instruction set. The interpreter supports [CMPXCHG16B, POPCNT, LAHF and SAHF](../test/reference/probes/v2-scalar.s). The [XMM probe](../test/reference/probes/packed-lanes.s) covers PCMPGTW, LDDQU, PALIGNR, PSHUFB, PMINUD, PMAXUD, BLENDVPS, BLENDVPD and PTEST. The [PCMPISTRI probe](../test/reference/probes/pcmpistri.s) compares string indices and flags for 128 control settings. These probes check individual instructions. The default virtual CPU still advertises the baseline feature set.
+
 Processes in one interpreter run share a 16,384-entry decode cache allocated on the 16,384th full instruction fetch. The guest address selects a slot. Each fetch still checks execution permissions and charges the instruction budget. Reuse requires all 15 bytes to match. Short fetches always go through the decoder, including when a second page loses execute permission. The cache stores operands before address calculation. Integer operations share a pointer to the current instruction copy, so register-dependent changes stay out of the cache. Each CPU reuses eight bytes for scalar and stack transfers.
 
 The interpreter uses [x86asm v0.20.0](https://pkg.go.dev/golang.org/x/arch@v0.20.0/x86/x86asm) for decoding. It builds for Windows amd64 with Go 1.23.12 and `CGO_ENABLED=0`. Binary distributions must include the [BSD notice, conditions and disclaimer](https://github.com/golang/arch/blob/v0.20.0/LICENSE). This keeps the first build free of a native library. Revisit a broader emulator such as Unicorn when workloads require more instructions.

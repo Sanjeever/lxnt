@@ -10,6 +10,65 @@ import (
 	"testing"
 )
 
+func TestPackedSignedWordCompare(t *testing.T) {
+	c := New(code{0x66, 0x0f, 0x65, 0xeb, 0x0f, 5}, 0, 0, 2)
+	left := []int16{-32768, 32767, -1, 0, 2, -2, -1, 32767}
+	right := []int16{32767, -32768, 0, -1, 2, -1, -2, 32767}
+	for i := range left {
+		binary.LittleEndian.PutUint16(c.xmm[5][2*i:], uint16(left[i]))
+		binary.LittleEndian.PutUint16(c.xmm[3][2*i:], uint16(right[i]))
+	}
+	want := [16]byte{0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255, 255, 0, 0}
+	if err := c.Run(); err != nil || c.xmm[5] != want || c.flags != 0x202 {
+		t.Fatalf("pcmpgtw: %x, %v", c.xmm[5], err)
+	}
+}
+
+func TestPackedByteAlignment(t *testing.T) {
+	for _, count := range []byte{0, 1, 15, 16, 31, 32, 255} {
+		c := New(code{0x66, 0x0f, 0x3a, 0x0f, 0xca, count, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[1][:], "0123456789abcdef")
+		copy(c.xmm[2][:], "ABCDEFGHIJKLMNOP")
+		var want [16]byte
+		copy(want[:], "ABCDEFGHIJKLMNOP0123456789abcdef"[min(int(count), 32):])
+		if err := c.Run(); err != nil || c.xmm[1] != want || c.flags != 0x202 {
+			t.Fatalf("palignr %d: %x, %v", count, c.xmm[1], err)
+		}
+	}
+	mem := make(code, 25)
+	copy(mem, code{0xf2, 0x0f, 0xf0, 0x0f, 0x0f, 5})
+	copy(mem[9:], "unaligned vector")
+	for _, addr := range []uint64{9, 10} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = addr
+		err := c.Run()
+		if addr == 9 {
+			if err != nil || string(c.xmm[1][:]) != "unaligned vector" {
+				t.Fatalf("lddqu: %x %v", c.xmm[1], err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm[1] != [16]byte{} {
+			t.Fatalf("short lddqu: %x %v", c.xmm[1], err)
+		}
+	}
+}
+
+func TestPackedTestFlags(t *testing.T) {
+	for _, tc := range []struct {
+		dst, src byte
+		flags    uint64
+	}{
+		{1, 0, 0x41}, {1, 1, 1}, {1, 2, 0x40}, {1, 3, 0},
+	} {
+		c := New(code{0x66, 0x0f, 0x38, 0x17, 0xca, 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xed7
+		c.xmm[1][15], c.xmm[2][15] = tc.dst, tc.src
+		before := c.xmm
+		if err := c.Run(); err != nil || c.flags != 0x602|tc.flags || c.xmm != before {
+			t.Fatalf("ptest %+v: %x %v", tc, c.flags, err)
+		}
+	}
+}
+
 func TestMoveLowPackedDouble(t *testing.T) {
 	mem := make(code, 33)
 	copy(mem, code{

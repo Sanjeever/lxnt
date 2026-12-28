@@ -6,6 +6,10 @@
 
 ## 从这里接续
 
+在 `5c8cac1` 上，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/52265912280/job/161631328026) 创建了两个命名卷并按原配置启动两个容器。管道启动者显式授权八个环境变量名和两个卷。MySQL 的 `/usr/bin/env` 本身也是脚本，启动时未通过 ELF 文件头检查。WordPress 进入初始化复制阶段，子进程 6 写满管道后停止。
+
+在 `d699d93` 上，支持[嵌套解释器](https://github.com/Sanjeever/lxnt/actions/runs/52267074979)后 MySQL 进入 glibc，报告 [`Fatal glibc error: CPU does not support x86-64-v2`](https://github.com/Sanjeever/lxnt/actions/runs/52267076151) 并以 127 退出。在 `e6129fd` 上，支持[阻塞写入](https://github.com/Sanjeever/lxnt/actions/runs/52268222028)后，[WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52268223533) 推进到子进程 7 的 `0x55550002248c: PCMPGTW X5, X3`。两个服务都未就绪。
+
 在 `bc79a74` 上，[Linux Docker 28.0.4 与 Compose 2.38.2](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615389700) 在替换前后都读回 `/?p=5` 和 `lxnt-upload.txt`，并通过清理检查。[Windows Docker CLI 27.5.1 与 Compose 2.40.1](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615713184) 拉取 MySQL 时停在 `apply layer 0: unsupported layer entry "dev/console" (type 51)`。管道进程报告 `elevated=false Users=true Administrators=false`。就绪检查现已区分 MySQL 的 3306 端口和 X Plugin 的 33060 端口，Linux 日志中两者都有。
 
 遮住设备条目并调整[镜像上限](docs/architecture.zh-CN.md)后，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/52262325417) 拉取 MySQL 成功，但拒绝本地标签 `mysql:8.0`。支持[数字版本标签](https://github.com/Sanjeever/lxnt/actions/runs/52263572610)后，WordPress 导入停在 `/var/www/html` 下的四个预置目录。Windows 离线导入合并各层后，MySQL 有 25,455 个条目，WordPress 有 20,723 个。

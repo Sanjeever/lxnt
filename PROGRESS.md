@@ -6,6 +6,10 @@
 
 ## Resume here
 
+At `5c8cac1`, [Windows](https://github.com/Sanjeever/lxnt/actions/runs/52265912280/job/161631328026) created both named volumes and started both containers with the original configuration. The pipe owner explicitly allowed the eight environment names and two volumes. MySQL stopped on an ELF magic check because its `/usr/bin/env` is itself a script. WordPress reached the initial copy, then child 6 stopped on a full pipe.
+
+At `d699d93`, [nested interpreters](https://github.com/Sanjeever/lxnt/actions/runs/52267074979) let MySQL reach glibc. It exited 127 with [`Fatal glibc error: CPU does not support x86-64-v2`](https://github.com/Sanjeever/lxnt/actions/runs/52267076151). At `e6129fd`, [blocking writes](https://github.com/Sanjeever/lxnt/actions/runs/52268222028) let [WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52268223533) progress to child 7 at `0x55550002248c: PCMPGTW X5, X3`. Neither service reached readiness.
+
 At `bc79a74`, [Linux Docker 28.0.4 and Compose 2.38.2](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615389700) passed both reads of `/?p=5` and `lxnt-upload.txt`, replacement and cleanup. [Windows Docker CLI 27.5.1 and Compose 2.40.1](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615713184) stopped on MySQL at `apply layer 0: unsupported layer entry "dev/console" (type 51)`. The pipe reported `elevated=false Users=true Administrators=false`. The readiness check now distinguishes MySQL port 3306 from X Plugin port 33060. Both were present in the Linux log.
 
 After masking device entries and adjusting [image limits](docs/architecture.md), [Windows](https://github.com/Sanjeever/lxnt/actions/runs/52262325417) pulled MySQL but rejected the local `mysql:8.0` tag. [Numeric version tags](https://github.com/Sanjeever/lxnt/actions/runs/52263572610) exposed the next stop at the four preinstalled directories in `/var/www/html`. Offline imports on Windows counted 25,455 MySQL entries and 20,723 WordPress entries after merging.

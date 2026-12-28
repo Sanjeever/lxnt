@@ -6,6 +6,10 @@
 
 ### Added
 
+- Execute signed packed word comparisons, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
+
+- Let single-threaded guest processes resume blocking pipe writes as another process drains the pipe. Large transfers can cross the 64 KiB capacity in either direction.
+
 - Follow nested script interpreters at image startup and during `execve`, including interpreters implemented as shell utility wrappers.
 
 - Create, inspect and reuse named Docker volumes. A pipe owner can authorize two independent volumes with `--volume-count 2` and repeat `--allow-env` for distinct container variables.

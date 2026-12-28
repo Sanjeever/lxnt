@@ -1,0 +1,50 @@
+.section .rodata
+.balign 16
+left:  .short -32768, 32767, -1, 0, 2, -2, -1, 32767
+right: .short 32767, -32768, 0, -1, 2, -1, -2, 32767
+mask:  .long 0x80000000, 0, 0x7fffffff, 0xffffffff
+order: .byte 0xf, 0x1, 0x80, 0xff, 0x31, 0x7e, 5, 4, 3, 2, 0, 0, 2, 4, 6, 8
+.bss
+.balign 16
+result: .skip 128
+.text
+.global _start
+_start:
+    lea result(%rip), %rsi
+    movdqa left(%rip), %xmm5
+    movdqa right(%rip), %xmm3
+    pcmpgtw %xmm3, %xmm5
+    movdqa %xmm5, (%rsi)
+    lddqu left+1(%rip), %xmm1
+    movdqa %xmm1, 16(%rsi)
+    palignr $11, %xmm3, %xmm1
+    movdqa %xmm1, 32(%rsi)
+    pshufb order(%rip), %xmm1
+    movdqa %xmm1, 48(%rsi)
+    movdqa left(%rip), %xmm2
+    pminud right(%rip), %xmm2
+    movdqa %xmm2, 64(%rsi)
+    pmaxud %xmm1, %xmm2
+    movdqa %xmm2, 80(%rsi)
+    movdqa mask(%rip), %xmm0
+    blendvps %xmm0, %xmm1, %xmm3
+    movdqa %xmm3, 96(%rsi)
+    blendvpd %xmm0, left(%rip), %xmm0
+    movdqa %xmm0, 112(%rsi)
+    ptest %xmm0, %xmm0
+    jnc fail
+    jz fail
+    mov $1, %eax
+    mov $1, %edi
+    mov $128, %edx
+    syscall
+    cmp $128, %rax
+    jne fail
+    xor %edi, %edi
+    jmp done
+fail:
+    mov $1, %edi
+done:
+    mov $60, %eax
+    syscall
+.section .note.GNU-stack,"",@progbits

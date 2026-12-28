@@ -30,7 +30,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
-	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU
+	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU && inst.Op != x86asm.LDDQU
 	switch src := inst.Args[1].(type) {
 	case x86asm.Imm:
 		switch inst.Op {
@@ -241,6 +241,53 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				}
 				binary.LittleEndian.PutUint16(reg[i:], uint16(product))
 			}
+		case x86asm.PALIGNR:
+			// 低半部是源操作数。超过拼接结果的部分补零。
+			var joined [48]byte
+			copy(joined[:16], value[:])
+			copy(joined[16:32], reg[:])
+			start := min(byte(inst.Args[2].(x86asm.Imm)), 32)
+			copy(reg[:], joined[start:])
+		case x86asm.PSHUFB:
+			input := *reg
+			for i, index := range value {
+				reg[i] = input[index&15]
+				if index&0x80 != 0 {
+					reg[i] = 0
+				}
+			}
+		case x86asm.BLENDVPS, x86asm.BLENDVPD:
+			lane := 4
+			if inst.Op == x86asm.BLENDVPD {
+				lane = 8
+			}
+			for i := 0; i < 16; i += lane {
+				if c.xmm[0][i+lane-1]&0x80 != 0 {
+					copy(reg[i:i+lane], value[i:i+lane])
+				}
+			}
+		case x86asm.PTEST:
+			c.flags &^= 0x8d5 // OF、SF、ZF、AF、PF、CF
+			c.flags |= zeroFlag | 1
+			for i, b := range value {
+				if b&reg[i] != 0 {
+					c.flags &^= zeroFlag
+				}
+				if b&^reg[i] != 0 {
+					c.flags &^= 1
+				}
+			}
+		case x86asm.PMINUD, x86asm.PMAXUD:
+			for i := 0; i < 16; i += 4 {
+				a := binary.LittleEndian.Uint32(reg[i:])
+				b := binary.LittleEndian.Uint32(value[i:])
+				if inst.Op == x86asm.PMINUD {
+					a = min(a, b)
+				} else {
+					a = max(a, b)
+				}
+				binary.LittleEndian.PutUint32(reg[i:], a)
+			}
 		case x86asm.PMINUB:
 			for i, b := range value {
 				reg[i] = min(reg[i], b)
@@ -264,6 +311,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				} else {
 					reg[i] = 0
 				}
+			}
+		case x86asm.PCMPGTW:
+			for i := 0; i < 16; i += 2 {
+				a := int16(binary.LittleEndian.Uint16(reg[i:]))
+				b := int16(binary.LittleEndian.Uint16(value[i:]))
+				var mask uint16
+				if a > b {
+					mask = 0xffff
+				}
+				binary.LittleEndian.PutUint16(reg[i:], mask)
 			}
 		case x86asm.PCMPEQD, x86asm.PCMPGTD:
 			for i := 0; i < 16; i += 4 {
