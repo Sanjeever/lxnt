@@ -263,6 +263,37 @@ func TestPackedSignedDwordMaximumMemory(t *testing.T) {
 	}
 }
 
+func TestPackedByteBlend(t *testing.T) {
+	c := New(code{0x66, 0x0f, 0x38, 0x10, 0xca, 0x0f, 5}, 0, 0, 2)
+	c.xmm[0] = [16]byte{0, 0x80, 1, 0xff, 0x7f, 0x81, 0x80, 0, 1, 2, 3, 4, 5, 6, 7, 0xff}
+	copy(c.xmm[1][:], "abcdefghijklmnop")
+	copy(c.xmm[2][:], "ABCDEFGHIJKLMNOP")
+	want := c.xmm
+	copy(want[1][:], "aBcDeFGhijklmnoP")
+	c.flags = 0xad7
+	if err := c.Run(); err != nil || c.xmm != want || c.flags != 0xad7 {
+		t.Fatalf("pblendvb: %x, flags=%#x, %v", c.xmm[1], c.flags, err)
+	}
+	mem := make(code, 32)
+	copy(mem, code{0x66, 0x0f, 0x38, 0x10, 0x07, 0x0f, 5})
+	copy(mem[16:], "ABCDEFGHIJKLMNOP")
+	for _, addr := range []uint64{15, 16, 32} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = addr
+		c.xmm[0] = [16]byte{0x80, 0x7f, 0xff}
+		before := c.xmm[0]
+		err := c.Run()
+		if addr == 16 {
+			if err != nil || c.xmm[0] != [16]byte{'A', 0x7f, 'C'} {
+				t.Fatalf("overlapping mask: %x %v", c.xmm[0], err)
+			}
+		} else if err == nil || c.IP != 0 || c.xmm[0] != before ||
+			addr == 15 && !strings.Contains(err.Error(), "unaligned") || addr == 32 && !errors.Is(err, io.EOF) {
+			t.Fatalf("address %d: %x %v", addr, c.xmm[0], err)
+		}
+	}
+}
+
 func TestPackedByteAlignment(t *testing.T) {
 	for _, count := range []byte{0, 1, 15, 16, 31, 32, 255} {
 		c := New(code{0x66, 0x0f, 0x3a, 0x0f, 0xca, count, 0x0f, 5}, 0, 0, 2)

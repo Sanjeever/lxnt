@@ -277,9 +277,12 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					reg[i] = 0
 				}
 			}
-		case x86asm.BLENDVPS, x86asm.BLENDVPD:
+		case x86asm.PBLENDVB, x86asm.BLENDVPS, x86asm.BLENDVPD:
 			lane := 4
-			if inst.Op == x86asm.BLENDVPD {
+			switch inst.Op {
+			case x86asm.PBLENDVB:
+				lane = 1
+			case x86asm.BLENDVPD:
 				lane = 8
 			}
 			for i := 0; i < 16; i += lane {
