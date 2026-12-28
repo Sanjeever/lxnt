@@ -20,6 +20,7 @@ type File struct {
 	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限
 	Text          *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
 	Created       bool         // 来宾创建或持久卷恢复的文件系统节点
+	volumeRoot    bool         // 按镜像身份挂载的可写卷根目录
 	socket        *unixSocket  // 来宾路径绑定，最后一个描述符关闭后仍保留节点
 	Mode          uint32       // 来宾权限和特殊模式位
 	nullDevice    bool         // 读到 EOF 并丢弃写入的空设备

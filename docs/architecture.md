@@ -56,7 +56,9 @@ The Linux amd64 profile combines Entrypoint and Cmd and passes Env. Bare command
 
 `run --volume <dir>` persists up to 256 files and directories under one directory declared by the image. A new volume inherits any subdirectories there, including their ownership and modes. Images with files or links under the mount point are rejected. An existing archive hides the initial subdirectories. The runner resolves the working directory again after mounting. Without a declared volume it persists direct files in the guest root.
 
-By default the declared mount point belongs to the starting guest user with mode 0700. With `--image-user` it retains the image directory's UID, GID and mode, so an entrypoint can switch to the service account that owns the directory. Other directories stay temporary. An exclusive file handle protects each volume on Windows. Guest paths stay inside a ZIP archive and never become host paths. The runner restores owners, modes, explicit timestamps and bytes, charges them against the writable quota and rejects missing parent directories and name collisions.
+By default the declared mount point belongs to the starting guest user with mode 0700. With `--image-user` or in pull sessions, a new volume inherits the image directory's UID, GID and mode. The guest can update the volume root's ownership, mode and timestamps. Other directories stay temporary. An exclusive file handle protects each volume on Windows. Guest paths stay inside a ZIP archive and never become host paths. The runner restores owners, modes, explicit timestamps and bytes, charges them against the writable quota and rejects missing parent directories and name collisions.
+
+The first root metadata update switches the archive comment from `lxnt-volume-v1` to `lxnt-volume-v2` followed by a newline and JSON metadata. The root uses its original mount point slot and consumes no child entry. The default private mount hides these settings and preserves them when saving children. LXNT reads both formats. Older builds cannot open v2 archives.
 
 In a pull session, the pipe owner can place `--volume-entries <count>` after `--volume-root <dir>` and the optional volume count to set a limit of 1–5120 entries. Directory creation, file creation and archive save and restore use the same limit. The default archive limit is 17 MiB. In a pull session it follows the [writable file budget](security.md#local-docker-api) plus 1 MiB.
 
@@ -64,7 +66,7 @@ Guest exit or explicit [file or directory synchronization](linux-abi.md) commits
 
 ## From runner to engine
 
-For Docker API volumes, the mount root uses the owner, group and permissions of the image's declared directory. This preserves access for services that start as guest root and switch users during initialization.
+For Docker API volumes, guest root can create entries at the mount root after handing ownership to a service account. Dropping guest UID 0 restores ordinary permission checks there.
 
 For pulled images, an explicit `ShmSize` in 4096-byte multiples up to 128 MiB mounts a private, initially empty `/dev/shm` with mode 01777. It requires a guest `/dev` directory. Each file consumes its length rounded up to whole pages, including holes. The quota is independent of the ordinary writable file budget. Guest processes share the files until restart or removal. A shared mapping uses the file's pages directly. After unlink and close, the last mapped page keeps the file and its quota alive. The next allocation checks the guest page tables before reusing the node or space.
 

@@ -50,7 +50,7 @@
 | [`pwritev`](../test/reference/probes/fallocate.s) | 296 | 按相同的定位规则依次写入最多 1024 个缓冲区。后续缓冲区访问失败或文件达到配额时返回已写字节数。 |
 | [`readv`](https://man7.org/linux/man-pages/man2/readv.2.html) | 19 | 按顺序将普通文件和流套接字的数据读入最多 1024 个缓冲区。遇到 EOF、短读或不可写目标时停止，保留共享偏移和已读字节。 |
 | `writev` | 20 | 按顺序写入最多 1024 个向量，按 32 KiB 分批。短写时返回实际字节数。 |
-| `access` | 21 | 按来宾身份检查路径是否存在及访问权限。来宾 UID 0 还可列出和搜索来宾创建或从卷恢复的目录。目录写入和普通文件访问仍检查对应权限位。 |
+| `access` | 21 | 按来宾身份检查路径是否存在及访问权限。来宾 UID 0 可以初始化按镜像身份挂载的卷根，变更属主后仍然有效。来宾 UID 0 可列出和搜索来宾创建或从卷恢复的目录。子目录写入和普通文件访问仍检查对应权限位。 |
 | [`select`](https://man7.org/linux/man-pages/man2/select.2.html) | 23 | 检查普通文件、管道、信号描述符和流套接字的读写就绪状态。支持最多 1024 个描述符。超时指针可为空，指定等待时间时最长 30 秒。尚不支持带外数据。 |
 | [`pipe`、`pipe2`](../test/reference/probes/pipe-read.s) | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的写入原子完成，非阻塞写无法继续时返回 EAGAIN。多个来宾进程共存时，单线程进程可在 read 中等待数据或 EOF，在 [write 或 writev](../test/reference/probes/pipe-pressure.s) 中等待可用空间。信号中断部分写入时返回已写字节数。尚未传输数据时，信号中断返回 EINTR，设置 [SA_RESTART](../test/reference/probes/pipe-restart.s) 时重新执行调用。最后一个读端关闭且来宾[忽略 SIGPIPE](../test/reference/probes/pipe-ignored.s) 时，写端收到已写字节数或 EPIPE。需要投递 SIGPIPE 时仍停止执行并报告诊断。 |
 | [`shmget`、`shmat`、`shmctl`、`shmdt`](../test/reference/probes/shared-segment.s) | 29、30、31、67 | 每次运行最多支持 16 个 System V 共享段，每段 1 至 4096 字节，权限为 0600。传入空地址时在来宾空闲地址建立读写映射。IPC_RMID 释放键，已有映射保留至分离。其他控制命令返回 ENOSYS。运行器不会打开宿主 IPC 对象。 |

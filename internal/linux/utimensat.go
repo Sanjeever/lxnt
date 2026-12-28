@@ -39,7 +39,7 @@ func (t *Task) utimensat(dirfd int32, path, times uint64, flags uint32) int64 {
 			return einval
 		}
 	}
-	if node == 0 || !t.Files[node-1].Created {
+	if !t.mutableMetadata(node) {
 		return enosys
 	}
 	f := &t.Files[node-1]
@@ -67,7 +67,7 @@ func (t *Task) utimensat(dirfd int32, path, times uint64, flags uint32) int64 {
 		}
 	}
 	f.Times = &updated
-	t.FilesChanged = t.FilesChanged || t.inVolume(f.Name)
+	t.metadataChanged(node)
 	return 0
 }
 

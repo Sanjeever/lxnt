@@ -782,6 +782,48 @@ func TestImageVolumeAfterUserSwitch(t *testing.T) {
 	}
 }
 
+func TestMountedRootMetadata(t *testing.T) {
+	task := NewTaskAs(data("vol\x00.\x00/image\x00config\x00"), io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "vol", Directory: true, Owner: &Owner{UID: 33}, Mode: 0755},
+		{Name: "image", Directory: true, Owner: &Owner{}, Mode: 0755},
+	})
+	save := func([]File) error { return nil }
+	if task.chmod(0, 0700) != enosys || task.MountVolume("vol", save, true) != nil || task.chdir(0) != 0 {
+		t.Fatal("mount volume")
+	}
+	task.uid = 42
+	if task.chmod(4, 0700) != eperm || task.FilesChanged || task.Files[0].Created {
+		t.Fatal("failed update persisted volume root")
+	}
+	task.uid = 0
+	if task.utimensat(atFDCWD, 4, 0, 0) != 0 || !task.FilesChanged || !task.Files[0].Created || task.Files[0].Times == nil {
+		t.Fatal("missing volume root timestamps")
+	}
+	task.FilesChanged = false
+	if task.chown(4, 34, 35) != 0 || !task.FilesChanged || *task.Files[0].Owner != (Owner{UID: 34, GID: 35}) {
+		t.Fatal("missing volume root owner")
+	}
+	task.FilesChanged = false
+	if task.chmod(4, 0750) != 0 || !task.FilesChanged || task.Files[0].Mode != 0750 {
+		t.Fatal("missing volume root permissions")
+	}
+	if task.chmod(6, 0700) != enosys || task.Files[1].Mode != 0755 {
+		t.Fatal("changed unrelated image directory")
+	}
+	if task.access(4, 2) != 0 || task.open(13, 0x41, 0600) != 3 || task.Files[2].Owner.UID != 0 {
+		t.Fatal("guest root could not initialize the mounted volume after chown")
+	}
+	task.uid = 42
+	if task.access(4, 2) != eacces || task.mkdir(13, 0700) != eacces {
+		t.Fatal("kept volume root privileges after dropping uid")
+	}
+	task.uid = 0
+	if task.MountVolume("vol", save, false) != nil || task.chmod(4, 0755) != enosys {
+		t.Fatal("changed private mount permissions")
+	}
+}
+
 func TestMountedVolumeDirectories(t *testing.T) {
 	mem := data("vol/19\x00vol/19/data\x00vol/19/data/file\x00outside\x00vol/next\x00")
 	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})

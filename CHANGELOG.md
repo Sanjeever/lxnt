@@ -264,6 +264,8 @@
 
 ### Changed
 
+- Volumes mounted with image ownership now retain changes to root permissions, ownership and timestamps. **Older builds cannot read the resulting v2 archives.** Existing v1 archives remain readable.
+
 - Guest `uname -r` now reports `3.2.0-lxnt` in place of `LXNT`. Loaders that parse the release as a number previously read zero.
 
 - Reduce repeated instruction decoding and temporary allocations during PHP requests. Long-running guest process trees now share a 16,384-entry decode cache.

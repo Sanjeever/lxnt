@@ -198,8 +198,23 @@ func (t *Task) chmod(addr uint64, mode uint32) int64 {
 	return t.chmodNode(node, mode)
 }
 
+func (t *Task) mutableMetadata(node uint16) bool {
+	return node != 0 && (t.Files[node-1].volumeRoot || t.Files[node-1].Created)
+}
+
+func (t *Task) metadataChanged(node uint16) {
+	f := &t.Files[node-1]
+	if f.volumeRoot {
+		// 首次成功修改后才保存卷根，未修改时继续继承镜像元数据。
+		f.Created = true
+		t.FilesChanged = true
+	} else if t.inVolume(f.Name) {
+		t.FilesChanged = true
+	}
+}
+
 func (t *Task) chmodNode(node uint16, mode uint32) int64 {
-	if node == 0 || !t.Files[node-1].Created || mode&04000 != 0 {
+	if !t.mutableMetadata(node) || mode&04000 != 0 {
 		return enosys
 	}
 	f := &t.Files[node-1]
@@ -216,7 +231,7 @@ func (t *Task) chmodNode(node uint16, mode uint32) int64 {
 		}
 	}
 	f.Mode = mode & 03777
-	t.FilesChanged = t.FilesChanged || t.inVolume(f.Name)
+	t.metadataChanged(node)
 	return 0
 }
 
@@ -229,7 +244,7 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 }
 
 func (t *Task) chownNode(node uint16, uid, gid uint32) int64 {
-	if node == 0 || !t.Files[node-1].Created {
+	if !t.mutableMetadata(node) {
 		return enosys
 	}
 	f := &t.Files[node-1]
@@ -244,7 +259,7 @@ func (t *Task) chownNode(node uint16, uid, gid uint32) int64 {
 		return eperm
 	}
 	f.Owner = &owner
-	t.FilesChanged = t.FilesChanged || t.inVolume(f.Name)
+	t.metadataChanged(node)
 	return 0
 }
 
@@ -353,6 +368,8 @@ func (t *Task) MountVolume(target string, save func([]File) error, imageMetadata
 		}
 		if !imageMetadata {
 			t.Files[node-1] = File{Name: target, Directory: true, Mode: 0700, Owner: &Owner{UID: t.uid, GID: t.gid}}
+		} else if t.Files[node-1].Owner != nil {
+			t.Files[node-1].volumeRoot = true
 		}
 	}
 	t.VolumeDir, t.SyncVolume = target, save
@@ -492,7 +509,11 @@ func (f *File) permissions() uint32 {
 // 只根据来宾身份选取权限位，镜像和挂载的只读限制单独检查。
 func (f *File) access(user Owner) uint32 {
 	mode := f.permissions()
-	// 来宾 root 可以列出和搜索来宾创建或从卷恢复的目录。写权限仍按原有身份位判断。
+	// 来宾 root 可初始化显式挂载的卷根，即使 tar 已将该目录移交给服务账户。
+	if user.UID == 0 && f.volumeRoot {
+		return 7
+	}
+	// 其他来宾创建或恢复的目录允许 root 列出和搜索，写入仍检查权限位。
 	if user.UID == 0 && f.Created && f.Directory {
 		mode |= 0555
 	}
