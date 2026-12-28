@@ -287,6 +287,8 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RAX], c.Regs[RDX] = uint64(uint32(ticks)), ticks>>32
 		case x86asm.CLD, x86asm.STD:
 			c.backward = inst.Op == x86asm.STD
+		case x86asm.STC:
+			c.flags |= 1
 		case x86asm.LAHF:
 			c.Regs[RAX] = c.Regs[RAX]&^0xff00 | (c.flags&ahFlags|2)<<8
 		case x86asm.SAHF:

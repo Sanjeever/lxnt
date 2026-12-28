@@ -228,6 +228,16 @@ func TestBitScanWithoutLZCNT(t *testing.T) {
 	}
 }
 
+func TestSetCarry(t *testing.T) {
+	for _, flags := range []uint64{0x202, 0xad6, 0xad7} {
+		c := New(code{0xf9}, 0, 0, 1)
+		c.flags = flags
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 1 || c.flags != flags|1 {
+			t.Fatalf("stc: flags %#x -> %#x, %v", flags, c.flags, err)
+		}
+	}
+}
+
 func TestCRC32(t *testing.T) {
 	// CRC-32C 的标准输入。指令保留原始累加值，最终结果还需按位取反。
 	for _, stream := range []code{

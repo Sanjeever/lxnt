@@ -6,7 +6,7 @@
 
 ### Added
 
-- Execute the SSE4.2 CRC32 instruction for CRC-32C checksums over byte, word, doubleword and quadword inputs.
+- Set the carry flag with STC and execute the SSE4.2 CRC32 instruction for CRC-32C checksums over byte, word, doubleword and quadword inputs.
 
 - Pipe owners can grant guest root permission to list and traverse pulled image directories with `--allow-image-search`.
 
