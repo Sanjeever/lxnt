@@ -12,6 +12,25 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestOpenUnusedFlagBits(t *testing.T) {
+	task := NewTask(data("probe\x00"), io.Discard, io.Discard)
+	if fd := task.openAt(atFDCWD, 0, 0x1e8, 0640); fd != 3 {
+		t.Fatalf("exclusive read-only create: %d", fd)
+	}
+	if task.fcntl(3, 3, 0) != largefileFlag || task.Files[0].Mode != 0640 || task.open(0, 0x1e8, 0640) != eexist {
+		t.Fatal("unexpected file status, permissions or exclusive create")
+	}
+	if n, err := task.write(3, 0, 1); err != nil || n != ebadf {
+		t.Fatalf("write through read-only descriptor: %d %v", n, err)
+	}
+	if task.open(0, 0x3c|2, 0) != 4 || task.fcntl(4, 3, 0) != largefileFlag|2 {
+		t.Fatal("unused flags changed access mode")
+	}
+	if task.open(0, 0x3c|3, 0) != einval || task.open(0, 0x3c|0x4000, 0) != einval {
+		t.Fatal("accepted unsupported access mode or O_DIRECT")
+	}
+}
+
 func TestExclusiveCreate(t *testing.T) {
 	mem := data("lock\x00dangling\x00file\x00/\x00")
 	task := NewTask(mem, io.Discard, io.Discard)

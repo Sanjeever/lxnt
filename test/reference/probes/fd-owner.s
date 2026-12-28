@@ -13,6 +13,41 @@ _start:
     mov $104, %eax
     syscall
     mov %eax, %r13d
+    # openat 丢弃未分配的低位，保留只读和独占创建语义。
+    mov $257, %eax
+    mov $-100, %edi
+    lea path(%rip), %rsi
+    mov $0x1e8, %edx
+    mov $0640, %r10d
+    syscall
+    test %rax, %rax
+    js fail
+    mov %eax, %ebx
+    mov $257, %eax
+    syscall
+    cmp $-17, %rax
+    jne fail
+    mov %ebx, %edi
+    mov $72, %eax
+    mov $3, %esi
+    syscall
+    cmp $0x8000, %rax
+    jne fail
+    mov $1, %eax
+    lea path(%rip), %rsi
+    mov $1, %edx
+    syscall
+    cmp $-9, %rax
+    jne fail
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $87, %eax
+    lea path(%rip), %rdi
+    syscall
+    test %rax, %rax
+    jne fail
     mov $2, %eax
     lea path(%rip), %rdi
     mov $0xc2, %esi

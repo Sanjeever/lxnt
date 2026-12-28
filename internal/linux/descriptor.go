@@ -116,6 +116,8 @@ func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 		noCTTY    = 0x100
 		truncate  = 0x200
 	)
+	// Linux x86-64 的 open 和 openat 忽略 O_ACCMODE 与 O_CREAT 之间未分配的位。
+	flags &^= 0x3c
 	if flags&^(3|create|exclusive|noCTTY|truncate|appendFlag|nonblockFlag|largefileFlag|directoryFlag|noFollowFlag|cloexecFlag) != 0 ||
 		flags&exclusive != 0 && flags&create == 0 ||
 		flags&3 == 3 || flags&create != 0 && flags&directoryFlag != 0 {

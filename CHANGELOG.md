@@ -292,6 +292,8 @@
 
 ### Fixed
 
+- Ignore unused x86-64 flag bits 2–5 in `open` and `openat` so exclusive file creation with these bits no longer returns EINVAL.
+
 - Execute the LZCNT encoding as BSR when the virtual CPU lacks LZCNT.
 
 - `run --image-user --volume` now preserves the declared mount point's guest owner, group and permissions. Previously it assigned the directory to the startup user with mode 0700, which prevented the official Redis entrypoint from starting.
