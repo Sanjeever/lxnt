@@ -10,9 +10,16 @@ _start:
     mov $123, %eax
     movd %eax, %xmm15
     fldz
+    cmp $123, %eax
+    fwait
+    jne fail
     fxsave64 (%rdi)
     cmpb $42, 464(%rdi)
     jne fail
+    stmxcsr 465(%rdi)
+    cmpl $0x1f80, 465(%rdi)
+    jne fail
+    ldmxcsr 465(%rdi)
     cmpb $128, 4(%rdi)
     jne fail
     cmpl $123, 400(%rdi)

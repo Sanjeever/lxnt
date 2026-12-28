@@ -25,6 +25,16 @@ func (c *CPU) fxState(inst x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, inst)
 	}
 	addr := c.linear(mem, next)
+	if inst.Op == x86asm.LDMXCSR {
+		var word [4]byte
+		if err := c.mem.Read(addr, word[:]); err != nil {
+			return err
+		}
+		if value := binary.LittleEndian.Uint32(word[:]); value != defaultMXCSR {
+			return fmt.Errorf("unsupported MXCSR %#x", value)
+		}
+		return nil
+	}
 	if inst.Op == x86asm.STMXCSR {
 		var word [4]byte
 		binary.LittleEndian.PutUint32(word[:], defaultMXCSR)

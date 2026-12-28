@@ -14,7 +14,7 @@
 
 - Restore file and directory metadata through `fchownat` and `fchmodat2` without following the final symlink.
 
-- Run RDSSPD and RDSSPQ with CET shadow stacks disabled and handle BND-prefixed branches with MPX disabled.
+- Execute FWAIT and load the default MXCSR with LDMXCSR. Run RDSSPD and RDSSPQ with CET shadow stacks disabled and handle BND-prefixed branches with MPX disabled.
 
 - Pull sessions can opt into x86-64-v2 CPU feature detection with `--cpu-level x86-64-v2`. Instruction coverage remains partial.
 

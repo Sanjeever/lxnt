@@ -8,6 +8,37 @@ import (
 	"testing"
 )
 
+func TestFWAIT(t *testing.T) {
+	for _, cw := range []uint16{0x37f, 0xf7f} {
+		c := New(code{0x9b, 0x0f, 5}, 0, 0, 1)
+		c.control, c.fpCondition, c.depth, c.flags = cw, 0x4100, 1, 0x247
+		c.fpIP, c.fpData = 42, 84
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 1 || c.control != cw || c.depth != 1 ||
+			c.fpCondition != 0x4100 || c.flags != 0x247 || c.fpIP != 42 || c.fpData != 84 {
+			t.Fatalf("fwait: ip=%#x cw=%#x flags=%#x err=%v", c.IP, c.control, c.flags, err)
+		}
+	}
+}
+
+func TestLoadMXCSR(t *testing.T) {
+	b := code{0x0f, 0xae, 0x14, 0x24, 0x0f, 5, 0, 0x80, 0x1f, 0, 0}
+	c := New(readOnly{b}, 0, 7, 2)
+	if err := c.Run(); err != nil || c.IP != 6 || c.Regs[R11] != 0x202 {
+		t.Fatalf("ldmxcsr: ip=%#x flags=%#x %v", c.IP, c.Regs[R11], err)
+	}
+	c = New(b, 0, 8, 1)
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 {
+		t.Fatalf("short ldmxcsr: %v", err)
+	}
+	for _, value := range []uint32{0x3f80, 0x1f81, 0x80001f80} {
+		binary.LittleEndian.PutUint32(b[7:], value)
+		c = New(b, 0, 7, 1)
+		if err := c.Run(); err == nil || errors.Is(err, ErrLimit) || c.IP != 0 {
+			t.Fatalf("unsupported MXCSR %#x: %v", value, err)
+		}
+	}
+}
+
 func TestStoreMXCSR(t *testing.T) {
 	b := code{0x0f, 0xae, 0x1c, 0x24, 0x0f, 5, 0x7a, 0, 0, 0, 0, 0x7b}
 	c := New(b, 0, 7, 2)

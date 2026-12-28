@@ -33,7 +33,7 @@ BusyBox HTTP 路径还用到寄存器 BSWAP（32 位和 64 位）、CQO 和 64 �
 
 未启用 Intel MPX 时，近 CALL、JMP、RET 和短、近条件跳转带有 [BND 前缀](../test/reference/probes/bnd-branch.s) 时沿用原有分支语义。计算 RIP 相对地址和 CALL 压栈的返回地址时计入前缀长度。
 
-FXSAVE 和 FXRSTOR 支持长模式下对齐的状态区，可保存和恢复解释器的连续 x87 栈及 16 个 XMM 寄存器，包含使用 64 位指针的形式。恢复要求使用默认 MXCSR、受支持的 x87 控制字且无待处理的浮点状态标志。STMXCSR 与 FXSAVE 均保存默认值 0x1f80。解释器尚未实现其他 SSE 舍入模式和粘滞异常标志。[状态探针](../test/reference/probes/fxstate.s)还检查保存区中留给软件的字节保持原值。
+FXSAVE 和 FXRSTOR 支持长模式下对齐的状态区，可保存和恢复解释器的连续 x87 栈及 16 个 XMM 寄存器，包含使用 64 位指针的形式。恢复要求使用默认 MXCSR、受支持的 x87 控制字且无待处理的浮点状态标志。STMXCSR 保存默认值 0x1f80。LDMXCSR 接受该值，拒绝其他控制模式。支持的控制字屏蔽所有 x87 异常，因此 FWAIT 保留当前状态。解释器尚未实现其他 SSE 舍入模式和粘滞异常标志。[状态探针](../test/reference/probes/fxstate.s)还检查保存区中留给软件的字节保持原值。
 
 解释器支持带地址长度前缀的直接 CALL、REP RET，以及未启用间接分支跟踪时的 ENDBR64。PAUSE 消耗一条指令预算，保留标志和寄存器，沿用当前线程的时间片。CMPXCHG8B 比较失败时仍检查写权限。整数条件传送的全部 16 种条件均支持 16、32 和 64 位目标。
 

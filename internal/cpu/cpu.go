@@ -250,7 +250,9 @@ func (c *CPU) runUntil(stop uint64) error {
 		switch inst.Op {
 		case x86asm.EMMS:
 			c.depth = 0
-		case x86asm.FXSAVE, x86asm.FXSAVE64, x86asm.FXRSTOR, x86asm.FXRSTOR64, x86asm.STMXCSR:
+		case x86asm.FWAIT:
+			// 当前支持的 x87 控制字屏蔽所有异常，FXRSTOR 也拒绝待处理异常。
+		case x86asm.FXSAVE, x86asm.FXSAVE64, x86asm.FXRSTOR, x86asm.FXRSTOR64, x86asm.STMXCSR, x86asm.LDMXCSR:
 			if err := c.fxState(inst, next); err != nil {
 				return fmt.Errorf("%s at %#x: %w", inst.Op, c.IP, err)
 			}
