@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
 
@@ -74,6 +75,20 @@ func TestLinuxFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkOutput(t, dir, "oci", out.Bytes(), errout.Bytes(), int(status))
+		}
+		// 已有卷遮住镜像工作目录后，原编号可能指向另一个有效目录。
+		p.VolumeDir, p.WorkingDir = "store", "/store/subdir"
+		p.Files = append(p.Files, linux.File{Name: "store", Directory: true, Mode: 0755, Owner: &linux.Owner{}},
+			linux.File{Name: "store/subdir", Directory: true, Mode: 0755, Owner: &linux.Owner{}})
+		p.CWD, err = p.Identity.WorkingDirectory(p.Files, p.WorkingDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Files[len(p.Files)-1].Name = "store/other"
+		opts := Options{Save: func([]linux.File) error { return nil }}
+		var out, errout bytes.Buffer
+		if _, err := opts.ExecImage(p, input("oci"), &out, &errout); err == nil || !strings.Contains(err.Error(), "resolve working directory") {
+			t.Fatalf("used stale working directory node: %v", err)
 		}
 	})
 	for _, name := range fixtures {

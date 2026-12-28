@@ -150,6 +150,50 @@ func TestVolumeDirectory(t *testing.T) {
 	}
 }
 
+func TestVolumeInitialDirectories(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	owner := linux.Owner{UID: 33, GID: 33}
+	root := []linux.File{
+		{Name: "store", Directory: true, Mode: 0755},
+		{Name: "store/content", Directory: true, Owner: &owner, Mode: 01777},
+		{Name: "store/content/cache", Directory: true, Owner: &owner, Mode: 02750},
+		{Name: "tool", Executable: true},
+	}
+	if v, _, err := openVolume(dir, root, "store", 0, 1); err == nil {
+		v.Close()
+		t.Fatal("seeded more directories than the volume allows")
+	}
+	v, files, err := openVolume(dir, root, "store", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !files[1].Created || !files[2].Created || root[1].Created || root[2].Created {
+		t.Fatal("initial directories must belong to the volume without changing the image")
+	}
+
+	// 首次启动没有写文件。替换镜像新增的目录不能进入已经初始化的卷。
+	next := append(root[:3:3], linux.File{Name: "store/new", Directory: true, Mode: 0755, Owner: &owner}, root[3])
+	next[1].Mode = 0700
+	again, restored, err := openVolume(dir, next, "store", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(restored) != len(next) || restored[4].Name != "tool" || restored[3].Name != "" ||
+		next[1].Mode != 0700 || next[3].Name != "store/new" {
+		t.Fatalf("unexpected overlay: %+v", restored)
+	}
+	for _, i := range []int{1, 2} {
+		f := restored[i]
+		if f.Name != root[i].Name || !f.Directory || !f.Created || f.Mode != root[i].Mode || f.Owner == nil || *f.Owner != owner {
+			t.Fatalf("lost initial directory: %+v", f)
+		}
+	}
+}
+
 func TestNestedVolume(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
 	root := []linux.File{{Name: "store", Directory: true}}

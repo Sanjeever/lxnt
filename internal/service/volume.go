@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
@@ -63,10 +64,29 @@ type volumeOwner struct {
 }
 
 func (v *Volume) load(root []linux.File) ([]linux.File, error) {
+	var slots []int
+	if v.target != "" {
+		for i, f := range root {
+			if strings.HasPrefix(f.Name, v.target+"/") {
+				if !f.Directory {
+					return nil, fmt.Errorf("unsupported image volume entry %q", f.Name)
+				}
+				slots = append(slots, i)
+			}
+		}
+	}
 	path := filepath.Join(v.dir, "files.zip")
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return root, nil
+		if len(slots) == 0 {
+			return root, nil
+		}
+		// 首次挂载就保存镜像预置的目录，即使来宾随后没有写入。
+		files := slices.Clone(root)
+		for _, i := range slots {
+			files[i].Created = true
+		}
+		return files, v.Save(files)
 	}
 	if err != nil {
 		return nil, err
@@ -79,15 +99,18 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if r.Comment != volumeFormat || len(r.File) > v.entries || len(root)+len(r.File) > linux.FileLimit(root) {
+	if r.Comment != volumeFormat || len(r.File) > v.entries || len(root)-len(slots)+len(r.File) > linux.FileLimit(root) {
 		return nil, fmt.Errorf("invalid volume format or too many files in %q", path)
 	}
 	seen := make(map[string]bool)
 	for _, f := range root {
 		seen[f.Name] = true
 	}
+	for _, i := range slots {
+		delete(seen, root[i].Name)
+	}
 	remaining := uint64(v.limit)
-	start := len(root)
+	restored := make([]linux.File, 0, len(r.File))
 	directories := make(map[string]bool)
 	for _, item := range r.File {
 		name, dir := strings.CutSuffix(item.Name, "/")
@@ -136,17 +159,27 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 			}
 			f.Owner = &linux.Owner{UID: *owner.UID, GID: *owner.GID}
 		}
-		root = append(root, f)
+		restored = append(restored, f)
 		seen[name] = true
 		remaining -= uint64(len(data))
 	}
 	// 来宾节点可复用，归档里的子节点可能早于父目录出现。
-	for _, f := range root[start:] {
+	for _, f := range restored {
 		if i := strings.LastIndexByte(f.Name, '/'); i >= 0 && f.Name[:i] != v.target && !directories[f.Name[:i]] {
 			return nil, fmt.Errorf("missing volume parent directory for %q", f.Name)
 		}
 	}
-	return root, nil
+	// 已有卷完全遮住镜像目录。复用其槽位，避免改变卷外节点和硬链接的编号。
+	files := make([]linux.File, len(root)+max(0, len(restored)-len(slots)))
+	copy(files, root)
+	for _, i := range slots {
+		files[i] = linux.File{}
+		if len(restored) != 0 {
+			files[i], restored = restored[0], restored[1:]
+		}
+	}
+	copy(files[len(root):], restored)
+	return files, nil
 }
 
 func validVolumeName(name, target string) bool {

@@ -170,13 +170,26 @@ func TestImageVolume(t *testing.T) {
 		tar.Header{Name: "empty/", Typeflag: tar.TypeDir, Mode: 0755},
 		tar.Header{Name: "full/", Typeflag: tar.TypeDir, Mode: 0755},
 		tar.Header{Name: "full/item", Mode: 0644},
+		tar.Header{Name: "links/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "links/alias", Typeflag: tar.TypeSymlink, Linkname: "/app"},
+		tar.Header{Name: "data/", Typeflag: tar.TypeDir, Mode: 0755},
+		tar.Header{Name: "data/content/", Typeflag: tar.TypeDir, Mode: 01777, Uid: 33, Gid: 33},
+		tar.Header{Name: "data/content/cache/", Typeflag: tar.TypeDir, Mode: 01777, Uid: 33, Gid: 33},
 	)}}
 	img.config.Cmd = []string{"/app"}
 	img.config.Volumes = map[string]struct{}{"/empty": {}}
 	if _, err := img.process(); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{"", "/", "/app", "/full", "/missing", "empty"} {
+	img.config.Volumes = map[string]struct{}{"/data": {}}
+	p, err := img.process()
+	if err != nil || p.VolumeDir != "data" {
+		t.Fatalf("volume with initial directories: %v", err)
+	}
+	if _, err := p.Identity.WorkingDirectory(p.Files, "/data/content/cache"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"", "/", "/app", "/full", "/links", "/missing", "empty"} {
 		img.config.Volumes = map[string]struct{}{dir: {}}
 		if _, err := img.process(); err == nil {
 			t.Errorf("accepted volume at %q", dir)

@@ -111,8 +111,8 @@ func (img *image) prepare(opts Options, tree *layerTree, size int64) (*Process, 
 			if f.Name == name && f.Directory {
 				p.VolumeDir = name
 			}
-			if strings.HasPrefix(f.Name, name+"/") {
-				return nil, fmt.Errorf("nonempty image volume %q is unsupported", target)
+			if !f.Directory && strings.HasPrefix(f.Name, name+"/") {
+				return nil, fmt.Errorf("unsupported non-directory entry %q in image volume %q", f.Name, target)
 			}
 		}
 		if p.VolumeDir == "" {

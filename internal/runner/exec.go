@@ -64,7 +64,7 @@ func execute(argv []string, program Program, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		return 0, nil, err
 	}
-	return program.start(img, argv, nil, files, linux.Directory{}, linux.DefaultUser(), stdin, stdout, stderr)
+	return program.start(img, argv, nil, files, "", linux.DefaultUser(), stdin, stdout, stderr)
 }
 
 func loadGuest(data []byte, files []linux.File, user linux.Owner) (*loader.Image, error) {
@@ -98,7 +98,7 @@ func (o Options) ExecImage(p *oci.Process, stdin io.Reader, stdout, stderr io.Wr
 	}
 	o.volumeDir = p.VolumeDir
 	for {
-		status, root, err := o.start(img, p.Argv, p.Env, files, p.CWD, p.Identity, stdin, stdout, stderr)
+		status, root, err := o.start(img, p.Argv, p.Env, files, p.WorkingDir, p.Identity, stdin, stdout, stderr)
 		if err != nil || o.Restart == nil {
 			return status, err
 		}
@@ -120,7 +120,7 @@ func (o Options) Budget() uint64 {
 	return o.Instructions
 }
 
-func (o *Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd linux.Directory, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
+func (o *Options) start(img *loader.Image, argv, env []string, files []linux.File, cwd string, user linux.Owner, stdin io.Reader, stdout, stderr io.Writer) (uint8, []linux.File, error) {
 	limit := o.Budget()
 	m, err := img.MapEnv(argv, env)
 	if err != nil {
@@ -160,7 +160,6 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	if err := task.SetWritableMiB(o.WritableMiB); err != nil {
 		return 0, nil, err
 	}
-	task.CWD = cwd
 	if o.ShmSize != 0 {
 		if err := task.MountSharedMemory(o.ShmSize); err != nil {
 			return 0, nil, err
@@ -170,6 +169,11 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 		return 0, nil, err
 	}
 	if err := task.MountVolume(o.volumeDir, o.Save, o.ImageVolumeMetadata); err != nil {
+		return 0, nil, err
+	}
+	// 卷可能遮住镜像工作目录，挂载后按来宾身份重新解析路径。
+	task.CWD, err = user.WorkingDirectory(task.Files, cwd)
+	if err != nil {
 		return 0, nil, err
 	}
 	task.Stdin = stdin
