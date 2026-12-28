@@ -277,6 +277,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					reg[i] = 0
 				}
 			}
+		case x86asm.PBLENDW:
+			mask := byte(inst.Args[2].(x86asm.Imm))
+			for i := range 8 {
+				if mask&(1<<i) != 0 {
+					copy(reg[2*i:], value[2*i:2*i+2])
+				}
+			}
 		case x86asm.PBLENDVB, x86asm.BLENDVPS, x86asm.BLENDVPD:
 			lane := 4
 			switch inst.Op {

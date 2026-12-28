@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
 func TestPackedSignedWordCompare(t *testing.T) {
@@ -289,6 +291,59 @@ func TestPackedSignedDwordMaximumMemory(t *testing.T) {
 			t.Errorf("pmaxsd at %d: ip=%#x xmm0=%x err=%v", addr, c.IP, c.xmm[0], err)
 		}
 	}
+}
+
+func TestPackedWordBlend(t *testing.T) {
+	for mask := range 256 {
+		c := New(code{0x66, 0x0f, 0x3a, 0x0e, 0xc1, byte(mask), 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xad7
+		copy(c.xmm[0][:], "abcdefghijklmnop")
+		copy(c.xmm[1][:], "ABCDEFGHIJKLMNOP")
+		want := c.xmm
+		for i := range want[0] {
+			if mask>>(i/2)&1 != 0 {
+				want[0][i] = want[1][i]
+			}
+		}
+		if err := c.Run(); err != nil || c.xmm != want || c.flags != 0xad7 {
+			t.Fatalf("pblendw %#x: xmm0=%x flags=%#x err=%v", mask, c.xmm[0], c.flags, err)
+		}
+	}
+}
+
+func TestPackedWordBlendMemory(t *testing.T) {
+	mem := new(loader.Memory)
+	b := make([]byte, 8192)
+	copy(b, code{0x66, 0x0f, 0x3a, 0x0e, 0x07, 0x0c, 0x0f, 5}) // pblendw xmm0,[rdi],12
+	copy(b[8:], code{0x66, 0x0f, 0x3a, 0x0e, 0x07, 0, 0x0f, 5})
+	copy(b[4096:], "ABCDEFGHIJKLMNOP")
+	base, ok := mem.MapFile(0, 8192, true, false, true, false, b)
+	if !ok {
+		t.Fatal("map")
+	}
+	c := New(mem, base, 0, 2)
+	c.Regs[RDI] = base + 4096
+	copy(c.xmm[0][:], "abcdefghijklmnop")
+	if err := c.Run(); err != nil || string(c.xmm[0][:]) != "abcdEFGHijklmnop" {
+		t.Fatalf("pblendw memory: xmm0=%x err=%v", c.xmm[0], err)
+	}
+	// 即使掩码为零也必须检查对齐和读权限。
+	checkFault := func(offset uint64, message string) {
+		t.Helper()
+		c := New(mem, base+8, 0, 2)
+		c.Regs[RDI], c.flags = base+offset, 0xad7
+		copy(c.xmm[0][:], "abcdefghijklmnop")
+		before := c.xmm
+		err := c.Run()
+		if err == nil || !strings.Contains(err.Error(), message) || c.IP != base+8 || c.xmm != before || c.flags != 0xad7 {
+			t.Fatalf("pblendw at %#x: ip=%#x xmm0=%x err=%v", c.Regs[RDI], c.IP, c.xmm[0], err)
+		}
+	}
+	checkFault(4097, "unaligned")
+	if !mem.Protect(base+4096, 4096, false, false) {
+		t.Fatal("protect")
+	}
+	checkFault(4096, "vector read")
 }
 
 func TestPackedByteBlend(t *testing.T) {

@@ -7,7 +7,7 @@ order: .byte 0xf, 0x1, 0x80, 0xff, 0x31, 0x7e, 5, 4, 3, 2, 0, 0, 2, 4, 6, 8
 signaling: .long 0x7f800042
 .bss
 .balign 16
-result: .skip 400
+result: .skip 4496
 .text
 .global _start
 _start:
@@ -106,11 +106,26 @@ _start:
     pextrd $3, %xmm1, 396(%rsi)
     jnc fail
     jz fail
+    # 交替使用寄存器和内存源，遍历八个字的全部选择掩码。
+    movdqa order(%rip), %xmm1
+    .set selection, 0
+    .rept 256
+        movdqa left(%rip), %xmm0
+        .if selection & 1
+            pblendw $selection, order(%rip), %xmm0
+        .else
+            pblendw $selection, %xmm1, %xmm0
+        .endif
+        movdqa %xmm0, 400+16*selection(%rsi)
+        .set selection, selection+1
+    .endr
+    jnc fail
+    jz fail
     mov $1, %eax
     mov $1, %edi
-    mov $400, %edx
+    mov $4496, %edx
     syscall
-    cmp $400, %rax
+    cmp $4496, %rax
     jne fail
     xor %edi, %edi
     jmp done
