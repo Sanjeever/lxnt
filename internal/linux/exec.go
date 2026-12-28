@@ -11,6 +11,8 @@ const (
 	e2big       = -7
 	enoexec     = -8
 	maxExecArgs = 128 << 10
+	// Linux exec_binprm 允许初始脚本之后再经过四层脚本解释器。
+	MaxScriptDepth = 5
 )
 
 func (t *Task) execve(path, args, env uint64) int64 {
@@ -37,12 +39,16 @@ func (t *Task) execve(path, args, env uint64) int64 {
 	if errno != 0 {
 		return errno
 	}
-	if data := t.Files[node-1].Data; bytes.HasPrefix(data, []byte("#!")) {
-		name, errno := t.pathname(path)
-		if errno != 0 {
-			return errno
+	var script string
+	for depth := 0; bytes.HasPrefix(t.Files[node-1].Data, []byte("#!")); depth++ {
+		if depth == 0 {
+			name, errno := t.pathname(path)
+			if errno != 0 {
+				return errno
+			}
+			script = string(name)
 		}
-		prefix, err := ScriptArgs(data, string(name), nil)
+		prefix, err := ScriptArgs(t.Files[node-1].Data, script, nil)
 		if err != nil {
 			return enoexec
 		}
@@ -60,6 +66,10 @@ func (t *Task) execve(path, args, env uint64) int64 {
 		if node == 0 || !t.Files[node-1].canExecute(t.Identity()) {
 			return eacces
 		}
+		if depth == MaxScriptDepth {
+			return eloop
+		}
+		script = prefix[0]
 		argv = append(prefix, argv[1:]...)
 	}
 	if err := t.ReplaceImage(t.Files[node-1].Data, argv, envp); err != nil {

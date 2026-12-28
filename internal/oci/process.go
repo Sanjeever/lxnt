@@ -91,14 +91,18 @@ func (img *image) prepare(opts Options, tree *layerTree, size int64) (*Process, 
 	if err != nil {
 		return nil, err
 	}
-	if bytes.HasPrefix(elf, []byte("#!")) {
+	for depth := 0; bytes.HasPrefix(elf, []byte("#!")); depth++ {
 		argv, err = linux.ScriptArgs(elf, path, argv[1:])
 		if err != nil {
 			return nil, err
 		}
-		elf, err = user.Executable(cwd, files, argv[0])
+		path = argv[0]
+		elf, err = user.Executable(cwd, files, path)
 		if err != nil {
 			return nil, err
+		}
+		if depth == linux.MaxScriptDepth {
+			return nil, fmt.Errorf("too many script interpreters at %q", path)
 		}
 	}
 	p := &Process{ImageID: img.configID, Created: img.created, ImageConfig: c, Argv: argv, ELF: elf, Files: files, CWD: cwd, Identity: user}

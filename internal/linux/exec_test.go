@@ -38,6 +38,36 @@ func TestLeaderExecScript(t *testing.T) {
 	}
 }
 
+func TestNestedScriptExec(t *testing.T) {
+	task := NewTask(data("./a\x00./b\x00"), io.Discard, io.Discard)
+	task.LoadFiles([]File{
+		{Name: "a", Executable: true, Data: []byte("#!./b\n")},
+		{Name: "b", Executable: true, Data: []byte("#!./c outer\n")},
+		{Name: "c", Executable: true, Data: []byte("#!./d\n")},
+		{Name: "d", Executable: true, Data: []byte("#!./e\n")},
+		{Name: "e", Executable: true, Data: []byte("#!./f\n")},
+		{Name: "f", Executable: true, Data: []byte("#!./tool inner flag\n")},
+		{Name: "tool", Data: []byte("binary")},
+	})
+	task.ReplaceImage = func(elf []byte, args, env []string) error {
+		want := []string{"./tool", "inner flag", "./f", "./e", "./d", "./c", "outer", "./b"}
+		if string(elf) != "binary" || !slices.Equal(args, want) {
+			t.Fatalf("interpreter %q arguments %q", elf, args)
+		}
+		return nil
+	}
+	if got := task.execve(4, 0, 0); got != eacces {
+		t.Fatalf("final interpreter permission: %d", got)
+	}
+	task.Files[6].Executable = true
+	if got := task.execve(0, 0, 0); got != eloop || task.executable != 0 {
+		t.Fatalf("six scripts: %d, executable %d", got, task.executable)
+	}
+	if got := task.execve(4, 0, 0); got != 0 || task.executable != 7 {
+		t.Fatalf("five scripts: %d, executable %d", got, task.executable)
+	}
+}
+
 func TestExecState(t *testing.T) {
 	mem := make(data, 128)
 	copy(mem, "./app\x00plain\x00.\x00missing\x00")

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Follow nested script interpreters at image startup and during `execve`, including interpreters implemented as shell utility wrappers.
+
 - Create, inspect and reuse named Docker volumes. A pipe owner can authorize two independent volumes with `--volume-count 2` and repeat `--allow-env` for distinct container variables.
 
 - Initialize new volumes from image subdirectories and preserve their ownership and permissions across container replacement.

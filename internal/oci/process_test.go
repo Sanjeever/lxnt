@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
@@ -207,6 +208,17 @@ func TestImageScriptOnPath(t *testing.T) {
 	p, err := img.process()
 	if err != nil || string(p.ELF) != "elf" || !slices.Equal(p.Argv, []string{"/bin/sh", "-e -x", "/bin/start", "arg"}) {
 		t.Fatalf("image script: %+v %v", p, err)
+	}
+	img.layers = append(img.layers, layer(t,
+		entry{"bin/sh", "#!/bin/tools --as shell\n", 0755},
+		entry{"bin/tools", "binary", 0755}))
+	p, err = img.process()
+	if err != nil || string(p.ELF) != "binary" || !slices.Equal(p.Argv, []string{"/bin/tools", "--as shell", "/bin/sh", "-e -x", "/bin/start", "arg"}) {
+		t.Fatalf("nested script: %+v %v", p, err)
+	}
+	img.layers = append(img.layers, layer(t, entry{"bin/tools", "#!/bin/start\n", 0755}))
+	if _, err := img.process(); err == nil || !strings.Contains(err.Error(), "too many script interpreters") {
+		t.Fatalf("interpreter loop: %v", err)
 	}
 	img.config.Env = []string{"PATH=/"}
 	if _, err := img.process(); err == nil {
