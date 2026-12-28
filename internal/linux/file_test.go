@@ -69,6 +69,64 @@ func TestGuestOwnerAccess(t *testing.T) {
 	}
 }
 
+func TestGuestRootSearchCreatedDirectories(t *testing.T) {
+	mem := make(data, 272)
+	copy(mem, "vol/db\x00")
+	copy(mem[16:], "vol/db/base\x00")
+	copy(mem[32:], "vol/db/base/item\x00")
+	copy(mem[64:], "vol/db/new\x00")
+	copy(mem[80:], "image\x00")
+	owner := &Owner{UID: 999, GID: 999}
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "vol", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "vol/db", Directory: true, Created: true, Mode: 0700, Owner: &Owner{UID: 999}},
+		{Name: "vol/db/base", Directory: true, Created: true, Mode: 0700, Owner: owner},
+		{Name: "vol/db/base/item", Created: true, Mode: 0700, Owner: owner},
+		{Name: "image", Directory: true, Mode: 0700, Owner: owner},
+	})
+	if err := task.MountVolume("vol", func([]File) error { return nil }, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := task.open(0, directoryFlag, 0); got != 3 {
+		t.Fatalf("open restored directory: %d", got)
+	}
+	if n := task.getdents64(3, 128, 144); n != 72 || string(mem[195:200]) != "base\x00" {
+		t.Fatalf("directory listing: %d %q", n, mem[195:200])
+	}
+	if task.access(16, 5) != 0 || task.stat(16, 128) != 0 || binary.LittleEndian.Uint32(mem[152:]) != 040700 ||
+		binary.LittleEndian.Uint32(mem[156:]) != 999 || binary.LittleEndian.Uint32(mem[160:]) != 999 || task.stat(32, 128) != 0 {
+		t.Fatal("nested directory search or metadata")
+	}
+	if task.access(0, 2) != eacces || task.open(64, 0x41, 0600) != eacces || task.mkdir(64, 0700) != eacces ||
+		task.unlink(32) != eacces || task.FilesChanged {
+		t.Fatal("search granted directory writes")
+	}
+	if task.open(32, 0, 0) != eacces || task.open(32, 1, 0) != eacces || task.access(32, 1) != eacces ||
+		task.open(80, directoryFlag, 0) != eacces || task.chdir(80) != eacces {
+		t.Fatal("search granted access to a private file or image directory")
+	}
+	if task.setID(&task.uid, 1000) != 0 || task.open(0, directoryFlag, 0) != eacces ||
+		task.fchdir(3) != eacces || task.stat(16, 128) != eacces {
+		t.Fatal("retained directory access after dropping guest UID 0")
+	}
+}
+
+func TestRenameRequiresWritableParents(t *testing.T) {
+	task := NewTaskAs(data("dir/a\x00b\x00"), io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "dir", Directory: true, Created: true, Mode: 0711, Owner: &Owner{UID: 999}},
+		{Name: "dir/a", Created: true},
+		{Name: "b", Created: true},
+	})
+	if got := task.rename(0, 6); got != eacces || task.FilesChanged {
+		t.Fatalf("rename from unwritable directory: %d", got)
+	}
+	if got := task.rename(6, 0); got != eacces || task.FilesChanged {
+		t.Fatalf("rename over file in unwritable directory: %d", got)
+	}
+}
+
 func TestGuestDirectoryChown(t *testing.T) {
 	mem := make(data, 256)
 	copy(mem, "tmp\x00alias\x00image\x00")

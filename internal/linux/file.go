@@ -364,13 +364,15 @@ func (t *Task) rename(from, to uint64) int64 {
 		const exdev = -18
 		return exdev
 	}
-	if dst == 0 {
-		if errno := t.canCreate(name); errno != 0 {
-			return errno
-		}
-	}
 	if src == dst {
 		return 0
+	}
+	// 移走源目录项和替换已有目标都要求父目录可写，能搜索路径并不够。
+	if errno := t.canCreate(t.Files[src-1].Name); errno != 0 {
+		return errno
+	}
+	if errno := t.canCreate(name); errno != 0 {
+		return errno
 	}
 	if dst != 0 {
 		t.Files[dst-1].Name = ""
@@ -445,6 +447,10 @@ func (f *File) permissions() uint32 {
 // 只根据来宾身份选取权限位，镜像和挂载的只读限制单独检查。
 func (f *File) access(user Owner) uint32 {
 	mode := f.permissions()
+	// 来宾 root 可以列出和搜索来宾创建或从卷恢复的目录。写权限仍按原有身份位判断。
+	if user.UID == 0 && f.Created && f.Directory {
+		mode |= 0555
+	}
 	if f.Owner == nil || f.Owner.UID == user.UID {
 		return mode >> 6 & 7
 	}
