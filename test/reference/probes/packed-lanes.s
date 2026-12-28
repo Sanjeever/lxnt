@@ -4,9 +4,10 @@ left:  .short -32768, 32767, -1, 0, 2, -2, -1, 32767
 right: .short 32767, -32768, 0, -1, 2, -1, -2, 32767
 mask:  .long 0x80000000, 0, 0x7fffffff, 0xffffffff
 order: .byte 0xf, 0x1, 0x80, 0xff, 0x31, 0x7e, 5, 4, 3, 2, 0, 0, 2, 4, 6, 8
+signaling: .long 0x7f800042
 .bss
 .balign 16
-result: .skip 256
+result: .skip 352
 .text
 .global _start
 _start:
@@ -65,11 +66,35 @@ _start:
     pextrq $0xfe, %xmm0, 248(%rsi)
     jnc fail
     jz fail
+    pmovsxdq mask+1(%rip), %xmm0
+    movdqa %xmm0, 256(%rsi)
+    movdqa mask(%rip), %xmm1
+    pmovsxdq %xmm1, %xmm1
+    movdqa %xmm1, 272(%rsi)
+    jnc fail
+    jz fail
+    pmovzxdq mask+1(%rip), %xmm0
+    movdqa %xmm0, 288(%rsi)
+    movdqa mask(%rip), %xmm1
+    pmovzxdq %xmm1, %xmm1
+    movdqa %xmm1, 304(%rsi)
+    jnc fail
+    jz fail
+    movdqa mask(%rip), %xmm0
+    movdqa left(%rip), %xmm1
+    movss mask+4(%rip), %xmm2
+    movss %xmm2, %xmm1
+    maxss %xmm0, %xmm1
+    movdqa %xmm1, 320(%rsi)
+    maxss signaling(%rip), %xmm1
+    movdqa %xmm1, 336(%rsi)
+    jnc fail
+    jz fail
     mov $1, %eax
     mov $1, %edi
-    mov $256, %edx
+    mov $352, %edx
     syscall
-    cmp $256, %rax
+    cmp $352, %rax
     jne fail
     xor %edi, %edi
     jmp done

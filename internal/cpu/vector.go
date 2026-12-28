@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.PINSRD, x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
+	case x86asm.PINSRD, x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.MAXSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -27,7 +27,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		width = 8
 	case x86asm.PINSRQ, x86asm.PEXTRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
-		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVDDUP, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
+		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVDDUP, x86asm.PMOVSXDQ, x86asm.PMOVZXDQ, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD:
 		width = 8
 	}
 	aligned := width == 16 && inst.Op != x86asm.MOVUPS && inst.Op != x86asm.MOVUPD && inst.Op != x86asm.MOVDQU && inst.Op != x86asm.LDDQU
@@ -121,7 +121,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			} else {
 				binary.LittleEndian.PutUint64(reg[:], math.Float64bits(float64(n)))
 			}
-		case x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.DIVSS, x86asm.MINSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS:
+		case x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.DIVSS, x86asm.MINSS, x86asm.MAXSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS:
 			for i := 0; i < width; i += 4 {
 				a := math.Float32frombits(binary.LittleEndian.Uint32(reg[i:]))
 				b := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))
@@ -298,6 +298,15 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 					c.flags &^= 1
 				}
 			}
+		case x86asm.PMOVSXDQ, x86asm.PMOVZXDQ:
+			for i := range 2 {
+				v := binary.LittleEndian.Uint32(value[4*i:])
+				extended := uint64(v)
+				if inst.Op == x86asm.PMOVSXDQ {
+					extended = uint64(int32(v))
+				}
+				binary.LittleEndian.PutUint64(reg[8*i:], extended)
+			}
 		case x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD:
 			for i := 0; i < 16; i += 4 {
 				a := binary.LittleEndian.Uint32(reg[i:])
@@ -467,7 +476,7 @@ func laneArithmetic[T float32 | float64](op x86asm.Op, a, b T) T {
 			return a
 		}
 		return b
-	case x86asm.MAXSD:
+	case x86asm.MAXSS, x86asm.MAXSD:
 		if a > b {
 			return a
 		}

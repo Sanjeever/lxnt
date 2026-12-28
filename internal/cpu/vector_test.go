@@ -183,6 +183,47 @@ func TestInsertQuadwordMemory(t *testing.T) {
 	}
 }
 
+func TestPackedExtendDwords(t *testing.T) {
+	for _, tc := range []struct {
+		op   byte
+		want uint64
+	}{{0x25, 0xffffffff80000000}, {0x35, 0x80000000}} {
+		c := New(code{0x66, 0x0f, 0x38, tc.op, 0xc0, 0x0f, 5}, 0, 0, 2)
+		c.flags = 0xad7
+		binary.LittleEndian.PutUint64(c.xmm[0][:], 0x7fffffff80000000)
+		var want [16]byte
+		binary.LittleEndian.PutUint64(want[:], tc.want)
+		binary.LittleEndian.PutUint64(want[8:], 0x7fffffff)
+		if err := c.Run(); err != nil || c.xmm[0] != want || c.flags != 0xad7 {
+			t.Errorf("opcode %#x: xmm0=%x flags=%#x err=%v", tc.op, c.xmm[0], c.flags, err)
+		}
+	}
+}
+
+func TestPackedExtendDwordsMemory(t *testing.T) {
+	mem := make(code, 57)
+	binary.LittleEndian.PutUint64(mem[49:], 0xffffffff00000000)
+	for _, tc := range []struct {
+		op   byte
+		want uint64
+	}{{0x25, math.MaxUint64}, {0x35, math.MaxUint32}} {
+		copy(mem, code{0x66, 0x0f, 0x38, tc.op, 0x41, 0x30, 0x0f, 5}) // xmm0,[rcx+0x30]
+		c := New(mem, 0, 0, 2)
+		c.Regs[RCX] = 1
+		var want [16]byte
+		binary.LittleEndian.PutUint64(want[8:], tc.want)
+		if err := c.Run(); err != nil || c.xmm[0] != want {
+			t.Errorf("opcode %#x: xmm0=%x err=%v", tc.op, c.xmm[0], err)
+		}
+		c = New(mem, 0, 0, 2)
+		c.Regs[RCX] = 2
+		copy(c.xmm[0][:], "0123456789abcdef")
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[0][:]) != "0123456789abcdef" {
+			t.Errorf("short opcode %#x: ip=%#x xmm0=%x err=%v", tc.op, c.IP, c.xmm[0], err)
+		}
+	}
+}
+
 func TestPackedSignedDwordMaximum(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x38, 0x3d, 0xc1, 0x0f, 5}, 0, 0, 2)
 	c.flags = 0xad7
@@ -810,20 +851,32 @@ func TestScalarSingle(t *testing.T) {
 }
 
 func TestScalarSingleMin(t *testing.T) {
+	testScalarSingleExtrema(t, 0x5d)
+}
+
+func TestScalarSingleMax(t *testing.T) {
+	testScalarSingleExtrema(t, 0x5f)
+}
+
+func testScalarSingleExtrema(t *testing.T, op byte) {
 	const negativeZero = 1 << 31
 	const signalingNaN = 0x7f800042
 	const quietNaN = 0xffc00031
 	one, minusTwo := math.Float32bits(1), math.Float32bits(-2)
-	for _, tc := range []struct{ a, b, want uint32 }{
-		{minusTwo, one, minusTwo}, {one, minusTwo, minusTwo},
-		{0, negativeZero, negativeZero}, {negativeZero, 0, 0},
-		{signalingNaN, one, one}, {one, signalingNaN, signalingNaN},
-		{quietNaN, signalingNaN, signalingNaN}, {one, quietNaN, quietNaN},
-		{0x80000001, 0, 0x80000001}, {0x7f800000, one, one},
+	for _, tc := range []struct{ a, b, minimum, maximum uint32 }{
+		{minusTwo, one, minusTwo, one}, {one, minusTwo, minusTwo, one},
+		{0, negativeZero, negativeZero, negativeZero}, {negativeZero, 0, 0, 0},
+		{signalingNaN, one, one, one}, {one, signalingNaN, signalingNaN, signalingNaN},
+		{quietNaN, signalingNaN, signalingNaN, signalingNaN}, {one, quietNaN, quietNaN, quietNaN},
+		{0x80000001, 0, 0x80000001, 0}, {0x7f800000, one, one, 0x7f800000},
 	} {
-		for _, modRM := range []byte{0xe1, 0x27} { // minss xmm4,xmm1 或 minss xmm4,[rdi]
+		result := tc.minimum
+		if op == 0x5f {
+			result = tc.maximum
+		}
+		for _, modRM := range []byte{0xe1, 0x27} { // xmm4,xmm1 或 xmm4,[rdi]
 			mem := make(code, 11)
-			copy(mem, code{0xf3, 0x0f, 0x5d, modRM, 0x0f, 5})
+			copy(mem, code{0xf3, 0x0f, op, modRM, 0x0f, 5})
 			c := New(mem, 0, 0, 2)
 			c.Regs[RDI], c.flags = 7, 0x247
 			binary.LittleEndian.PutUint32(c.xmm[4][:], tc.a)
@@ -834,19 +887,19 @@ func TestScalarSingleMin(t *testing.T) {
 				binary.LittleEndian.PutUint32(mem[7:], tc.b)
 			}
 			want := c.xmm
-			binary.LittleEndian.PutUint32(want[4][:], tc.want)
+			binary.LittleEndian.PutUint32(want[4][:], result)
 			if err := c.Run(); err != nil || c.xmm != want || c.flags != 0x247 {
-				t.Fatalf("minss %x (%x, %x): xmm4=%x flags=%x err=%v", modRM, tc.a, tc.b, c.xmm[4], c.flags, err)
+				t.Fatalf("opcode %x modrm %x (%x, %x): xmm4=%x flags=%x err=%v", op, modRM, tc.a, tc.b, c.xmm[4], c.flags, err)
 			}
 		}
 	}
-	mem := code{0xf3, 0x0f, 0x5d, 0x27, 0x0f, 5, 1, 2, 3}
+	mem := code{0xf3, 0x0f, op, 0x27, 0x0f, 5, 1, 2, 3}
 	c := New(mem, 0, 0, 2)
 	c.Regs[RDI], c.flags = 6, 0x247
 	copy(c.xmm[4][:], "0123456789abcdef")
 	before := c.xmm
 	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.xmm != before || c.flags != 0x247 {
-		t.Fatalf("short minss operand: ip=%d xmm4=%x flags=%x err=%v", c.IP, c.xmm[4], c.flags, err)
+		t.Fatalf("short operand for opcode %x: ip=%d xmm4=%x flags=%x err=%v", op, c.IP, c.xmm[4], c.flags, err)
 	}
 }
 

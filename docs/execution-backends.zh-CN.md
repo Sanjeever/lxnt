@@ -15,7 +15,7 @@
 
 两种 CPU 配置均未设置 CPUID 扩展叶 0x80000001 的 LZCNT 位，解释器因此按 BSR 执行 `F3 0F BD`。[标量探针](../test/reference/probes/v2-scalar.s)根据各 CPU 报告的特性检查结果。
 
-[MySQL 与 WordPress 对照](../test/reference/wordpress-mysql.sh)用到较新的指令集。解释器支持 [CMPXCHG16B、POPCNT、LAHF 和 SAHF](../test/reference/probes/v2-scalar.s)。[XMM 探针](../test/reference/probes/packed-lanes.s)覆盖 PCMPGTW、LDDQU、PALIGNR、PSHUFB、PMINUD、PMAXUD、PMAXSD、BLENDVPS、BLENDVPD、PTEST、PINSRD、PINSRQ、PEXTRQ 和 MOVDDUP。[PCMPISTRI 探针](../test/reference/probes/pcmpistri.s)对照 128 种控制设置下的字符串索引和标志位。这些探针验证具体指令，虚拟 CPU 默认仍报告基线特性。
+[MySQL 与 WordPress 对照](../test/reference/wordpress-mysql.sh)用到较新的指令集。解释器支持 [CMPXCHG16B、POPCNT、LAHF 和 SAHF](../test/reference/probes/v2-scalar.s)。[XMM 探针](../test/reference/probes/packed-lanes.s)覆盖 PCMPGTW、LDDQU、PALIGNR、PSHUFB、PMINUD、PMAXUD、PMAXSD、PMOVSXDQ、PMOVZXDQ、BLENDVPS、BLENDVPD、PTEST、PINSRD、PINSRQ、PEXTRQ、MOVDDUP 和 MAXSS。[PCMPISTRI 探针](../test/reference/probes/pcmpistri.s)对照 128 种控制设置下的字符串索引和标志位。这些探针验证具体指令，虚拟 CPU 默认仍报告基线特性。
 
 拉取会话可在可选的 `--cpu-vendor intel` 之后、`--large-images` 或 `--allow-pull` 之前指定 `--cpu-level x86-64-v2`。此选项增加 [glibc 检查的 v2 特性位](https://github.com/bminor/glibc/blob/glibc-2.34/sysdeps/x86/get-isa-level.h)，包括 SSE3、SSSE3、CMPXCHG16B、SSE4.1、SSE4.2、POPCNT 和长模式下的 LAHF/SAHF。会话内所有进程在 fork 和 exec 后沿用该设置。库可能选择新的执行路径。解释器支持其中部分指令，遇到未实现的形式仍会停机。
 
@@ -67,7 +67,7 @@ x87 栈支持 FLD 从 32、64、80 位内存或栈寄存器加载，FSTP 写回 
 
 标量 XMM 运算还包括 ADDSD、SUBSD、MULSD、CVTSD2SS、CVTTSS2SI、CVTTSD2SI、COMISS、COMISD 和 UCOMISD。JP 和 JNP 检查奇偶标志，覆盖浮点比较无序的情况。CMPSS 向低 32 位写入掩码。打包单精度运算支持 ANDPS、ANDNPS、ORPS 和 SHUFPS。UNPCKLPS 和 UNPCKLPD 分别按 32 位和 64 位交错排列两个操作数的低半部。UNPCKHPD 交错排列两个操作数的高 64 位。
 
-MINSS 比较低 32 位的单精度数，保留目标寄存器的高 96 位。MINSD 和 MAXSD 比较低 64 位的双精度数。三条指令在相等或无序时均选择第二个操作数，保留其零值符号或 NaN 载荷。SQRTSD 保留负零，对负数返回 x86 规定的不定值静默 NaN。上述双精度指令均保留目标寄存器的高 64 位。
+MINSS 和 MAXSS 比较低 32 位的单精度数，保留目标寄存器的高 96 位。MINSD 和 MAXSD 比较低 64 位的双精度数。四条指令在相等或无序时均选择第二个操作数，保留其零值符号或 NaN 载荷。SQRTSD 保留负零，对负数返回 x86 规定的不定值静默 NaN。上述双精度指令均保留目标寄存器的高 64 位。
 
 [ROUNDSD](../test/reference/probes/roundsd.s) 按立即数指定的模式或 MXCSR 默认模式（就近取偶）将低位双精度数舍入为整数值。它保留目标寄存器的高 64 位，并将信号 NaN 转为静默 NaN，保留符号和载荷。解释器不记录精度异常或无效操作异常。
 

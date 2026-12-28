@@ -195,7 +195,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			case x86asm.PCMPISTRI:
 				prefix++
 			case x86asm.CBW, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
-				x86asm.PCMPGTW, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
+				x86asm.PCMPGTW, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD, x86asm.PMOVSXDQ, x86asm.PMOVZXDQ, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
 				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ, x86asm.PEXTRW, x86asm.PEXTRQ, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
@@ -226,7 +226,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				inst.Op = x86asm.BSR
 				prefix++
 			case x86asm.POPCNT, x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
-				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CVTTPS2DQ, x86asm.CMPSS:
+				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.MAXSS, x86asm.CVTTSS2SI, x86asm.CVTTPS2DQ, x86asm.CMPSS:
 				prefix++
 			}
 		}
@@ -309,9 +309,9 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVDDUP, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
 			x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.CVTSI2SS, x86asm.CVTTSS2SI, x86asm.CVTTPS2DQ, x86asm.DIVSS, x86asm.CVTSS2SD,
-			x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS,
+			x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.MAXSS, x86asm.ADDPS, x86asm.SUBPS, x86asm.MULPS, x86asm.DIVPS,
 			x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
-			x86asm.PCMPGTW, x86asm.LDDQU, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
+			x86asm.PCMPGTW, x86asm.LDDQU, x86asm.PALIGNR, x86asm.PSHUFB, x86asm.PMINUD, x86asm.PMAXUD, x86asm.PMAXSD, x86asm.PMOVSXDQ, x86asm.PMOVZXDQ, x86asm.BLENDVPS, x86asm.BLENDVPD, x86asm.PTEST,
 			x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD, x86asm.ROUNDSD,
 			x86asm.CVTSI2SD, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD,
 			x86asm.XORPS, x86asm.ANDPS, x86asm.ANDNPS, x86asm.ORPS, x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVDQU,
