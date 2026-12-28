@@ -7,7 +7,7 @@ import (
 )
 
 const maxDynamicPages = (64 << 20) / pageSize
-const MaxDynamicMiB = 224
+const MaxDynamicMiB = 272
 
 func (m *Memory) dynamicLimit() int {
 	if m.pageLimit != 0 {

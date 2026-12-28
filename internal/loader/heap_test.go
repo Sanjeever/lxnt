@@ -7,7 +7,7 @@ import (
 
 func TestDynamicMemoryBudget(t *testing.T) {
 	m := &Memory{heapBase: pageSize, brk: pageSize}
-	if m.DynamicMiB() != 64 || m.SetDynamicMiB(-1) || m.SetDynamicMiB(225) {
+	if m.DynamicMiB() != 64 || m.SetDynamicMiB(-1) || m.SetDynamicMiB(273) {
 		t.Fatal("initial budget")
 	}
 	if _, ok := m.MapAnonymous(0, 128<<20, true, true, false); ok {
@@ -29,6 +29,13 @@ func TestDynamicMemoryBudget(t *testing.T) {
 	}
 	if _, ok := m.MapAnonymous(0, 1, true, true, false); ok || m.Brk(2*pageSize) != pageSize {
 		t.Fatal("allocation beyond budget")
+	}
+	large := &Memory{heapBase: pageSize, brk: pageSize}
+	if !large.SetDynamicMiB(272) {
+		t.Fatal("maximum dynamic budget")
+	}
+	if _, ok := large.MapAnonymous(0, 272<<20, true, true, false); !ok || large.Brk(2*pageSize) != pageSize {
+		t.Fatal("maximum budget must also bound heap growth")
 	}
 	small := &Memory{}
 	if !small.SetDynamicMiB(2) {
