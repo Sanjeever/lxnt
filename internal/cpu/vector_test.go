@@ -105,6 +105,34 @@ func TestInsertDoublewordMemory(t *testing.T) {
 	}
 }
 
+func TestExtractDoubleword(t *testing.T) {
+	for i, imm := range []byte{0, 1, 0xfe, 0xff} {
+		c := New(code{0x66, 0x0f, 0x3a, 0x16, 0xc8, imm, 0x0f, 5}, 0, 0, 2)
+		copy(c.xmm[1][:], "ABCDEFGHIJKLMNOP")
+		c.Regs[RAX], c.flags = ^uint64(0), 0x247
+		before := c.xmm
+		want := binary.LittleEndian.Uint32(before[1][i*4:])
+		if err := c.Run(); err != nil || c.Regs[RAX] != uint64(want) || c.xmm != before || c.flags != 0x247 {
+			t.Errorf("pextrd %#x: rax=%x flags=%x %v", imm, c.Regs[RAX], c.flags, err)
+		}
+	}
+	for _, addr := range []uint64{9, 10} {
+		mem := make(code, 13)
+		copy(mem, code{0x66, 0x0f, 0x3a, 0x16, 0x0f, 3, 0x0f, 5})
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI] = addr
+		copy(c.xmm[1][:], "ABCDEFGHIJKLMNOP")
+		err := c.Run()
+		if addr == 9 {
+			if err != nil || string(mem[9:]) != "MNOP" || mem[8] != 0 {
+				t.Fatalf("pextrd memory: %x %v", mem, err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || binary.LittleEndian.Uint32(mem[9:]) != 0 {
+			t.Fatalf("short pextrd: %x %v", mem, err)
+		}
+	}
+}
+
 func TestExtractQuadword(t *testing.T) {
 	const low, high = 0x8123456789abcdef, 0xfedcba9876543210
 	for _, tc := range []struct {

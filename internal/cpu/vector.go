@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.PINSRD, x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.MAXSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
+	case x86asm.PINSRD, x86asm.PEXTRD, x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.MAXSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -43,7 +43,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if src >= x86asm.X0 && src <= x86asm.X15 {
 			offset := 0
 			switch inst.Op {
-			case x86asm.PEXTRW, x86asm.PEXTRQ:
+			case x86asm.PEXTRW, x86asm.PEXTRD, x86asm.PEXTRQ:
 				offset = laneOffset(inst.Args[2].(x86asm.Imm), width)
 			case x86asm.MOVHPS, x86asm.MOVHPD, x86asm.MOVHLPS:
 				offset = 8

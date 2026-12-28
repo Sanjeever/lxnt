@@ -7,7 +7,7 @@ order: .byte 0xf, 0x1, 0x80, 0xff, 0x31, 0x7e, 5, 4, 3, 2, 0, 0, 2, 4, 6, 8
 signaling: .long 0x7f800042
 .bss
 .balign 16
-result: .skip 384
+result: .skip 400
 .text
 .global _start
 _start:
@@ -99,11 +99,18 @@ _start:
     movdqa %xmm0, 368(%rsi)
     jnc fail
     jz fail
+    mov $-1, %rax
+    pextrd $1, %xmm1, %eax
+    mov %rax, 384(%rsi)
+    pextrd $0xfe, %xmm1, 392(%rsi)
+    pextrd $3, %xmm1, 396(%rsi)
+    jnc fail
+    jz fail
     mov $1, %eax
     mov $1, %edi
-    mov $384, %edx
+    mov $400, %edx
     syscall
-    cmp $384, %rax
+    cmp $400, %rax
     jne fail
     xor %edi, %edi
     jmp done
