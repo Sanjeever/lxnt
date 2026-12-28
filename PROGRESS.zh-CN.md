@@ -6,6 +6,12 @@
 
 ## 从这里接续
 
+[Windows 在 `3670ea5` 上](https://github.com/Sanjeever/lxnt/actions/runs/52254943710)提交事务约 13 秒后收到 HTTP 200。使用 `--instructions 2600000000` 时，PostgreSQL 随后停在 `guest child 71: instruction limit reached at 0x7ffffea96771`。下一次 GET 返回 403，尚未执行 SELECT。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52254942542) 通过。
+
+Windows x64 本机使用已初始化的卷副本和 120 秒诊断超时，Adminer 在重启前和重启后的新会话中各返回一个匹配的结果单元格。两个镜像均使用原始入口，本机客户端直接调用服务重启方法。两次启动合计消耗 582,166,632 条 PostgreSQL 指令和 1,140,641,572 条 Adminer 指令。结合此前初始化约 23.4 亿条、临时启动和建库约 1.46 亿条的测量，预计数据库全流程需要约 31 亿条指令。对照为每个容器申请 32 亿条，可能占用更多 CPU 时间。重启沿用剩余额度，默认仍为 2000 万条。
+
+另外两次本机重放在读回前报 `The futex facility returned an unexpected error code.` 和 `unsupported default disposition for guest signal 6`。其中一次跟踪到进程 33 调用 futex，操作码 0x109，期望值 0，未设超时，返回 ENOSYS。下一步单独验证共享等待并重跑原 Compose 流程。
+
 [Windows 在 `b64cdd2` 上](https://github.com/Sanjeever/lxnt/actions/runs/52252826993)越过 fork 失败，开始返回事务页面。客户端报 `Adminer HTTP 200 Operation timed out after 15007 milliseconds with 3674 bytes received`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52252826067) 通过。保留 15 秒请求时限，继续验证事务结果、同一容器重启、新会话读回和清理。
 
 本机 Windows x64 两次重放均从同一已初始化测试卷的副本启动，在事务请求期间采集 CPU 性能数据。两次页面均报告六条语句成功，其中一条插入一行。在 i5-10400 和 Go 1.27.5 上，将解码缓存从 4096 项扩大至 16,384 项并减少操作数复制和临时分配后，事务耗时从 48.8 秒降到 29.8 秒。解码器累计 CPU 采样时间从 26.2 秒降到 11.9 秒。长时间运行的每棵来宾进程树分配的缓存表空间增至原来的四倍。

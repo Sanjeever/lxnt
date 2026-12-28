@@ -6,6 +6,12 @@
 
 ## Resume here
 
+[Windows at `3670ea5`](https://github.com/Sanjeever/lxnt/actions/runs/52254943710) returned HTTP 200 for the transaction in about 13 seconds. PostgreSQL then stopped at `guest child 71: instruction limit reached at 0x7ffffea96771` with `--instructions 2600000000`. The next GET returned 403 before the SELECT. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52254942542) passed.
+
+On Windows x64 with a copy of the initialized volume and a diagnostic 120 s HTTP deadline, Adminer returned exactly one matching cell before restart and again in a new session afterwards. Both original entrypoints ran. The local client called the service restart method directly. PostgreSQL consumed 582,166,632 instructions across both starts and Adminer consumed 1,140,641,572. Together with the earlier 2.34 billion through bootstrap and 146 million for temporary startup and setup, the database estimate is about 3.1 billion. The comparison requests 3.2 billion per container, increasing the possible CPU time. Restarts retain the remaining budget. The default stays at 20 million.
+
+Two other replays stopped before readback at `The futex facility returned an unexpected error code.` and `unsupported default disposition for guest signal 6`. One trace identified pid 33, futex operation 0x109 with expected value 0 and no timeout returning ENOSYS. Verify the shared wait separately and retry the unchanged Compose workflow.
+
 [Windows at `b64cdd2`](https://github.com/Sanjeever/lxnt/actions/runs/52252826993) passed the fork failure and began returning the transaction page. The client reported `Adminer HTTP 200 Operation timed out after 15007 milliseconds with 3674 bytes received`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52252826067) passed. Keep the 15 s request limit and verify the transaction result, same-container restart, new-session readback and cleanup.
 
 In two local Windows x64 runs with CPU profiling during the transaction, each started from a copy of the same initialized test volume. Both pages reported six successful statements and one inserted row. With Go 1.27.5 on an i5-10400, the transaction took 48.8 s before and 29.8 s after expanding the decode cache from 4096 to 16,384 entries and reducing operand copies and allocations. Cumulative decoder samples fell from 26.2 to 11.9 CPU seconds. The table uses four times as much space per long-running guest process tree.
