@@ -186,8 +186,8 @@ func (c *CPU) runUntil(stop uint64) error {
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
 			prefix++
 		}
-		// POPCNT 的 16 位操作数前缀既可位于 F3 之前，也可位于其后。
-		if inst.Op == x86asm.POPCNT && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
+		// 16 位操作数前缀既可位于 F3 之前，也可位于其后。
+		if (inst.Op == x86asm.POPCNT || inst.Op == x86asm.LZCNT) && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			prefix++
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
@@ -221,6 +221,10 @@ func (c *CPU) runUntil(stop uint64) error {
 				// 虚拟 CPU 未声明 BMI1，F3 0F BC 按 BSF 执行。
 				inst.Op = x86asm.BSF
 				prefix++
+			case x86asm.LZCNT:
+				// CPUID 扩展叶未声明 LZCNT，F3 0F BD 按 BSR 执行。
+				inst.Op = x86asm.BSR
+				prefix++
 			case x86asm.POPCNT, x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
 				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CVTTPS2DQ, x86asm.CMPSS:
 				prefix++
@@ -228,7 +232,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
-			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT, x86asm.POPCNT,
+			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT, x86asm.POPCNT, x86asm.BSR,
 				x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
 				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV,

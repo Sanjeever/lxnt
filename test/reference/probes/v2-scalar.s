@@ -6,6 +6,20 @@ result: .skip 96
 .text
 .global _start
 _start:
+    # F3 0F BD 的含义由扩展叶的 LZCNT 位决定。两种处理器对 8 的结果不同。
+    mov $0x80000001, %eax
+    cpuid
+    mov $8, %eax
+    lzcnt %eax, %eax
+    test $32, %ecx
+    jz legacy
+    cmp $28, %eax
+    jne fail
+    jmp scalar
+legacy:
+    cmp $3, %eax
+    jne fail
+scalar:
     lea result(%rip), %rsi
     lea pair(%rip), %rdi
     mov $0x7fffffff, %edx

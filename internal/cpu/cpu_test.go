@@ -207,6 +207,27 @@ func TestBitScanWithoutBMI1(t *testing.T) {
 	}
 }
 
+func TestBitScanWithoutLZCNT(t *testing.T) {
+	for _, tc := range []struct {
+		inst      code
+		src, want uint64
+	}{
+		{code{0xf3, 0x0f, 0xbd, 0xc0}, 0, 0},
+		{code{0xf3, 0x0f, 0xbd, 0xc0}, 1, 0},
+		{code{0xf3, 0x0f, 0xbd, 0xc0}, 0x80000001, 31},
+		{code{0xf3, 0x48, 0x0f, 0xbd, 0xc0}, 1 << 62, 62},
+		{code{0x66, 0xf3, 0x0f, 0xbd, 0xc0}, 0xabcd0008, 0xabcd0003},
+		{code{0xf3, 0x66, 0x0f, 0xbd, 0xc0}, 0xabcd0008, 0xabcd0003},
+	} {
+		c := New(append(tc.inst, 0x0f, 5), 0, 0, 2)
+		c.IntelVendor, c.X86V2 = true, true
+		c.Regs[RAX] = tc.src
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want || (c.flags&zeroFlag != 0) != (tc.src == 0) {
+			t.Errorf("%x input %#x: result %#x flags %#x err %v", tc.inst, tc.src, c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func TestEndbr64(t *testing.T) {
 	b := code{0xf3, 0x0f, 0x1e, 0xfa, 0x0f, 5}
 	c := New(b, 0, 64, 2)
