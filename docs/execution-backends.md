@@ -69,7 +69,7 @@ MINSS and MAXSS compare the low 32-bit floats and preserve the upper 96 bits of 
 
 [ROUNDSD](../test/reference/probes/roundsd.s) rounds the low double to an integral value using the immediate rounding mode or the default MXCSR mode (nearest, ties to even). It preserves the high 64 bits of the destination and quiets signaling NaNs while preserving their sign and payload. The interpreter does not record precision or invalid-operation exceptions.
 
-CVTTPS2DQ truncates four single-precision values toward zero to signed 32-bit integers. As with scalar CVTTSS2SI and CVTTSD2SI, an invalid conversion produces the minimum signed integer for its destination width. Each lane converts independently.
+CVTTPS2DQ truncates four single-precision values toward zero to signed 32-bit integers. Each lane converts independently. CVTTSS2SI and CVTTSD2SI also truncate. [CVTSD2SI](../test/reference/probes/roundsd.s) uses the default MXCSR rounding mode, nearest with ties to even, for 32-bit and 64-bit destinations. Invalid conversions produce the minimum signed integer for the destination width.
 
 PINSRW replaces one 16-bit word in an XMM register with a word from memory or the low 16 bits of a general-purpose register. PEXTRW copies a word from XMM to memory or zero-extends it into a general-purpose register. Both use the low three bits of the immediate to select the word. MOVUPD transfers all 16 bytes between XMM registers or between a register and memory without requiring alignment.
 

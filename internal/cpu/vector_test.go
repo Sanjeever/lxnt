@@ -934,6 +934,43 @@ func TestTruncatePackedSinglesFault(t *testing.T) {
 	}
 }
 
+func TestRoundDoubleToInteger(t *testing.T) {
+	for _, tc := range []struct {
+		value          float64
+		want32, want64 uint64
+	}{
+		{2.5, 2, 2},
+		{3.5, 4, 4},
+		{-2.5, 0xfffffffe, ^uint64(1)},
+		{-2.75, 0xfffffffd, ^uint64(2)},
+		{2147483647.5, 1 << 31, 1 << 31},
+		{1 << 32, 1 << 31, 1 << 32},
+		{math.Nextafter(1<<63, 0), 1 << 31, 1<<63 - 1024},
+		{1 << 63, 1 << 31, 1 << 63},
+		{math.Inf(-1), 1 << 31, 1 << 63},
+		{math.NaN(), 1 << 31, 1 << 63},
+	} {
+		mem := make(code, 19)
+		copy(mem, code{0xf2, 0x48, 0x0f, 0x2d, 0xc0, 0xf2, 0x0f, 0x2d, 0x3e, 0x0f, 5})
+		c := New(mem, 0, 0, 3)
+		c.Regs[RSI], c.Regs[RDI], c.flags = 11, ^uint64(0), 0x247
+		binary.LittleEndian.PutUint64(mem[11:], math.Float64bits(tc.value))
+		copy(c.xmm[0][:], mem[11:])
+		c.xmm[0][15] = 0xff
+		before := c.xmm[0]
+		if err := c.Run(); err != nil || c.Regs[RAX] != tc.want64 || c.Regs[RDI] != tc.want32 || c.flags != 0x247 || c.xmm[0] != before {
+			t.Fatalf("cvtsd2si %g: %x %x %v", tc.value, c.Regs[RAX], c.Regs[RDI], err)
+		}
+	}
+	mem := make(code, 12)
+	copy(mem, code{0xf2, 0x48, 0x0f, 0x2d, 0x06})
+	c := New(mem, 0, 0, 1)
+	c.Regs[RSI], c.Regs[RAX] = 5, 99
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.Regs[RAX] != 99 || c.IP != 0 {
+		t.Fatalf("short cvtsd2si: ip=%x rax=%x err=%v", c.IP, c.Regs[RAX], err)
+	}
+}
+
 func TestTruncateSingleToInteger(t *testing.T) {
 	for _, tc := range []struct {
 		value          float32
