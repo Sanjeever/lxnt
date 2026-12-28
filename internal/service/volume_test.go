@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -121,6 +122,140 @@ func TestVolumeLargeFiles(t *testing.T) {
 		if restored[i].Name != f.Name || restored[i].Mode != f.Mode || !bytes.Equal(f.Data, restored[i].Data) {
 			t.Fatalf("mismatched file %q", f.Name)
 		}
+	}
+}
+
+func TestGuestVolumeReuse(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 32, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	files := []linux.File{
+		{Name: "log", Created: true, Mode: 0600, Data: make([]byte, 1<<20)},
+		{Name: "data", Created: true, Mode: 0640, Data: make([]byte, 2<<20)},
+	}
+	save := func() {
+		t.Helper()
+		if err := v.saveGuest(files); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := v.load(nil)
+		if err != nil || len(restored) != len(files) {
+			t.Fatalf("restore: %d %v", len(restored), err)
+		}
+		for i, f := range files {
+			got := restored[i]
+			if got.Name != f.Name || got.Mode != f.Mode || !bytes.Equal(got.Data, f.Data) ||
+				f.Owner != nil && (got.Owner == nil || *got.Owner != *f.Owner) ||
+				f.Times != nil && (got.Times == nil || *got.Times != *f.Times) {
+				t.Fatalf("mismatched entry %q", f.Name)
+			}
+		}
+	}
+	save()
+	id := files[1].ContentID()
+	first := v.compressed[id]
+	if first == nil || len(first.data) == 0 {
+		t.Fatal("missing compressed data")
+	}
+	// 同名替换一个文件，另一个条目仍应复用。失败后保留旧归档和旧索引。
+	files[0] = linux.File{Name: "log", Created: true, Mode: 0600, Data: make([]byte, 1<<20)}
+	files[0].Data[123] = 42
+	if err := v.saveGuest(append(files, linux.File{Name: "extra", Created: true})); err == nil {
+		t.Fatal("cached entries bypassed the entry limit")
+	}
+	restored, err := v.load(nil)
+	if err != nil || restored[0].Data[123] != 0 || v.compressed[files[0].ContentID()] != nil {
+		t.Fatalf("lost previous commit after failure: %v", err)
+	}
+	save()
+	if v.compressed[id] != first {
+		t.Fatal("recompressed unchanged file")
+	}
+	files[1].Mode = 0600
+	save()
+	files[1].Owner = &linux.Owner{UID: 33, GID: 22}
+	files[1].Times = &linux.FileTimes{Modify: time.Unix(1700000000, 123).UTC()}
+	save()
+	files[1].Name = "renamed"
+	save()
+	// 外部直接修改相同长度的数据，公共 Save 必须完整重写。
+	files[1].Data[128] = 77
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	restored, err = v.load(nil)
+	if err != nil || restored[1].Data[128] != 77 || len(v.compressed) != 0 {
+		t.Fatalf("stale content after direct save: %v", err)
+	}
+}
+
+func TestGuestVolumeCacheLimit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 32, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	files := []linux.File{
+		{Name: "large", Created: true, Mode: 0600, Data: make([]byte, maxCompressedBytes+1)},
+		{Name: "small", Created: true, Mode: 0600, Data: make([]byte, 1<<20)},
+	}
+	if err := v.saveGuest(files[1:]); err != nil {
+		t.Fatal(err)
+	}
+	rand.NewChaCha8([32]byte{}).Read(files[0].Data)
+	if err := v.saveGuest(files); err != nil {
+		t.Fatal(err)
+	}
+	var retained int
+	for _, e := range v.compressed {
+		retained += cap(e.data)
+	}
+	if retained > maxCompressedBytes {
+		t.Fatalf("retained %d bytes", retained)
+	}
+	restored, err := v.load(nil)
+	if err != nil || len(restored) != 2 || !bytes.Equal(restored[0].Data, files[0].Data) || !bytes.Equal(restored[1].Data, files[1].Data) {
+		t.Fatalf("lost data on cache overflow: %v", err)
+	}
+}
+
+// 模拟预分配的数据库文件。每次同步仅改写一份日志，仍需原子替换整个归档。
+func BenchmarkVolumeSync(b *testing.B) {
+	dir := filepath.Join(b.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 192, 0)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer v.Close()
+	rng := rand.NewChaCha8([32]byte{})
+	var files []linux.File
+	for i, size := range []int{64, 64, 32, 12, 1} {
+		data := make([]byte, size<<20)
+		rng.Read(data[:384<<10])
+		files = append(files, linux.File{Name: fmt.Sprint(i), Data: data, Created: true, Mode: 0600})
+	}
+	for _, tc := range []struct {
+		name string
+		save func([]linux.File) error
+	}{{"direct", v.Save}, {"guest", v.saveGuest}} {
+		b.Run(tc.name, func(b *testing.B) {
+			if err := tc.save(files); err != nil {
+				b.Fatal(err)
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				log := files[4].Data
+				log[0]++
+				files[4] = linux.File{Name: "4", Data: log, Created: true, Mode: 0600}
+				if err := tc.save(files); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

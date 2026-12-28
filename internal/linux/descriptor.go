@@ -16,6 +16,7 @@ type File struct {
 	Owner         *Owner       // 显式所有者，未指定时使用运行实例的默认身份
 	Times         *FileTimes   // 显式设置的来宾时间戳，未设置时沿用运行实例的起始时间
 	Data          []byte       // 镜像快照或来宾文件内容
+	contentID     *byte        // 卷同步用的内容标识，来宾写入或调整文件长度后失效
 	Source        ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限
 	Text          *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
@@ -27,6 +28,17 @@ type File struct {
 	rdev          uint16       // 来宾字符设备号，零表示非设备
 	shm           bool         // 临时共享内存挂载内的节点，解除链接后仍按该挂载计费
 	pipeDirectory bool         // /dev/fd 下的虚拟管道入口
+}
+
+// ContentID 仅供运行期间由来宾独占修改的文件使用。共享映射可能绕过写入路径。
+func (f *File) ContentID() *byte {
+	if f.shm {
+		return nil
+	}
+	if f.contentID == nil {
+		f.contentID = new(byte)
+	}
+	return f.contentID
 }
 
 type TextRange struct {
@@ -221,6 +233,7 @@ func (t *Task) openAt(dirfd int32, addr uint64, flags, mode uint32) int64 {
 		_, used := t.quota(f)
 		*used -= f.charge()
 		f.Data = nil
+		f.contentID = nil
 	}
 	return fd
 }

@@ -22,7 +22,8 @@ type Volume struct {
 	dir         string
 	lock        *os.File
 	target      string
-	rootComment string // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
+	rootComment string                     // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
+	compressed  map[*byte]*compressedEntry // 上次成功同步的大文件压缩数据
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
@@ -227,12 +228,24 @@ func validVolumeName(name, target string) bool {
 func (v *Volume) archiveLimit() int64 { return int64(v.limit) + 1<<20 }
 
 func (v *Volume) Save(files []linux.File) error {
+	// 外部调用方可以直接改写 File.Data，不能依赖来宾文件的内容标识。
+	return v.save(files, nil)
+}
+
+func (v *Volume) saveGuest(files []linux.File) error {
+	if v.limit <= linux.MaxWritten {
+		return v.Save(files)
+	}
+	return v.save(files, make(map[*byte]*compressedEntry))
+}
+
+func (v *Volume) save(files []linux.File, next map[*byte]*compressedEntry) error {
 	tmp, err := os.CreateTemp(v.dir, ".files-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	err = v.writeVolume(tmp, files)
+	err = v.writeVolume(tmp, files, next)
 	if err == nil {
 		var info os.FileInfo
 		info, err = tmp.Stat()
@@ -246,16 +259,74 @@ func (v *Volume) Save(files []linux.File) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(v.dir, "files.zip"))
+	if err := os.Rename(tmp.Name(), filepath.Join(v.dir, "files.zip")); err != nil {
+		return err
+	}
+	v.compressed = next
+	return nil
 }
 
-func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
+const maxCompressedBytes = 8 << 20
+
+type compressedEntry struct {
+	header *zip.FileHeader // ZIP 写入器在关闭条目时填入 CRC 和长度
+	data   []byte          // 当前挂载期间由压缩器生成的 Deflate 字节
+}
+
+func (e *compressedEntry) matches(h *zip.FileHeader, size int) bool {
+	return e != nil && e.header != nil && e.header.Name == h.Name && e.header.ExternalAttrs == h.ExternalAttrs &&
+		e.header.Comment == h.Comment && e.header.UncompressedSize64 == uint64(size)
+}
+
+func (e *compressedEntry) copyTo(w *zip.Writer) error {
+	// CreateRaw 接管头部。保留上次提交的副本，直到本次归档原子替换成功。
+	header := *e.header
+	dst, err := w.CreateRaw(&header)
+	if err != nil {
+		return err
+	}
+	_, err = dst.Write(e.data)
+	return err
+}
+
+type captureEntry struct {
+	entry *compressedEntry // 当前正在写入的条目
+	space *int             // 该次保存仍可保留的压缩数据容量
+}
+
+// 归档始终写入完整内容。超过缓存容量时丢弃该条目的副本。
+func (c captureEntry) Write(p []byte) (int, error) {
+	e := c.entry
+	if e.header == nil {
+		return len(p), nil
+	}
+	if need := len(e.data) + len(p); need > cap(e.data) {
+		available := cap(e.data) + *c.space
+		if need > available {
+			*e = compressedEntry{}
+			return len(p), nil
+		}
+		buf := make([]byte, len(e.data), min(available, max(need, 2*cap(e.data))))
+		copy(buf, e.data)
+		e.data = buf
+		*c.space = available - cap(buf)
+	}
+	e.data = append(e.data, p...)
+	return len(p), nil
+}
+
+func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[*byte]*compressedEntry) error {
 	remaining := v.limit
+	space := maxCompressedBytes
 	entries := 0
 	w := zip.NewWriter(dst)
 	// 同一归档按顺序写入条目，复用压缩器，避免每个大文件都分配工作区。
 	var compressor *flate.Writer
+	var capture *compressedEntry
 	w.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		if capture != nil {
+			out = io.MultiWriter(out, captureEntry{capture, &space})
+		}
 		if compressor != nil {
 			compressor.Reset(out)
 			return compressor, nil
@@ -268,7 +339,8 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 	if comment == "" {
 		comment = volumeFormat
 	}
-	for _, f := range files {
+	for i := range files {
+		f := &files[i]
 		if !f.Created || f.Name == "" {
 			continue
 		}
@@ -331,6 +403,26 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 				return err
 			}
 			h.Comment = string(raw)
+		}
+		capture = nil
+		var id *byte
+		if next != nil && h.Method == zip.Deflate {
+			id = f.ContentID()
+		}
+		if id != nil {
+			if old := v.compressed[id]; old.matches(h, len(f.Data)) {
+				if err := old.copyTo(w); err != nil {
+					return err
+				}
+				// CreateRaw 会先关闭前一个压缩流，此时才能确定剩余容量。
+				if cap(old.data) <= space {
+					space -= cap(old.data)
+					next[id] = old
+				}
+				continue
+			}
+			capture = &compressedEntry{header: h}
+			next[id] = capture
 		}
 		entry, err := w.CreateHeader(h)
 		if err != nil {

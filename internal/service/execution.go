@@ -240,7 +240,7 @@ func (r Resources) execute(opts runner.Options, p oci.Process, stdout, stderr io
 	if err != nil {
 		return 0, err
 	}
-	p.Files, opts.Save = files, v.Save
+	p.Files, opts.Save = files, v.saveGuest
 	opts.ImageVolumeMetadata = true
 	code, err := opts.ExecImage(&p, r.Stdin, stdout, stderr)
 	return code, errors.Join(err, v.Close())

@@ -287,6 +287,7 @@ func (t *Task) LoadFiles(files []File) {
 			continue
 		}
 		if f.Created {
+			files[i].contentID = nil
 			if f.socket != nil {
 				// 重启保留路径，不能沿用上一次执行的监听器。
 				files[i].socket = new(unixSocket)
@@ -697,6 +698,7 @@ func (t *Task) resizeFile(node uint16, end int64) int64 {
 		f.Data = append([]byte(nil), f.Data[:end]...)
 	}
 	*used += f.charge() - before
+	f.contentID = nil
 	t.FilesChanged = t.FilesChanged || f.Name != ""
 	return 0
 }
@@ -827,6 +829,7 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 				*used += f.charge() - before
 			}
 			copy(f.Data[at:], t.buf[:n])
+			f.contentID = nil
 			t.FilesChanged = t.FilesChanged || f.Name != ""
 			at += n
 			entry.cursor = uint64(at)

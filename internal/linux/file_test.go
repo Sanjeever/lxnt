@@ -12,6 +12,34 @@ import (
 
 type liveFile struct{ *bytes.Reader }
 
+func TestFileContentID(t *testing.T) {
+	task := NewTask(data("file\x00"), io.Discard, io.Discard)
+	if task.open(0, 0x42, 0600) != 3 || task.pwrite(3, 0, 4, 0) != 4 {
+		t.Fatal("create file")
+	}
+	id := task.Files[0].ContentID()
+	if id == nil || task.Files[0].ContentID() != id || task.pwrite(3, 99, 1, 0) != efault || task.Files[0].ContentID() != id {
+		t.Fatal("failed write changed file identity")
+	}
+	check := func(operation string, ok bool) {
+		t.Helper()
+		next := task.Files[0].ContentID()
+		if !ok || next == nil || next == id {
+			t.Fatalf("%s failed to invalidate the cached data", operation)
+		}
+		id = next
+	}
+	check("overwrite", task.pwrite(3, 1, 1, 0) == 1)
+	check("partial write", task.writeFile(task.fds[3].openFile, []buffer{{0, 1}, {99, 1}}) == 1)
+	check("truncate", task.ftruncate(3, 2) == 0)
+	check("grow", task.fallocate(3, 0, 0, 4) == 0)
+	check("open O_TRUNC", task.open(0, 0x202, 0) == 4)
+	check("reuse", task.close(4) == 0 && task.close(3) == 0 && task.unlink(0) == 0 && task.open(0, 0x42, 0600) == 3)
+	if (&File{shm: true}).ContentID() != nil {
+		t.Fatal("shared mapping received a reusable identity")
+	}
+}
+
 func TestOpenUnusedFlagBits(t *testing.T) {
 	task := NewTask(data("probe\x00"), io.Discard, io.Discard)
 	if fd := task.openAt(atFDCWD, 0, 0x1e8, 0640); fd != 3 {
