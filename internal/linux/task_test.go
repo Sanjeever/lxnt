@@ -141,6 +141,9 @@ func (data) MapFile(uint64, uint64, bool, bool, bool, bool, []byte) (uint64, boo
 func (data) MapAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected mmap on a fixed test buffer")
 }
+func (data) MapExecutableAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
+	panic("unexpected executable mmap on a fixed test buffer")
+}
 func (data) AttachPage([]byte) (uint64, bool) { panic("unexpected segment attach") }
 func (data) HasPage([]byte) bool              { panic("unexpected segment query") }
 func (data) DetachPage(uint64) bool           { panic("unexpected segment detach") }
@@ -199,6 +202,78 @@ func TestAnonymousStackMapping(t *testing.T) {
 	}
 	if n := task.mmap([6]uint64{0, size, 7, 0x20022, 0xffffffff}); n != einval {
 		t.Fatalf("executable stack: %d", n)
+	}
+}
+
+func TestPrivateAnonymousCode(t *testing.T) {
+	mem := new(loader.Memory)
+	task := NewTask(mem, io.Discard, io.Discard)
+	base := task.mmap([6]uint64{0, 65536, 7, 0x22, ^uint64(0)})
+	if base < 0 {
+		t.Fatalf("private RWX mmap: %d", base)
+	}
+	// 把 syscall 放在页边界上，撤销第二页的执行权限后不能再取到完整指令。
+	ip := uint64(base) + 4095
+	if err := mem.Write(ip, []byte{0x0f, 0x05}); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New(mem, ip, 0, 1)
+	if err := c.Run(); err != nil || c.IP != ip+2 || c.Remaining() != 0 {
+		t.Fatalf("guest execution: ip=%#x left=%d err=%v", c.IP, c.Remaining(), err)
+	}
+	child := mem.Fork()
+	if err := child.Write(ip, []byte{0x90}); err != nil {
+		t.Fatal(err)
+	}
+	var buf [2]byte
+	if _, err := child.Fetch(ip, buf[:]); err != nil || buf != [2]byte{0x90, 0x05} {
+		t.Fatalf("child code: %x %v", buf, err)
+	}
+	if _, err := mem.Fetch(ip, buf[:]); err != nil || buf != [2]byte{0x0f, 0x05} {
+		t.Fatalf("parent code: %x %v", buf, err)
+	}
+	if task.mprotect(ip+1, 4096, 3) != 0 || task.mprotect(ip+1, 4096, 7) != enosys {
+		t.Fatal("mprotect")
+	}
+	if n, err := mem.Fetch(ip, buf[:]); n != 1 || err == nil {
+		t.Fatalf("partial fetch: %d %v", n, err)
+	}
+	if !mem.Unmap(uint64(base), 65536) {
+		t.Fatal("unmap")
+	}
+	if n, err := mem.Fetch(ip, buf[:]); n != 0 || err == nil {
+		t.Fatalf("unmapped fetch: %d %v", n, err)
+	}
+}
+
+func TestAnonymousCodeLimits(t *testing.T) {
+	mem := new(loader.Memory)
+	if !mem.SetDynamicMiB(1) {
+		t.Fatal("memory limit")
+	}
+	task := NewTask(mem, io.Discard, io.Discard)
+	for _, flags := range []uint64{0x21, 0x23, 0x20022, 0x822} {
+		if got := task.mmap([6]uint64{0, 4096, 7, flags}); got != einval {
+			t.Errorf("executable mmap flags %#x: %d", flags, got)
+		}
+	}
+	base := task.mmap([6]uint64{0, 1 << 20, 4, 0x22})
+	if base < 0 || task.mmap([6]uint64{0, 1, 4, 0x22}) != enomem {
+		t.Fatalf("execute-only mapping budget: %d", base)
+	}
+	addr := uint64(base)
+	if task.mmap([6]uint64{addr, 4096, 15, 0x32}) != einval || task.mmap([6]uint64{addr, 2 << 20, 7, 0x32}) != enomem {
+		t.Fatal("invalid replacement")
+	}
+	var buf [1]byte
+	if _, err := mem.Fetch(addr, buf[:]); err != nil || buf[0] != 0 || mem.Write(addr, buf[:]) == nil {
+		t.Fatalf("original execute-only page: %x %v", buf, err)
+	}
+	if task.mmap([6]uint64{addr, 1, 3, 0x32}) != base {
+		t.Fatal("replace code with data")
+	}
+	if n, err := mem.Fetch(addr, buf[:]); n != 0 || err == nil {
+		t.Fatalf("data fetch: %d %v", n, err)
 	}
 }
 

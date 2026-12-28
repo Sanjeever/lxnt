@@ -144,6 +144,7 @@ type Memory interface {
 	WritablePrefix(addr uint64, size int) int
 	Brk(addr uint64) uint64
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	MapExecutableAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapSharedFile(node uint16, data []byte, read, write bool) (uint64, bool)
 	HasSharedFile(node uint16) bool
@@ -725,7 +726,7 @@ func (t *Task) mmap(args [6]uint64) int64 {
 		}
 		return int64(base)
 	}
-	if prot&^3 != 0 {
+	if prot&^7 != 0 || prot&4 != 0 && flags&^fixed != private|anonymous {
 		return einval
 	}
 	mapPages := t.Memory.MapAnonymous
@@ -733,11 +734,14 @@ func (t *Task) mmap(args [6]uint64) int64 {
 	case shared | anonymous:
 		mapPages = t.Memory.MapSharedAnonymous
 	case private | anonymous:
+		if prot&4 != 0 {
+			mapPages = t.Memory.MapExecutableAnonymous
+		}
 	default:
 		return einval
 	}
 	// x86-64 用户态可读写权限包含读取能力。
-	base, ok := mapPages(addr, size, prot != 0, prot&2 != 0, flags&fixed != 0)
+	base, ok := mapPages(addr, size, prot&3 != 0, prot&2 != 0, flags&fixed != 0)
 	if !ok {
 		return enomem
 	}

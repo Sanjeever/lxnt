@@ -107,10 +107,15 @@ func (m *Memory) replacePages(from, to uint64, flags elf.ProgFlag, mapData bool)
 
 // MapAnonymous 在静态映像和栈之间分配。固定映射只能替换动态页。
 func (m *Memory) MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
-	return m.mapDynamic(addr, length, read, write, fixed, !fixed && !read && !write)
+	return m.mapDynamic(addr, length, dataFlags(read, write), fixed, !fixed && !read && !write)
 }
 
-func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve bool) (uint64, bool) {
+// MapExecutableAnonymous 允许解释器从私有匿名页取指，宿主仍使用普通数据页。
+func (m *Memory) MapExecutableAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
+	return m.mapDynamic(addr, length, dataFlags(read, write)|elf.PF_X, fixed, false)
+}
+
+func (m *Memory) mapDynamic(addr, length uint64, flags elf.ProgFlag, fixed, reserve bool) (uint64, bool) {
 	const top = stackTop - stackSize
 	if length == 0 || length > maxReservation || !reserve && length > uint64(m.dynamicLimit())*pageSize {
 		return 0, false
@@ -141,7 +146,7 @@ func (m *Memory) mapDynamic(addr, length uint64, read, write, fixed, reserve boo
 		}
 		m.regions = slices.Insert(m.regions, m.pageIndex(addr), region{base: addr, reservedEnd: end})
 		m.dynamicPages++
-	} else if !m.replacePages(addr, end, dataFlags(read, write), true) {
+	} else if !m.replacePages(addr, end, flags, true) {
 		return 0, false
 	}
 	return addr, true
@@ -152,7 +157,7 @@ func (m *Memory) AttachPage(data []byte) (uint64, bool) {
 	if len(data) != pageSize {
 		return 0, false
 	}
-	addr, ok := m.mapDynamic(0, pageSize, true, true, false, false)
+	addr, ok := m.mapDynamic(0, pageSize, elf.PF_R|elf.PF_W, false, false)
 	if !ok {
 		return 0, false
 	}
@@ -185,7 +190,7 @@ func (m *Memory) DetachPage(addr uint64) bool {
 
 // 每个共享页独立分配，fork 后共享数据，权限和映射仍归各自的地址空间。
 func (m *Memory) MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool) {
-	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)
+	base, ok := m.mapDynamic(addr, length, dataFlags(read, write), fixed, false)
 	if !ok {
 		return 0, false
 	}
@@ -204,7 +209,7 @@ func (m *Memory) MapSharedFile(node uint16, data []byte, read, write bool) (uint
 	if node == 0 || len(data)%pageSize != 0 {
 		return 0, false
 	}
-	base, ok := m.mapDynamic(0, uint64(len(data)), read, write, false, false)
+	base, ok := m.mapDynamic(0, uint64(len(data)), dataFlags(read, write), false, false)
 	if !ok {
 		return 0, false
 	}
@@ -228,7 +233,11 @@ func (m *Memory) HasSharedFile(node uint16) bool {
 
 // MapFile 要求 data 是不可变快照。文件末页补零，完全越过 EOF 的页保留地址但不可访问。
 func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, data []byte) (uint64, bool) {
-	base, ok := m.mapDynamic(addr, length, read, write, fixed, false)
+	flags := dataFlags(read, write)
+	if execute {
+		flags |= elf.PF_X
+	}
+	base, ok := m.mapDynamic(addr, length, flags, fixed, false)
 	if !ok {
 		return 0, false
 	}
@@ -239,9 +248,6 @@ func (m *Memory) MapFile(addr, length uint64, read, write, execute, fixed bool, 
 			r.pastEOF = true
 			r.flags = 0
 			continue
-		}
-		if execute {
-			r.flags |= elf.PF_X
 		}
 		if len(data) >= pageSize {
 			r.data = data[:pageSize:pageSize]
