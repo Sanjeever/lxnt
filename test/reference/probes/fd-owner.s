@@ -21,6 +21,41 @@ _start:
     test %rax, %rax
     js fail
     mov %eax, %ebx
+    # dup3 可替换已有描述符，并独立设置或清除 FD_CLOEXEC。
+    mov %ebx, %edi
+    mov $42, %esi
+    mov $0x80000, %edx
+    mov $292, %eax
+    syscall
+    cmp $42, %rax
+    jne fail
+    mov $42, %edi
+    mov $1, %esi
+    mov $72, %eax
+    syscall
+    cmp $1, %rax
+    jne fail
+    mov $42, %esi
+    xor %edx, %edx
+    mov $292, %eax
+    syscall
+    cmp $-22, %rax
+    jne fail
+    mov %ebx, %edi
+    mov $292, %eax
+    syscall
+    cmp $42, %rax
+    jne fail
+    mov $42, %edi
+    mov $1, %esi
+    mov $72, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
     # 解除链接后仍通过同一描述符操作已打开的节点。
     mov $87, %eax
     lea path(%rip), %rdi

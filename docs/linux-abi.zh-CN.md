@@ -56,7 +56,7 @@
 | [`select`](https://man7.org/linux/man-pages/man2/select.2.html) | 23 | 检查普通文件、管道、信号描述符和流套接字的读写就绪状态。支持最多 1024 个描述符。超时指针可为空，指定等待时间时最长 30 秒。尚不支持带外数据。 |
 | [`pipe`、`pipe2`](../test/reference/probes/pipe-read.s) | 22、293 | 分配 64 KiB 来宾管道，支持 O_CLOEXEC 和 O_NONBLOCK。不超过 4096 字节的写入原子完成，非阻塞写无法继续时返回 EAGAIN。多个来宾进程共存时，单线程进程可在 read 中等待数据或 EOF，在 [write 或 writev](../test/reference/probes/pipe-pressure.s) 中等待可用空间。信号中断部分写入时返回已写字节数。尚未传输数据时，信号中断返回 EINTR，设置 [SA_RESTART](../test/reference/probes/pipe-restart.s) 时重新执行调用。最后一个读端关闭且来宾[忽略 SIGPIPE](../test/reference/probes/pipe-ignored.s) 时，写端收到已写字节数或 EPIPE。需要投递 SIGPIPE 时仍停止执行并报告诊断。 |
 | [`shmget`、`shmat`、`shmctl`、`shmdt`](../test/reference/probes/shared-segment.s) | 29、30、31、67 | 每次运行最多支持 16 个 System V 共享段，每段 1 至 4096 字节，权限为 0600。传入空地址时在来宾空闲地址建立读写映射。IPC_RMID 释放键，已有映射保留至分离。其他控制命令返回 ENOSYS。运行器不会打开宿主 IPC 对象。 |
-| `dup`、`dup2` | 32、33 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位。 |
+| `dup`、`dup2`、[`dup3`](../test/reference/probes/fd-owner.s) | 32、33、292 | 共享打开文件的偏移和状态标志。替换其他描述符时清除目标的 FD_CLOEXEC 位，dup3 指定 O_CLOEXEC 时设置该位。dup3 遇到相同描述符或未知标志时返回 EINVAL。 |
 | `getpid` | 39 | 每次执行从独立的来宾进程号 1 开始。 |
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。私有网络启用授权转发后，AF_INET6 流可在转发端口的 `[::]` 上监听并接收 IPv4 映射连接。未绑定的 IPv6 数据报套接字支持地址和类型查询。尚不支持 IPv6 外连和 UDP 数据传输。未启用转发时 AF_INET6 返回 EAFNOSUPPORT。 |

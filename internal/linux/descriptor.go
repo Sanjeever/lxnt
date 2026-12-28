@@ -263,12 +263,23 @@ func (t *Task) setFD(fd uint32, entry fdEntry) {
 }
 
 func (t *Task) dup2(old, newFD uint32) int64 {
-	if t.descriptor(old) == closedFD || old != newFD && newFD >= t.nofile.soft {
+	if old != newFD {
+		return t.dup3(old, newFD, 0)
+	}
+	if t.descriptor(old) == closedFD {
 		return ebadf
 	}
-	if old != newFD {
-		t.setFD(newFD, fdEntry{openFile: t.fds[old].openFile})
+	return int64(old)
+}
+
+func (t *Task) dup3(old, newFD, flags uint32) int64 {
+	if old == newFD || flags & ^uint32(cloexecFlag) != 0 {
+		return einval
 	}
+	if t.descriptor(old) == closedFD || newFD >= t.nofile.soft {
+		return ebadf
+	}
+	t.setFD(newFD, fdEntry{openFile: t.fds[old].openFile, cloexec: flags&cloexecFlag != 0})
 	return int64(newFD)
 }
 

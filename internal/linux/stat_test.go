@@ -530,6 +530,38 @@ func TestDuplicateDescriptors(t *testing.T) {
 	}
 }
 
+func TestDup3(t *testing.T) {
+	mem := data("file\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "file", Data: []byte("AB")}})
+	if task.open(0, 0, 0) != 3 {
+		t.Fatal("open file")
+	}
+	call := func(old, dst, flags uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: 292, cpu.RDI: old, cpu.RSI: dst, cpu.RDX: flags}
+		if _, exit, err := task.Handle(&r); exit || err != nil || int64(r[cpu.RAX]) != want {
+			t.Fatalf("dup3(%d,%d,%#x): %d, %v", old, dst, flags, int64(r[cpu.RAX]), err)
+		}
+	}
+	call(3, 2, cloexecFlag, 2)
+	call(2, 2, 0, einval)
+	call(99, 99, 0, einval)
+	call(1, 2, 1, einval)
+	call(99, 2, 0, ebadf)
+	call(3, 1024, 0, ebadf)
+	if task.fcntl(2, 1, 0) != 1 || task.fcntl(3, 1, 0) != 0 {
+		t.Fatal("unexpected close-on-exec flags")
+	}
+	if n, err := task.read(2, 0, 1); n != 1 || err != nil || mem[0] != 'A' {
+		t.Fatalf("replaced stderr: %d, %v", n, err)
+	}
+	call(3, 2, 0, 2)
+	if n, err := task.read(2, 0, 1); n != 1 || err != nil || mem[0] != 'B' || task.fcntl(2, 1, 0) != 0 {
+		t.Fatalf("shared offset and cleared close-on-exec: %d, %v", n, err)
+	}
+}
+
 func TestRealtime(t *testing.T) {
 	mem := make(data, 16)
 	task := NewTask(mem, io.Discard, io.Discard)

@@ -124,6 +124,7 @@ const (
 	sysEpollPwait    = 281
 	sysFallocate     = 285
 	sysAccept4       = 288
+	sysDup3          = 292
 	sysSignalfd4     = 289
 	sysEpollCreate1  = 291
 	sysPipe2         = 293
@@ -588,6 +589,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysDup2:
 		complete(r, t.dup2(uint32(c.args[0]), uint32(c.args[1])))
+	case sysDup3:
+		complete(r, t.dup3(uint32(c.args[0]), uint32(c.args[1]), uint32(c.args[2])))
 	case sysFcntl:
 		complete(r, t.fcntl(uint32(c.args[0]), uint32(c.args[1]), c.args[2]))
 	case sysFsync, sysFdatasync:
