@@ -28,7 +28,7 @@ With an authorized `--forward`, a guest can bind the IPv6 wildcard `[::]` on the
 
 In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–192 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
 
-The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–320 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
+The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–336 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
 
 For pulled images, repeat `--allow-env NAME` before `--forward`, `--volume-root` or `--allow-pull` to authorize individual environment variables. Each container may supply at most one assignment per authorized name. Existing image variables cannot be replaced. LXNT never reads the value from the host environment. Any client on the pipe can inspect the value. Use disposable test data.
 
