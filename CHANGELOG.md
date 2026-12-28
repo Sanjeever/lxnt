@@ -36,7 +36,7 @@
 
 - Pull sessions can opt into x86-64-v2 CPU feature detection with `--cpu-level x86-64-v2`. Instruction coverage remains partial.
 
-- Create directories relative to an open directory and restore guest file modes, owners and timestamps through descriptors. Pull sessions can opt into 192 MiB of writable storage per container and 5120 entries per volume.
+- Create directories relative to an open directory and restore guest file modes, owners and timestamps through descriptors. Pull sessions can opt into 224 MiB of writable storage per container and 5120 entries per volume.
 
 - Execute signed packed word comparisons, PMINSD, PMAXSD, PSLLQ, PINSRD, PINSRQ, PEXTRD, PEXTRQ, ROUNDSD, CVTSD2SI, MOVDDUP, PMOVSXDQ, PMOVZXDQ, PBLENDVB, PBLENDW, MAXSS, additional XMM shuffle, blend and comparison instructions, PCMPISTRI, CMPXCHG16B, POPCNT and LAHF/SAHF.
 

@@ -26,7 +26,7 @@ In pull sessions, place `--allow-image-search` after the optional `--large-image
 
 With an authorized `--forward`, a guest can bind the IPv6 wildcard `[::]` on the selected TCP port. LXNT presents incoming IPv4 peers as IPv4-mapped IPv6 addresses. The host listener remains on 127.0.0.1. No host IPv6 or UDP socket is opened.
 
-In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–192 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
+In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–224 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
 
 The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–528 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
 
