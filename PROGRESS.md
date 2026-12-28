@@ -2,9 +2,15 @@
 
 [简体中文](PROGRESS.zh-CN.md) · [Roadmap](docs/roadmap.md) · [Development](docs/development.md)
 
-**Verified · [PostgreSQL and Adminer](docs/roadmap.md#existing-projects).** The first upstream Compose project and all four official image checks have passed on Windows x64 under a standard account.
+**In progress · [WordPress and MySQL](test/reference/wordpress-mysql.sh).** The first upstream Compose project and all four official image checks passed on Windows x64 under a standard account.
 
 ## Resume here
+
+Run `gh workflow run wordpress-mysql.yml --ref main` to compare Linux Docker with Windows LXNT. The previous Adminer check restarted the same database container. This project replaces both services and must recover data from two named volumes.
+
+Use Docker's [unchanged Compose file](https://github.com/docker-library/docs/blob/d3125a56d463b5274635f4b21f46b008628a0d61/wordpress/compose.yaml). The script pins the linux/amd64 manifests and config IDs of MySQL 8.0.46 and WordPress 7.2.0 Apache. From a clean engine, tag them as `mysql:8.0` and `wordpress`, then run `docker compose up -d --pull never`. The [host client](test/reference/wordpress.php) installs WordPress on 127.0.0.1:8080, signs in, uploads a text file and publishes a post linking to it. Verify the public post and exact file bytes anonymously. Run `docker compose down`, repeat startup with both volumes, require new container IDs and read the same URLs before writing. Check both logs, remove the project with `down -v`, verify cleanup and rebind port 8080.
+
+## Verified
 
 At `3f8802b`, [Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600329617) and [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600110002) started the unchanged upstream project with fresh data. The host logged into PostgreSQL at `db` through Adminer on 127.0.0.1:8080, committed `lxnt-adminer-19-restart` and read it back. After `docker compose restart db`, the container ID stayed the same and the start time changed. A new Adminer session read the same row before writing. Both hosts checked service logs, ran `docker compose down -v`, verified container, network and anonymous volume removal and rebound port 8080. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52256592813) passed.
 
@@ -17,10 +23,6 @@ On an i5-10400 with Go 1.27.5, two offline runs from the same initialized volume
 This verifies an orderly restart of the same container. Replacement and crash recovery remain unverified. The Windows log includes `could not flush dirty data: Function not implemented` during shutdown, followed by a completed checkpoint and clean shutdown. Other warnings include touch, chmod and sched_getaffinity. Use trusted inputs and the [documented isolation limits](docs/security.md).
 
 Two local replays stopped at `The futex facility returned an unexpected error code.` before readback. A trace found pid 33 waiting with operation 0x109, expected value 0 and no timeout. At `608891f`, the [shared futex probe](test/reference/probes/shared-futex.s) woke a child across fork on [Linux and Windows](https://github.com/Sanjeever/lxnt/actions/runs/52257732721). The [complete Compose comparison](https://github.com/Sanjeever/lxnt/actions/runs/52257733511) passed again, including both reads and cleanup.
-
-For the next project, follow the [selection rules](AGENTS.md#choose-work-in-continuous-development) and fix the upstream inputs and Linux result before adapting LXNT.
-
-## Verified
 
 At `f23d86c`, the [Docker comparison](https://github.com/Sanjeever/lxnt/actions/runs/50449548564) and [full CI](https://github.com/Sanjeever/lxnt/actions/runs/50449548529) passed. The LXNT pipe reported `elevated=false Users=true Administrators=false`. Docker CLI 27.5.1 pulled the three manifests into an empty session and repeated the Alpine, Redis and nginx checks. Compose 2.40.1 reached both services by name from Alpine, matched Linux on PONG and the 615-byte page and left no project containers or networks.
 

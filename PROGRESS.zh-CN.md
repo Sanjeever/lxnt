@@ -2,9 +2,15 @@
 
 [English](PROGRESS.md) · [路线图](docs/roadmap.zh-CN.md) · [开发流程](docs/development.zh-CN.md)
 
-**已验证 · [PostgreSQL 与 Adminer](docs/roadmap.zh-CN.md#现有项目)。** 首个上游 Compose 项目和四项官方镜像验收均已在 Windows x64 普通账户下通过。
+**进行中 · [WordPress 与 MySQL](test/reference/wordpress-mysql.sh)。** 首个上游 Compose 项目和四项官方镜像验收均已在 Windows x64 普通账户下通过。
 
 ## 从这里接续
+
+运行 `gh workflow run wordpress-mysql.yml --ref main` 对照 Linux Docker 和 Windows LXNT。此前的 Adminer 验收重启同一个数据库容器。本次要替换两个服务的容器，并从两个命名卷恢复数据。
+
+使用 Docker 的[原版 Compose 文件](https://github.com/docker-library/docs/blob/d3125a56d463b5274635f4b21f46b008628a0d61/wordpress/compose.yaml)。脚本固定 MySQL 8.0.46 和 WordPress 7.2.0 Apache 的 linux/amd64 清单和配置 ID。在空引擎中分别打上 `mysql:8.0` 和 `wordpress` 标签，执行 `docker compose up -d --pull never`。[宿主客户端](test/reference/wordpress.php)通过 127.0.0.1:8080 安装并登录 WordPress，上传文本文件，发表含附件链接的文章。匿名访问公开文章，逐字节核对附件。执行 `docker compose down` 后保留两个卷，再次启动，确认两个容器 ID 都已更换，写入前访问原链接读回内容。检查两个服务的日志，执行 `down -v`，确认资源清理并重新绑定 8080 端口。
+
+## 已验证
 
 在 `3f8802b` 上，[Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600329617) 和 [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/52256593708/job/161600110002) 使用原版上游项目从空卷启动。宿主通过 127.0.0.1:8080 上的 Adminer 登录 `db` 上的 PostgreSQL，提交并读回 `lxnt-adminer-19-restart`。执行 `docker compose restart db` 后，容器 ID 相同，启动时间改变。新的 Adminer 会话在写入前读回同一行。两端均检查服务日志，执行 `docker compose down -v`，确认项目容器、网络和匿名卷已移除，并重新绑定 8080 端口。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52256592813) 通过。
 
@@ -17,10 +23,6 @@ Windows 使用 Go 解释器、Docker CLI 27.5.1 和 Compose 2.40.1。管道进�
 本次验证同一容器正常关闭后重启。容器替换和崩溃恢复仍未验证。Windows 关闭日志中出现 `could not flush dirty data: Function not implemented`，随后数据库完成检查点并正常关闭。其他警告涉及 touch、chmod 和 sched_getaffinity。请使用可信输入，遵守[隔离限制](docs/security.zh-CN.md)。
 
 两次本机重放在读回前报 `The futex facility returned an unexpected error code.`。跟踪显示进程 33 使用操作码 0x109 等待，期望值为 0，未设超时。在 `608891f` 上，[共享 futex 探针](test/reference/probes/shared-futex.s)已在 [Linux 和 Windows](https://github.com/Sanjeever/lxnt/actions/runs/52257732721) 上完成 fork 后跨进程唤醒。[完整 Compose 对照](https://github.com/Sanjeever/lxnt/actions/runs/52257733511)再次通过，包括重启前后读回和资源清理。
-
-选择下一个项目时，按[选取规则](AGENTS.zh-CN.md#持续开发中的任务选择)先确定上游输入和 Linux 结果，再适配 LXNT。
-
-## 已验证
 
 `f23d86c` 的 [Docker 对照](https://github.com/Sanjeever/lxnt/actions/runs/50449548564)和[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50449548529)通过。LXNT 管道进程记录为 `elevated=false Users=true Administrators=false`。Docker CLI 27.5.1 从空会话拉取三个清单，重复验证 Alpine、Redis 和 nginx。Compose 2.40.1 从 Alpine 按服务名访问两项服务，PONG 和 615 字节页面均与 Linux 一致，清理后项目容器和网络均为空。
 
