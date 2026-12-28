@@ -199,7 +199,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ, x86asm.PEXTRW, x86asm.PEXTRD, x86asm.PEXTRQ, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UCOMISD, x86asm.COMISD, x86asm.ROUNDSD,
 				x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
-				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ,
+				x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSLLQ, x86asm.PSRLQ,
 				x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PCMPGTB, x86asm.PMOVMSKB, x86asm.PADDB, x86asm.PSUBB, x86asm.PMINUB, x86asm.PMAXUB,
 				x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PSUBD, x86asm.PADDQ, x86asm.PSUBQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 				prefix++
@@ -320,7 +320,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.PUNPCKHWD, x86asm.PUNPCKLWD, x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ,
 			x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ, x86asm.PEXTRW, x86asm.PEXTRD, x86asm.PEXTRQ, x86asm.PSHUFD, x86asm.PSHUFLW, x86asm.SHUFPD, x86asm.SHUFPS, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UNPCKLPS,
 			x86asm.CMPSS, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
-			x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ,
+			x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSLLQ, x86asm.PSRLQ,
 			x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PCMPGTB, x86asm.PMOVMSKB, x86asm.PADDB, x86asm.PSUBB, x86asm.PMINUB, x86asm.PMAXUB,
 			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PSUBD, x86asm.PADDQ, x86asm.PSUBQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
 			if err := c.vector(inst, next); err != nil {

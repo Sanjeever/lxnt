@@ -34,7 +34,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 	switch src := inst.Args[1].(type) {
 	case x86asm.Imm:
 		switch inst.Op {
-		case x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSRLQ, x86asm.PSRLDQ, x86asm.PSLLDQ:
+		case x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSLLQ, x86asm.PSRLQ, x86asm.PSRLDQ, x86asm.PSLLDQ:
 			value[0] = byte(src)
 		default:
 			return unsupported(c.IP, inst)
@@ -400,11 +400,16 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			count := min(value[0], 16)
 			copy(reg[count:], reg[:])
 			clear(reg[:count])
-		case x86asm.PSRLQ:
+		case x86asm.PSRLQ, x86asm.PSLLQ:
 			count := binary.LittleEndian.Uint64(value[:8])
 			for i := 0; i < 16; i += 8 {
 				word := binary.LittleEndian.Uint64(reg[i:])
-				binary.LittleEndian.PutUint64(reg[i:], word>>count)
+				if inst.Op == x86asm.PSRLQ {
+					word >>= count
+				} else {
+					word <<= count
+				}
+				binary.LittleEndian.PutUint64(reg[i:], word)
 			}
 		case x86asm.PSRLD, x86asm.PSLLD:
 			count := binary.LittleEndian.Uint64(value[:8])

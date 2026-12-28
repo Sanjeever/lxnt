@@ -544,6 +544,27 @@ func TestShiftRightQuadwords(t *testing.T) {
 	}
 }
 
+func TestShiftLeftQuadwords(t *testing.T) {
+	for _, count := range []uint64{0, 4, 63, 64, 255, 1 << 32} {
+		ops := []code{{0x66, 0x0f, 0xf3, 0xc1, 0x0f, 5}}
+		if count < 256 {
+			ops = append(ops, code{0x66, 0x0f, 0x73, 0xf0, byte(count), 0x0f, 5})
+		}
+		for _, op := range ops {
+			c := New(op, 0, 0, 2)
+			le := binary.LittleEndian
+			le.PutUint64(c.xmm[0][:], 0x8000000000000001)
+			le.PutUint64(c.xmm[0][8:], 0x123456789abcdef0)
+			le.PutUint64(c.xmm[1][:], count)
+			c.xmm[1][15] = 0xff
+			if err := c.Run(); err != nil || le.Uint64(c.xmm[0][:]) != uint64(0x8000000000000001)<<count ||
+				le.Uint64(c.xmm[0][8:]) != uint64(0x123456789abcdef0)<<count || c.flags != 0x202 {
+				t.Fatalf("psllq %d: %x %v", count, c.xmm[0], err)
+			}
+		}
+	}
+}
+
 func TestShiftLeftBytes(t *testing.T) {
 	for _, count := range []byte{0, 1, 4, 15, 16, 17, 255} {
 		c := New(code{0x66, 0x0f, 0x73, 0xfa, count, 0x0f, 5}, 0, 0, 2)
