@@ -152,6 +152,7 @@ func (data) MapSharedFile(uint16, []byte, bool, bool) (uint64, bool) {
 	panic("unexpected shared file mapping")
 }
 func (data) HasSharedFile(uint16) bool { panic("unexpected shared file query") }
+func (data) SharedWord(uint64) *byte   { return nil }
 
 func (data) MapSharedAnonymous(uint64, uint64, bool, bool, bool) (uint64, bool) {
 	panic("unexpected shared mmap on a fixed test buffer")

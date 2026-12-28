@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
+	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
 func TestThreadCredentials(t *testing.T) {
@@ -117,6 +118,82 @@ func TestCloneWithoutTIDPointers(t *testing.T) {
 	}
 	if next, err := task.NextThread(); err != nil || next != 1 || task.altStack.size != 8192 {
 		t.Fatal("lost parent stack")
+	}
+}
+
+func TestSharedFutexAfterFork(t *testing.T) {
+	mem := new(loader.Memory)
+	addr, ok := mem.MapSharedAnonymous(0, 4096, true, true, false)
+	if !ok {
+		t.Fatal("shared mapping")
+	}
+	page := make([]byte, 4096)
+	other, attached := mem.AttachPage(page)
+	alias, mapped := mem.AttachPage(page)
+	if !attached || !mapped || other == alias {
+		t.Fatal("alias mapping")
+	}
+	parent := NewTask(mem, io.Discard, io.Discard)
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) {
+		child = c
+		c.Memory = mem.Fork()
+		return 0, ErrChildRunning
+	}
+	if pid, err := parent.fork(); err != nil || pid != 2 {
+		t.Fatalf("fork: %d %v", pid, err)
+	}
+	r := cpu.Registers{cpu.RAX: 202, cpu.RDI: addr, cpu.RSI: 0x109, cpu.R9: 0xffffffff}
+	if _, _, err := child.Handle(&r); err != nil || r[cpu.RAX] != 0 {
+		t.Fatalf("shared wait: %d %v", int64(r[cpu.RAX]), err)
+	}
+	if id, _, err := child.PollThread(); id != 0 || err != nil {
+		t.Fatalf("waiting child: %d %v", id, err)
+	}
+	if parent.futex([6]uint64{addr, 129, 1}) != 0 || parent.futex([6]uint64{addr + 4, 1, 1}) != 0 ||
+		parent.futex([6]uint64{addr, 1, 1}) != 1 || parent.futex([6]uint64{addr, 1, 1}) != 0 {
+		t.Fatal("wrong wake key or count")
+	}
+	if id, _, err := child.PollThread(); id != 2 || err != nil || r[cpu.RAX] != 0 {
+		t.Fatalf("resumed child: %d %v", id, err)
+	}
+	if parent.futex([6]uint64{other + 8, 0}) != 0 {
+		t.Fatal("shared wait")
+	}
+	if _, ok := child.Memory.MapSharedAnonymous(other, 4096, true, true, true); !ok {
+		t.Fatal("replace mapping")
+	}
+	if child.futex([6]uint64{other + 8, 1, 1}) != 0 || child.futex([6]uint64{alias + 8, 1, 1}) != 1 {
+		t.Fatal("wake did not follow shared storage")
+	}
+	parent.SpawnThread = func(int32, uint64, uint64) {}
+	if parent.clone([6]uint64{0xd0f00, 24}) != 3 || parent.futex([6]uint64{addr}) != 0 ||
+		child.futex([6]uint64{addr}) != 0 {
+		t.Fatal("two waiters")
+	}
+	if id, err := parent.NextThread(); id != 3 || err != nil ||
+		parent.futex([6]uint64{addr, 1, 1}) != 1 || parent.futex([6]uint64{addr, 1, 2}) != 1 {
+		t.Fatal("wake limit across processes")
+	}
+	if child.futex([6]uint64{addr, 128}) != 0 || parent.futex([6]uint64{addr, 129, 1}) != 0 ||
+		parent.futex([6]uint64{addr, 1, 1}) != 0 {
+		t.Fatal("private wait escaped the process")
+	}
+}
+
+func TestFutexWaitBitset(t *testing.T) {
+	task := NewTask(make(data, 32), io.Discard, io.Discard)
+	if task.futex([6]uint64{4, 9}) != einval || task.futex([6]uint64{4, 0x109, 1, 0, 0, 1}) != eagain ||
+		task.futex([6]uint64{4, 9, 0, 8, 0, 1}) != enosys || task.futex([6]uint64{32, 9, 0, 0, 0, 1}) != efault ||
+		task.futex([6]uint64{2, 9, 0, 0, 0, 1}) != einval || task.waiting {
+		t.Fatal("invalid bitset wait")
+	}
+	task.SpawnThread = func(int32, uint64, uint64) {}
+	if task.clone([6]uint64{0xd0f00, 24}) != 2 || task.futex([6]uint64{4, 137, 0, 0, 0, 8}) != 0 {
+		t.Fatal("private bitset wait")
+	}
+	if id, err := task.NextThread(); id != 2 || err != nil || task.futex([6]uint64{4, 129, 1}) != 1 {
+		t.Fatalf("private wake: %d %v", id, err)
 	}
 }
 

@@ -149,6 +149,27 @@ func TestSharedAnonymousFork(t *testing.T) {
 	}
 }
 
+func TestSharedWordIdentity(t *testing.T) {
+	m := new(Memory)
+	data := make([]byte, 2*pageSize)
+	base, ok := m.MapSharedFile(1, data, true, true)
+	alias, mapped := m.MapSharedFile(1, data[pageSize:], true, false)
+	if !ok || !mapped {
+		t.Fatal("map shared file")
+	}
+	word := m.SharedWord(base + pageSize)
+	if word == nil || m.SharedWord(alias) != word || m.SharedWord(base) == word ||
+		m.SharedWord(alias+1) != nil || m.SharedWord(^uint64(3)) != nil {
+		t.Fatal("shared word alias, offset or alignment")
+	}
+	if !m.Protect(alias, pageSize, false, false) || m.SharedWord(alias) != nil || m.SharedWord(base+pageSize) != word {
+		t.Fatal("protection did not exclude inaccessible alias")
+	}
+	if _, ok := m.MapAnonymous(base, 2*pageSize, true, true, true); !ok || m.SharedWord(base+pageSize) != nil {
+		t.Fatal("private replacement retained shared identity")
+	}
+}
+
 func TestPrivateFilePages(t *testing.T) {
 	img, err := Read(bytes.NewReader(fixture(t, nil)))
 	if err != nil {

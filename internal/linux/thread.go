@@ -23,8 +23,7 @@ type thread struct {
 	waitRegs      *cpu.Registers // 等待期间信号中断时写回 EINTR
 	directed      *signalQueue   // 指定此线程的待处理信号
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
-	waitAddr      uint64         // 等待的 futex 来宾地址
-	private       bool           // futex 等待使用进程私有键
+	waitKey       futexKey       // 等待注册时的地址或共享存储标识
 	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
 	sleep         *sleepWait     // 等待相对休眠到期或信号中断
 	childWait     *childWait     // 待完成的 wait4 调用
@@ -158,6 +157,7 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 		if sig != 0 {
 			if next.waiting {
 				next.waiting = false
+				next.waitKey = futexKey{}
 				if next.waitRegs != nil {
 					complete(next.waitRegs, -4)
 					next.waitRegs = nil
@@ -183,6 +183,9 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				next.pipeRead = nil
 			}
 		} else if next.waiting {
+			if next.waitKey.shared != nil && len(t.processes) > 1 {
+				blocked = true
+			}
 			continue
 		} else if next.suspended {
 			blocked = true
@@ -274,6 +277,21 @@ func (t *Task) NextThread() (int32, error) {
 	}
 }
 
+type futexKey struct {
+	addr    uint64 // 进程内键使用来宾虚拟地址
+	private bool   // FUTEX_PRIVATE_FLAG 与普通等待互不匹配
+	shared  *byte  // 共享映射按字的实际存储位置匹配，不解引用
+}
+
+func (t *Task) futexKey(addr uint64, private bool) futexKey {
+	if !private {
+		if word := t.Memory.SharedWord(addr); word != nil {
+			return futexKey{shared: word}
+		}
+	}
+	return futexKey{addr: addr, private: private}
+}
+
 func (t *Task) futex(args [6]uint64) int64 {
 	addr, op, value := args[0], uint32(args[1]), uint32(args[2])
 	if addr%4 != 0 {
@@ -281,6 +299,12 @@ func (t *Task) futex(args [6]uint64) int64 {
 	}
 	private := op&128 != 0
 	switch op &^ 128 {
+	case 9, 9 | 256: // FUTEX_WAIT_BITSET，可选 FUTEX_CLOCK_REALTIME
+		// 普通 FUTEX_WAKE 匹配所有非零掩码。
+		if uint32(args[5]) == 0 {
+			return einval
+		}
+		fallthrough
 	case 0: // FUTEX_WAIT
 		if args[3] != 0 {
 			return enosys
@@ -292,7 +316,8 @@ func (t *Task) futex(args [6]uint64) int64 {
 		if binary.LittleEndian.Uint32(b[:]) != value {
 			return eagain
 		}
-		t.waiting, t.waitAddr, t.private = true, addr, private
+		t.waiting, t.waitKey = true, t.futexKey(addr, private)
+		t.trackWait()
 		return 0
 	case 1: // FUTEX_WAKE
 		return t.wake(addr, private, value)
@@ -302,16 +327,33 @@ func (t *Task) futex(args [6]uint64) int64 {
 }
 
 func (t *Task) wake(addr uint64, private bool, limit uint32) int64 {
+	key := t.futexKey(addr, private)
+	n := t.wakeThreads(key, limit)
+	if key.shared != nil {
+		for _, p := range t.processes {
+			if n == limit {
+				break
+			}
+			if p != t {
+				n += p.wakeThreads(key, limit-n)
+			}
+		}
+	}
+	return int64(n)
+}
+
+func (t *Task) wakeThreads(key futexKey, limit uint32) uint32 {
 	var n uint32
 	for _, th := range t.threads {
 		if n == limit {
 			break
 		}
-		if th.waiting && th.waitAddr == addr && th.private == private {
+		if th.waiting && th.waitKey == key {
 			th.waiting = false
+			th.waitKey = futexKey{}
 			th.waitRegs = nil
 			n++
 		}
 	}
-	return int64(n)
+	return n
 }

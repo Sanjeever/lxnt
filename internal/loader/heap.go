@@ -166,6 +166,23 @@ func (m *Memory) AttachPage(data []byte) (uint64, bool) {
 	return addr, true
 }
 
+// SharedWord 返回共享页内 32 位字的存储标识。调用方仅用于比较，读写仍须检查来宾权限。
+func (m *Memory) SharedWord(addr uint64) *byte {
+	if addr%4 != 0 {
+		return nil
+	}
+	base := addr &^ (pageSize - 1)
+	i := m.pageIndex(base)
+	if i == len(m.regions) {
+		return nil
+	}
+	r := &m.regions[i]
+	if r.base != base || !r.shared || r.flags&elf.PF_R == 0 {
+		return nil
+	}
+	return &r.data[addr-base]
+}
+
 func (m *Memory) HasPage(data []byte) bool {
 	if len(data) != pageSize {
 		return false

@@ -147,6 +147,7 @@ type Memory interface {
 	MapAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapExecutableAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
 	MapSharedAnonymous(addr, length uint64, read, write, fixed bool) (uint64, bool)
+	SharedWord(addr uint64) *byte
 	MapSharedFile(node uint16, data []byte, read, write bool) (uint64, bool)
 	HasSharedFile(node uint16) bool
 	AttachPage(data []byte) (uint64, bool)
