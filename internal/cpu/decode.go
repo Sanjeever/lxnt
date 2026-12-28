@@ -2,7 +2,8 @@ package cpu
 
 import "golang.org/x/arch/x86/x86asm"
 
-const decodeSlots = 4096
+const decodeBits = 14
+const decodeSlots = 1 << decodeBits
 
 type decoded struct {
 	bytes [15]byte    // 上次成功解码时取到的完整指令窗口
@@ -25,7 +26,7 @@ func (d *decoder) decode(ip uint64, buf []byte, inst *x86asm.Inst) error {
 	// 地址只用于选槽。自修改代码、重映射和 exec 后都必须重新比较全部字节。
 	var slot *decoded
 	if len(buf) == 15 && d.slots != nil {
-		slot = &d.slots[(ip^(ip>>12))&(decodeSlots-1)]
+		slot = &d.slots[(ip^(ip>>decodeBits))&(decodeSlots-1)]
 		if slot.inst.Len != 0 && slot.bytes == [15]byte(buf) {
 			*inst = slot.inst
 			return nil

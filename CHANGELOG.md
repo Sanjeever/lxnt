@@ -6,6 +6,8 @@
 
 ### Added
 
+- Deliver nested signals on the guest stack, including SIGCHLD while PostgreSQL handles SIGINT.
+
 - Restart a running container through the Docker API when its policy is `always` and its image requests SIGINT for shutdown.
 
 - Set TCP_NODELAY and SO_KEEPALIVE before connecting. Private network streams also support SO_ERROR and MSG_NOSIGNAL.
@@ -237,6 +239,8 @@
 - Create, truncate and append guest files in memory. Child processes share these files within one run. Imported files remain read-only.
 
 ### Changed
+
+- Reduce repeated instruction decoding and temporary allocations during PHP requests. Long-running guest process trees now share a 16,384-entry decode cache.
 
 - Speed up repeated accesses to the same guest pages by checking the last matching region before searching the entire mapping table.
 

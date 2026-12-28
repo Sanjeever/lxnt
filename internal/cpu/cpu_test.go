@@ -640,6 +640,23 @@ func TestMemoryOperands(t *testing.T) {
 	}
 }
 
+func TestNarrowReadAfterStackWrite(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{
+		0x50,                   // push rax
+		0x48, 0x0f, 0xb6, 0x17, // movzx rdx, byte [rdi]
+		0x58,                   // pop rax
+		0x48, 0x0f, 0xb7, 0x37, // movzx rsi, word [rdi]
+		0x0f, 0x05,
+	})
+	b[32], b[33] = 0x80, 0xfe
+	c := New(b, 0, 64, 5)
+	c.Regs[RAX], c.Regs[RDI] = ^uint64(0), 32
+	if err := c.Run(); err != nil || c.Regs[RDX] != 0x80 || c.Regs[RSI] != 0xfe80 || c.Regs[RAX] != ^uint64(0) {
+		t.Fatalf("narrow read: %x %v", c.Regs, err)
+	}
+}
+
 func TestMemoryFaults(t *testing.T) {
 	for _, b := range []code{{0x48, 0x8b, 0x37}, {0x48, 0x89, 0x37}, {0x48, 0x39, 0x37}, {0x48, 0x85, 0x37}} {
 		c := New(b, 0, 0, 1)

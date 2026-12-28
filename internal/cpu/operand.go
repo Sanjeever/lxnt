@@ -74,7 +74,7 @@ func (r register) write(value uint64) {
 	*r.word = value & r.mask
 }
 
-func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
+func (c *CPU) executeData(inst *x86asm.Inst, next uint64) error {
 	if dest, ok := inst.Args[0].(x86asm.Mem); ok {
 		switch inst.Op {
 		case x86asm.MOV:
@@ -114,17 +114,17 @@ func (c *CPU) executeData(inst x86asm.Inst, next uint64) error {
 	}
 	dst, ok := c.register(inst.Args[0])
 	if !ok {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	return c.operate(inst, next, dst)
 }
 
-func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
+func (c *CPU) operate(inst *x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.LEA:
 		mem, ok := inst.Args[1].(x86asm.Mem)
 		if !ok {
-			return unsupported(c.IP, inst)
+			return unsupported(c.IP, *inst)
 		}
 		if inst.AddrSize == 32 {
 			// 有效地址先在 32 位内回绕，再按目标寄存器宽度写入。
@@ -134,14 +134,14 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 			} else if mem.Base != 0 {
 				base, ok := c.register(mem.Base)
 				if !ok {
-					return unsupported(c.IP, inst)
+					return unsupported(c.IP, *inst)
 				}
 				addr += uint32(base.read())
 			}
 			if mem.Index != 0 {
 				index, ok := c.register(mem.Index)
 				if !ok {
-					return unsupported(c.IP, inst)
+					return unsupported(c.IP, *inst)
 				}
 				addr += uint32(index.read()) * uint32(mem.Scale)
 			}
@@ -277,7 +277,7 @@ func (c *CPU) operate(inst x86asm.Inst, next uint64, dst register) error {
 			dst.write(result)
 		}
 	default:
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	return nil
 }
@@ -349,18 +349,18 @@ func (c *CPU) shift(dst register, count uint64, op x86asm.Op) {
 	}
 }
 
-func (c *CPU) multiply(inst x86asm.Inst, next uint64) error {
+func (c *CPU) multiply(inst *x86asm.Inst, next uint64) error {
 	dst, ok := c.register(inst.Args[0])
 	source := 1
 	if inst.Args[1] == nil {
 		if inst.DataSize != 64 {
-			return unsupported(c.IP, inst)
+			return unsupported(c.IP, *inst)
 		}
 		dst, ok = c.register(x86asm.RAX)
 		source = 0
 	}
 	if !ok || dst.mask == 0xff {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	a := dst.read()
 	b, err := c.readOperand(inst, source, next)
@@ -401,7 +401,7 @@ func (c *CPU) multiply(inst x86asm.Inst, next uint64) error {
 	return nil
 }
 
-func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, error) {
+func (c *CPU) readOperand(inst *x86asm.Inst, index int, next uint64) (uint64, error) {
 	switch src := inst.Args[index].(type) {
 	case x86asm.Imm:
 		return uint64(src), nil
@@ -413,18 +413,19 @@ func (c *CPU) readOperand(inst x86asm.Inst, index int, next uint64) (uint64, err
 		if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 			break
 		}
-		var data [8]byte
-		if err := c.mem.Read(c.linear(src, next), data[:inst.MemBytes]); err != nil {
+		// 窄读前清掉上次访存留下的高位，保留零扩展语义。
+		c.scalar = [8]byte{}
+		if err := c.mem.Read(c.linear(src, next), c.scalar[:inst.MemBytes]); err != nil {
 			return 0, fmt.Errorf("read at IP %#x: %w", c.IP, err)
 		}
-		return binary.LittleEndian.Uint64(data[:]), nil
+		return binary.LittleEndian.Uint64(c.scalar[:]), nil
 	}
-	return 0, unsupported(c.IP, inst)
+	return 0, unsupported(c.IP, *inst)
 }
 
-func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
+func (c *CPU) store(inst *x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	value, err := c.readOperand(inst, 1, next)
 	if err != nil {
@@ -433,20 +434,19 @@ func (c *CPU) store(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	return c.writeValue(inst, dst, next, value)
 }
 
-func (c *CPU) writeValue(inst x86asm.Inst, dst x86asm.Mem, next, value uint64) error {
-	var data [8]byte
-	binary.LittleEndian.PutUint64(data[:], value)
-	if err := c.mem.Write(c.linear(dst, next), data[:inst.MemBytes]); err != nil {
+func (c *CPU) writeValue(inst *x86asm.Inst, dst x86asm.Mem, next, value uint64) error {
+	binary.LittleEndian.PutUint64(c.scalar[:], value)
+	if err := c.mem.Write(c.linear(dst, next), c.scalar[:inst.MemBytes]); err != nil {
 		return fmt.Errorf("write at IP %#x: %w", c.IP, err)
 	}
 	return nil
 }
 
 // 来宾内存由单个执行线程独占。写回成功后再改寄存器，保留原寻址基址。
-func (c *CPU) exchange(inst x86asm.Inst, next uint64) error {
+func (c *CPU) exchange(inst *x86asm.Inst, next uint64) error {
 	src, ok := c.register(inst.Args[1])
 	if !ok {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	old, err := c.readOperand(inst, 0, next)
 	if err != nil {
@@ -465,16 +465,16 @@ func (c *CPU) exchange(inst x86asm.Inst, next uint64) error {
 		src.write(old)
 		dst.write(value)
 	} else {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	c.flags = flags
 	return nil
 }
 
 // 来宾内存由单个执行线程独占。即使比较失败，目标也必须可写。
-func (c *CPU) compareExchange(inst x86asm.Inst, dst x86asm.Mem, next uint64) error {
+func (c *CPU) compareExchange(inst *x86asm.Inst, dst x86asm.Mem, next uint64) error {
 	if inst.MemBytes != 4 && inst.MemBytes != 8 {
-		return unsupported(c.IP, inst)
+		return unsupported(c.IP, *inst)
 	}
 	old, err := c.readOperand(inst, 0, next)
 	if err != nil {

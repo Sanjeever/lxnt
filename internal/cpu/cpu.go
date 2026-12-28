@@ -55,6 +55,7 @@ type CPU struct {
 	left     *uint64
 	started  time.Time // 进程树共享的虚拟时间戳计数器起点
 	mem      Memory
+	scalar   [8]byte  // 标量和栈访存共用，避免每次通过 Memory 接口传递临时数组
 	decoder  *decoder // 同一来宾进程树在调度点交替使用
 }
 
@@ -277,7 +278,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				dst.write(bits.ReverseBytes64(dst.read()))
 			}
 		case x86asm.XCHG, x86asm.XADD:
-			if err := c.exchange(inst, next); err != nil {
+			if err := c.exchange(&inst, next); err != nil {
 				return err
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
@@ -301,7 +302,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				return err
 			}
 		case x86asm.IMUL:
-			if err := c.multiply(inst, next); err != nil {
+			if err := c.multiply(&inst, next); err != nil {
 				return err
 			}
 		case x86asm.MUL:
@@ -313,7 +314,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if width != 8 && width != 32 && width != 64 {
 				return unsupported(c.IP, inst)
 			}
-			value, err := c.readOperand(inst, 0, next)
+			value, err := c.readOperand(&inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -352,7 +353,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
-			divisor, err := c.readOperand(inst, 0, next)
+			divisor, err := c.readOperand(&inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -381,7 +382,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
 				return unsupported(c.IP, inst)
 			}
-			raw, err := c.readOperand(inst, 0, next)
+			raw, err := c.readOperand(&inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -403,7 +404,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if rel, ok := inst.Args[0].(x86asm.Rel); ok {
 				target += uint64(rel)
 			} else {
-				target, err = c.readOperand(inst, 0, next)
+				target, err = c.readOperand(&inst, 0, next)
 				if err != nil {
 					return err
 				}
@@ -430,7 +431,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RBP] = frame
 		case x86asm.PUSH:
 			// 源操作数可能使用压栈前的 RSP。
-			value, err := c.readOperand(inst, 0, next)
+			value, err := c.readOperand(&inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -445,7 +446,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				if err != nil {
 					return err
 				}
-				if err := c.writeValue(inst, dst, next, value); err != nil {
+				if err := c.writeValue(&inst, dst, next, value); err != nil {
 					c.Regs[RSP] = sp
 					return err
 				}
@@ -477,7 +478,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				return unsupported(c.IP, inst)
 			}
 			// 条件不成立时也要检查源操作数。
-			value, err := c.readOperand(inst, 1, next)
+			value, err := c.readOperand(&inst, 1, next)
 			if err != nil {
 				return err
 			}
@@ -492,7 +493,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				value = 1
 			}
 			if mem, ok := inst.Args[0].(x86asm.Mem); ok {
-				if err := c.writeValue(inst, mem, next, value); err != nil {
+				if err := c.writeValue(&inst, mem, next, value); err != nil {
 					return err
 				}
 			} else if dst, ok := c.register(inst.Args[0]); ok {
@@ -504,7 +505,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
 			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B:
-			if err := c.executeData(inst, next); err != nil {
+			if err := c.executeData(&inst, next); err != nil {
 				return err
 			}
 		default:
@@ -634,10 +635,9 @@ func (c *CPU) stringOp(op x86asm.Op, repeat bool) error {
 }
 
 func (c *CPU) push(value uint64) error {
-	var data [8]byte
-	binary.LittleEndian.PutUint64(data[:], value)
+	binary.LittleEndian.PutUint64(c.scalar[:], value)
 	sp := c.Regs[RSP] - 8
-	if err := c.mem.Write(sp, data[:]); err != nil {
+	if err := c.mem.Write(sp, c.scalar[:]); err != nil {
 		return fmt.Errorf("stack write at IP %#x: %w", c.IP, err)
 	}
 	c.Regs[RSP] = sp
@@ -645,12 +645,11 @@ func (c *CPU) push(value uint64) error {
 }
 
 func (c *CPU) pop(sp uint64) (uint64, error) {
-	var data [8]byte
-	if err := c.mem.Read(sp, data[:]); err != nil {
+	if err := c.mem.Read(sp, c.scalar[:]); err != nil {
 		return 0, fmt.Errorf("stack read at IP %#x: %w", c.IP, err)
 	}
 	c.Regs[RSP] = sp + 8
-	return binary.LittleEndian.Uint64(data[:]), nil
+	return binary.LittleEndian.Uint64(c.scalar[:]), nil
 }
 
 func unsupported(ip uint64, inst x86asm.Inst) error {

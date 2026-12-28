@@ -25,7 +25,7 @@ func (c *CPU) mmx(inst x86asm.Inst, next uint64) error {
 		value = le.Uint64(c.mmRegister(src)[:])
 	} else {
 		var err error
-		value, err = c.readOperand(inst, 1, next)
+		value, err = c.readOperand(&inst, 1, next)
 		if err != nil {
 			return err
 		}
@@ -44,7 +44,7 @@ func (c *CPU) mmx(inst x86asm.Inst, next uint64) error {
 	} else if inst.Op != x86asm.MOVD && inst.Op != x86asm.MOVQ {
 		return unsupported(c.IP, inst)
 	} else if mem, ok := dst.(x86asm.Mem); ok {
-		if err := c.writeValue(inst, mem, next, value); err != nil {
+		if err := c.writeValue(&inst, mem, next, value); err != nil {
 			return err
 		}
 	} else if r, ok := c.register(dst); ok {

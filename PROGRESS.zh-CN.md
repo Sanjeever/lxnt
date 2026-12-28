@@ -6,6 +6,12 @@
 
 ## 从这里接续
 
+[Windows 在 `b64cdd2` 上](https://github.com/Sanjeever/lxnt/actions/runs/52252826993)越过 fork 失败，开始返回事务页面。客户端报 `Adminer HTTP 200 Operation timed out after 15007 milliseconds with 3674 bytes received`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52252826067) 通过。保留 15 秒请求时限，继续验证事务结果、同一容器重启、新会话读回和清理。
+
+本机 Windows x64 两次重放均从同一已初始化测试卷的副本启动，在事务请求期间采集 CPU 性能数据。两次页面均报告六条语句成功，其中一条插入一行。在 i5-10400 和 Go 1.27.5 上，将解码缓存从 4096 项扩大至 16,384 项并减少操作数复制和临时分配后，事务耗时从 48.8 秒降到 29.8 秒。解码器累计 CPU 采样时间从 26.2 秒降到 11.9 秒。长时间运行的每棵来宾进程树分配的缓存表空间增至原来的四倍。
+
+另一次重放在重启前已读回标记行。数据库处理 SIGINT 期间收到 SIGCHLD，当时信号掩码为 0x400002。解释器报 `unsupported guest signal frame for signal 17`。[嵌套信号探针](test/reference/probes/nested-signal.s)检查两次返回、掩码和中断前的栈。
+
 [Windows 在 `8059948` 上](https://github.com/Sanjeever/lxnt/actions/runs/52251513579)从空卷启动，已通过 Adminer 打开 PostgreSQL 查询表单。提交事务的 POST 返回 HTTP 403。使用 `--forks 64` 时，PostgreSQL 两次报 `could not fork new process for connection: Resource temporarily unavailable`。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/52251514988) 通过。
 
 对照现申请累计 80 次 fork，为多次数据库连接和后台任务多留一组 16 次的额度。每次 fork 都可能复制私有页，顺序执行的总开销可能增加。同时存活的后代仍限 16 个，指令预算仍为 26 亿，默认仍允许 16 次 fork。另一次本机测试卷恢复重放中，镜像指定的 SIGINT 触发快速关闭，数据库完成检查点并再次就绪。下一步用 Compose 重启并通过新的 Adminer 会话验证读回。

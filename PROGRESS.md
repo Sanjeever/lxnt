@@ -6,6 +6,12 @@
 
 ## Resume here
 
+[Windows at `b64cdd2`](https://github.com/Sanjeever/lxnt/actions/runs/52252826993) passed the fork failure and began returning the transaction page. The client reported `Adminer HTTP 200 Operation timed out after 15007 milliseconds with 3674 bytes received`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52252826067) passed. Keep the 15 s request limit and verify the transaction result, same-container restart, new-session readback and cleanup.
+
+In two local Windows x64 runs with CPU profiling during the transaction, each started from a copy of the same initialized test volume. Both pages reported six successful statements and one inserted row. With Go 1.27.5 on an i5-10400, the transaction took 48.8 s before and 29.8 s after expanding the decode cache from 4096 to 16,384 entries and reducing operand copies and allocations. Cumulative decoder samples fell from 26.2 to 11.9 CPU seconds. The table uses four times as much space per long-running guest process tree.
+
+In a separate replay that read the row before restart, the database received SIGCHLD while handling SIGINT with mask 0x400002. The interpreter stopped at `unsupported guest signal frame for signal 17`. The [nested signal probe](test/reference/probes/nested-signal.s) checks both returns, the mask and the interrupted stack.
+
 [Windows at `8059948`](https://github.com/Sanjeever/lxnt/actions/runs/52251513579) reached the PostgreSQL query form through Adminer with fresh data. The transaction POST returned HTTP 403. PostgreSQL logged `could not fork new process for connection: Resource temporarily unavailable` twice with `--forks 64`. [Full CI](https://github.com/Sanjeever/lxnt/actions/runs/52251514988) passed.
 
 The comparison now requests 80 cumulative forks, one more group of 16 for the repeated database connections and background workers. Each fork can copy private pages, so sequential work can increase. The live limit stays at 16 descendants and the instruction budget at 2.6 billion. The default remains 16 forks. In a separate local replay of a restored test volume, the image's SIGINT triggered a fast shutdown, a completed checkpoint and a second readiness message. Verify the full restart with Compose and a new Adminer session.
