@@ -81,6 +81,8 @@ func (c *CPU) executeData(inst *x86asm.Inst, next uint64) error {
 			return c.store(inst, dest, next)
 		case x86asm.CMPXCHG, x86asm.CMPXCHG8B:
 			return c.compareExchange(inst, dest, next)
+		case x86asm.CMPXCHG16B:
+			return c.compareExchange16(c.linear(dest, next))
 		case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 			if index, ok := c.register(inst.Args[1]); ok {
 				// 有符号位偏移先定位包含该位的字，字内位号仍由 operate 取模。
@@ -172,6 +174,12 @@ func (c *CPU) operate(inst *x86asm.Inst, next uint64, dst register) error {
 	switch inst.Op {
 	case x86asm.MOV, x86asm.MOVZX:
 		dst.write(value)
+	case x86asm.POPCNT:
+		c.flags &^= ahFlags | overflowFlag
+		if value == 0 {
+			c.flags |= zeroFlag
+		}
+		dst.write(uint64(bits.OnesCount64(value)))
 	case x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC:
 		bit := value & uint64(bits.Len64(dst.mask)-1)
 		c.flags = c.flags&^1 | dst.read()>>bit&1
@@ -468,6 +476,34 @@ func (c *CPU) exchange(inst *x86asm.Inst, next uint64) error {
 		return unsupported(c.IP, *inst)
 	}
 	c.flags = flags
+	return nil
+}
+
+// CMPXCHG16B 整段写回，失配时也检查写权限。访存失败时保留原有寄存器和标志。
+func (c *CPU) compareExchange16(addr uint64) error {
+	if addr%16 != 0 {
+		return fmt.Errorf("unaligned CMPXCHG16B at %#x, IP %#x", addr, c.IP)
+	}
+	var pair [16]byte
+	if err := c.mem.Read(addr, pair[:]); err != nil {
+		return fmt.Errorf("read at IP %#x: %w", c.IP, err)
+	}
+	lo := binary.LittleEndian.Uint64(pair[:])
+	hi := binary.LittleEndian.Uint64(pair[8:])
+	equal := c.Regs[RAX] == lo && c.Regs[RDX] == hi
+	if equal {
+		binary.LittleEndian.PutUint64(pair[:], c.Regs[RBX])
+		binary.LittleEndian.PutUint64(pair[8:], c.Regs[RCX])
+	}
+	if err := c.mem.Write(addr, pair[:]); err != nil {
+		return fmt.Errorf("write at IP %#x: %w", c.IP, err)
+	}
+	if equal {
+		c.flags |= zeroFlag
+	} else {
+		c.flags &^= zeroFlag
+		c.Regs[RAX], c.Regs[RDX] = lo, hi
+	}
 	return nil
 }
 

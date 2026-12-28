@@ -179,11 +179,15 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
 			switch inst.Op {
-			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR, x86asm.BTS:
+			case x86asm.CMPXCHG, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B, x86asm.XCHG, x86asm.XADD, x86asm.OR, x86asm.AND, x86asm.ADD, x86asm.SUB, x86asm.INC, x86asm.DEC, x86asm.BTR, x86asm.BTS:
 				prefix++
 			}
 		}
-		if inst.Prefix[0]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
+		if inst.Prefix[prefix]&0xff == x86asm.PrefixFS && inst.MemBytes > 0 && !stringInstruction {
+			prefix++
+		}
+		// POPCNT 的 16 位操作数前缀既可位于 F3 之前，也可位于其后。
+		if inst.Op == x86asm.POPCNT && inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			prefix++
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
@@ -209,14 +213,14 @@ func (c *CPU) runUntil(stop uint64) error {
 				// 虚拟 CPU 未声明 BMI1，F3 0F BC 按 BSF 执行。
 				inst.Op = x86asm.BSF
 				prefix++
-			case x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
+			case x86asm.POPCNT, x86asm.MOVQ, x86asm.MOVDQU, x86asm.MOVSS, x86asm.RET, x86asm.CVTSI2SS, x86asm.DIVSS, x86asm.CVTSS2SD,
 				x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CVTTPS2DQ, x86asm.CMPSS:
 				prefix++
 			}
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize && inst.DataSize == 16 {
 			switch inst.Op {
-			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT,
+			case x86asm.MOV, x86asm.MOVZX, x86asm.MOVSX, x86asm.XCHG, x86asm.LEA, x86asm.TEST, x86asm.CMP, x86asm.NOT, x86asm.POPCNT,
 				x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC,
 				x86asm.AND, x86asm.OR, x86asm.XOR, x86asm.ADD, x86asm.SUB, x86asm.ADC, x86asm.SBB,
 				x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.SHL, x86asm.SHR, x86asm.SAR, x86asm.ROL, x86asm.ROR, x86asm.DIV,
@@ -265,6 +269,10 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RAX], c.Regs[RDX] = uint64(uint32(ticks)), ticks>>32
 		case x86asm.CLD, x86asm.STD:
 			c.backward = inst.Op == x86asm.STD
+		case x86asm.LAHF:
+			c.Regs[RAX] = c.Regs[RAX]&^0xff00 | (c.flags&ahFlags|2)<<8
+		case x86asm.SAHF:
+			c.flags = c.flags&^ahFlags | c.Regs[RAX]>>8&ahFlags
 		case x86asm.CPUID:
 			c.cpuid()
 		case x86asm.BSWAP:
@@ -504,7 +512,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
-			x86asm.BSF, x86asm.BSR, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B:
+			x86asm.BSF, x86asm.BSR, x86asm.POPCNT, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B:
 			if err := c.executeData(&inst, next); err != nil {
 				return err
 			}
@@ -660,6 +668,7 @@ const (
 	zeroFlag     = 1 << 6
 	signFlag     = 1 << 7
 	overflowFlag = 1 << 11
+	ahFlags      = signFlag | zeroFlag | 1<<4 | 1<<2 | 1 // SF、ZF、AF、PF 和 CF
 )
 
 func (c *CPU) condition(op x86asm.Op) bool {

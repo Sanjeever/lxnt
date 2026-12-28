@@ -1127,6 +1127,107 @@ func TestExchangeMemory(t *testing.T) {
 	}
 }
 
+func TestAHFlags(t *testing.T) {
+	const base = 0x123456789abc00ef
+	for ah := uint64(0); ah < 256; ah++ {
+		c := New(code{0x9e, 0x9f}, 0, 0, 2)
+		c.Regs[RAX], c.flags, c.backward = base|ah<<8, 0xad7, true
+		want := 0xa02 | (ah & 0xd5)
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Flags() != want|0x400 || c.Regs[RAX] != base|(want&0xff)<<8 {
+			t.Fatalf("sahf/lahf %#x: RAX=%#x flags=%#x %v", ah, c.Regs[RAX], c.Flags(), err)
+		}
+	}
+}
+
+func TestPopulationCount(t *testing.T) {
+	for _, tc := range []struct {
+		op          code
+		want, flags uint64
+	}{
+		{code{0x66, 0xf3, 0x0f, 0xb8, 0xc3}, 0xffffffffffff0000, 0x242},
+		{code{0xf3, 0x66, 0x0f, 0xb8, 0xc3}, 0xffffffffffff0000, 0x242},
+		{code{0xf3, 0x0f, 0xb8, 0xc3}, 2, 0x202},
+		{code{0xf3, 0x48, 0x0f, 0xb8, 0xc3}, 6, 0x202},
+		{code{0xf3, 0x48, 0x0f, 0xb8, 0xc0}, 64, 0x202},
+	} {
+		c := New(tc.op, 0, 0, 1)
+		c.Regs[RAX], c.Regs[RBX], c.flags = ^uint64(0), 0xf000000080010000, 0xad7
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != tc.want || c.flags != tc.flags {
+			t.Errorf("popcnt %x: RAX=%#x flags=%#x %v", tc.op, c.Regs[RAX], c.flags, err)
+		}
+	}
+	for _, tc := range []struct {
+		op   code
+		size int
+		want uint64
+	}{
+		{code{0x66, 0xf3, 0x0f, 0xb8, 0x07}, 2, 0xffffffffffff0010},
+		{code{0xf3, 0x0f, 0xb8, 0x07}, 4, 32},
+		{code{0xf3, 0x48, 0x0f, 0xb8, 0x07}, 8, 64},
+	} {
+		b := append(tc.op, bytes.Repeat([]byte{0xff}, tc.size)...)
+		c := New(b, 0, 0, 1)
+		c.Regs[RDI], c.Regs[RAX], c.flags = uint64(len(tc.op)), ^uint64(0), 0xad7
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs[RAX] != tc.want || c.flags != 0x202 {
+			t.Errorf("popcnt mem%d: RAX=%#x flags=%#x %v", tc.size, c.Regs[RAX], c.flags, err)
+		}
+		c = New(b[:len(b)-1], 0, 0, 1)
+		c.Regs[RDI], c.Regs[RAX], c.flags = uint64(len(tc.op)), 11, 0xad7
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.Regs[RAX] != 11 || c.flags != 0xad7 || c.IP != 0 {
+			t.Errorf("short popcnt mem%d: RAX=%#x flags=%#x IP=%d %v", tc.size, c.Regs[RAX], c.flags, c.IP, err)
+		}
+	}
+}
+
+func TestCompareExchange16Bytes(t *testing.T) {
+	const lo, hi = 0x12345678abcdef01, 0xfedcba9876543210
+	for _, op := range []code{{0x48, 0x0f, 0xc7, 0x0f}, {0xf0, 0x48, 0x0f, 0xc7, 0x0f}} {
+		for _, mismatch := range []int{-1, RAX, RDX} {
+			b := make(code, 32)
+			copy(b, op)
+			binary.LittleEndian.PutUint64(b[16:], lo)
+			binary.LittleEndian.PutUint64(b[24:], hi)
+			regs := Registers{RDI: 16, RAX: lo, RDX: hi, RBX: 0xabcdef0102030405, RCX: 0x9091929394959697}
+			want, flags := regs, uint64(0xad7)
+			low, high := regs[RBX], regs[RCX]
+			if mismatch >= 0 {
+				regs[mismatch] ^= 1 << 63
+				low, high, flags = lo, hi, flags&^zeroFlag
+			}
+			before := bytes.Clone(b)
+			for _, fault := range []struct {
+				mem  Memory
+				want error
+			}{{readOnly{b}, io.ErrClosedPipe}, {b[:31], io.EOF}} {
+				c := New(fault.mem, 0, 0, 1)
+				c.Regs, c.flags = regs, flags^zeroFlag
+				err := c.Run()
+				if !errors.Is(err, fault.want) || c.IP != 0 || c.flags != flags^zeroFlag || c.Regs != regs || !bytes.Equal(b, before) {
+					t.Fatalf("cmpxchg16b fault %x: %x %x %v", op, c.Regs, c.flags, err)
+				}
+			}
+			c := New(b, 0, 0, 1)
+			c.Regs, c.flags = regs, flags^zeroFlag
+			if err := c.Run(); !errors.Is(err, ErrLimit) || c.Regs != want || c.flags != flags ||
+				binary.LittleEndian.Uint64(b[16:]) != low || binary.LittleEndian.Uint64(b[24:]) != high {
+				t.Fatalf("cmpxchg16b %x mismatch=%d: %x %x %x %v", op, mismatch, c.Regs, c.flags, b, err)
+			}
+		}
+		c := New(append(op, make([]byte, 32)...), 0, 0, 1)
+		c.Regs[RDI], c.flags = 15, 0xad7
+		if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unaligned") || c.IP != 0 || c.flags != 0xad7 {
+			t.Fatalf("unaligned cmpxchg16b %x: %v", op, err)
+		}
+	}
+	b := make(code, 32)
+	copy(b, code{0xf0, 0x64, 0x48, 0x0f, 0xc7, 0x0f}) // lock cmpxchg16b %fs:(%rdi)
+	c := New(b, 0, 0, 1)
+	c.Regs[FSBase], c.Regs[RDI], c.Regs[RBX] = 1, 15, 7
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.flags != 0x242 || binary.LittleEndian.Uint64(b[16:]) != 7 {
+		t.Fatalf("FS-relative cmpxchg16b: %x %#x %v", b, c.flags, err)
+	}
+}
+
 func TestCompareExchange8Bytes(t *testing.T) {
 	const old = 0x12345678fedcba98
 	for _, equal := range []bool{false, true} {
