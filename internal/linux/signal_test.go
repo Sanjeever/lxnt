@@ -3,6 +3,7 @@ package linux
 import (
 	"encoding/binary"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/cpu"
@@ -88,6 +89,12 @@ func TestSuspendAndSignalReturn(t *testing.T) {
 	if id, _, err := task.PollThread(); id != 1 || err != nil {
 		t.Fatalf("no wake: %d %v", id, err)
 	}
+	c.Regs[cpu.RSP] = 8192
+	before := c.Regs
+	if err := task.DeliverSignal(c); err == nil || c.Regs != before || task.frame != nil || !task.suspended || task.nextSignal(task.thread) != 1 {
+		t.Fatalf("failed sigsuspend frame write: %v", err)
+	}
+	c.Regs[cpu.RSP] = 4000
 	if err := task.DeliverSignal(c); err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +111,117 @@ func TestSuspendAndSignalReturn(t *testing.T) {
 	if _, _, err := task.Handle(&c.Regs); err != nil || c.IP != 768 || int64(c.Regs[cpu.RAX]) != -4 ||
 		c.Regs[cpu.RSP] != 4000 || task.blocked != 1 {
 		t.Fatalf("sigreturn: %#x %v", c.IP, err)
+	}
+}
+
+func TestChildSignalDuringHandler(t *testing.T) {
+	mem := signalMemory{make(data, 8192)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[1] = signalAction{handler: 256, flags: 0x14000004, restorer: 512}
+	task.actions[sigChild-1] = signalAction{handler: 384, flags: 0x14000005, restorer: 512}
+	task.blocked = 1 << 22
+	mem.data[256], mem.data[384] = 0xc3, 0xc3                // ret
+	copy(mem.data[512:], []byte{0xb8, 15, 0, 0, 0, 0x0f, 5}) // rt_sigreturn
+	c := cpu.New(mem, 768, 8000, 6)
+	task.QueueSignal(2) // SIGINT
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	outer := c.Regs
+	task.queueSignal(sigChild, signalInfo{code: 1, pid: 7, status: 37})
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	info := mem.data[c.Regs[cpu.RSI]:]
+	le := binary.LittleEndian
+	if c.IP != 384 || c.Regs[cpu.RDI] != sigChild || c.Regs[cpu.RSP]+440 > outer[cpu.RSP]-128 ||
+		task.blocked != 0x410002 || le.Uint32(info[16:]) != 7 || le.Uint32(info[24:]) != 37 ||
+		le.Uint64(mem.data[c.Regs[cpu.RDX]+296:]) != 0x400002 {
+		t.Fatal("nested handler, mask, child status or red zone")
+	}
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := task.Handle(&c.Regs); err != nil || c.IP != 256 || c.Regs != outer || task.blocked != 0x400002 || c.Remaining() != 3 {
+		t.Fatalf("resume outer handler: %v", err)
+	}
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := task.Handle(&c.Regs); err != nil || c.IP != 768 || c.Regs[cpu.RSP] != 8000 || task.blocked != 1<<22 || c.Remaining() != 0 {
+		t.Fatalf("resume interrupted program: %v", err)
+	}
+}
+
+func TestNestedSignalStackFaults(t *testing.T) {
+	mem := signalMemory{make(data, 8192)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[1] = signalAction{handler: 256, flags: 0x0c000004, restorer: 512}
+	task.actions[sigChild-1] = signalAction{handler: 384, flags: 0x0c000004, restorer: 512}
+	task.altStack = alternateStack{base: 4096, size: 2048}
+	c := cpu.New(mem, 768, 8000, 4)
+	task.QueueSignal(2)
+	if err := task.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	outer := c.Regs
+	c.Regs[cpu.RSP] = 4096 + 512
+	task.QueueSignal(sigChild)
+	before := c.Regs
+	if err := task.DeliverSignal(c); err == nil || !strings.Contains(err.Error(), "alternate signal stack underflow") ||
+		c.Regs != before || c.IP != 256 || task.nextSignal(task.thread) != sigChild || task.blocked != 2 {
+		t.Fatalf("alternate stack overflow: %v", err)
+	}
+	c.Regs = outer
+	if err := task.DeliverSignal(c); err != nil || c.Regs[cpu.RSP] < 4096 || c.Regs[cpu.RSP]+440 > outer[cpu.RSP]-128 {
+		t.Fatalf("nested alternate stack: %v", err)
+	}
+	inner := c.Regs[cpu.RDX]
+	c.Regs[cpu.RSP] = outer[cpu.RDX]
+	if err := task.sigreturn(&c.Regs); err == nil || c.IP != 384 || task.blocked != 0x10002 {
+		t.Fatal("skipped inner frame")
+	}
+	c.Regs[cpu.RSP] = inner
+	mem.data[inner+40]++
+	if err := task.sigreturn(&c.Regs); err == nil || c.IP != 384 || task.blocked != 0x10002 {
+		t.Fatal("accepted modified inner context")
+	}
+	mem.data[inner+40]--
+	binary.LittleEndian.PutUint64(mem.data[inner+168:], 300)
+	if err := task.sigreturn(&c.Regs); err != nil || c.IP != 300 || c.Regs != outer || task.blocked != 2 {
+		t.Fatalf("inner redirect: %v", err)
+	}
+	c.Regs[cpu.RSP] += 8
+	if err := task.sigreturn(&c.Regs); err != nil || c.IP != 768 || c.Regs[cpu.RSP] != 8000 || task.blocked != 0 {
+		t.Fatalf("outer context: %v", err)
+	}
+}
+
+func TestSignalNestingLimit(t *testing.T) {
+	mem := signalMemory{make(data, 65536)}
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.actions[1] = signalAction{handler: 256, flags: 0x44000004, restorer: 512} // SA_NODEFER
+	c := cpu.New(mem, 768, 65536, 4)
+	for i := range maxSignalDepth {
+		task.QueueSignal(2)
+		if err := task.DeliverSignal(c); err != nil {
+			t.Fatalf("deliver at depth %d: %v", i, err)
+		}
+	}
+	task.QueueSignal(2)
+	before := c.Regs
+	if err := task.DeliverSignal(c); err == nil || !strings.Contains(err.Error(), "nesting limit") ||
+		c.Regs != before || task.nextSignal(task.thread) != 2 {
+		t.Fatalf("signal beyond limit: %v", err)
+	}
+	for i := range maxSignalDepth {
+		c.Regs[cpu.RSP] += 8
+		if err := task.sigreturn(&c.Regs); err != nil {
+			t.Fatalf("return %d: %v", i, err)
+		}
+	}
+	if c.IP != 768 || c.Regs[cpu.RSP] != 65536 || task.frame != nil || task.blocked != 0 {
+		t.Fatal("signal stack did not unwind")
 	}
 }
 

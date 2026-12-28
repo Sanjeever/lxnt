@@ -221,13 +221,18 @@ func (t *Task) sigaltstack(set, old, sp uint64) int64 {
 	return 0
 }
 
+// 允许每个信号各嵌套一次的深度，也约束使用 SA_NODEFER 反复进入同一处理器的情况。
+const maxSignalDepth = 64
+
 type signalFrame struct {
-	stack   alternateStack // 进入处理器前的备用栈配置
-	active  *cpu.CPU       // 执行处理器的线程上下文
-	saved   cpu.CPU        // 被中断的 CPU 状态，沿用共享指令预算
-	mask    uint64         // 处理器返回后恢复的信号掩码
-	addr    uint64         // 栈帧内 ucontext 的来宾地址
-	context [304]byte      // 用于识别尚不支持的来宾上下文改写
+	previous *signalFrame   // 同一线程中被中断的外层处理器
+	depth    int            // 当前线程上尚未返回的信号帧数
+	stack    alternateStack // 进入处理器前的备用栈配置
+	active   *cpu.CPU       // 执行处理器的线程上下文
+	saved    cpu.CPU        // 被中断的 CPU 状态，沿用共享指令预算
+	mask     uint64         // 处理器返回后恢复的信号掩码
+	addr     uint64         // 栈帧内 ucontext 的来宾地址
+	context  [304]byte      // 用于识别尚不支持的来宾上下文改写
 }
 
 // x86-64 rt_sigframe 依次包含返回地址、ucontext 和 siginfo。保留栈顶的 128 字节红区。
@@ -237,13 +242,15 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 		return nil
 	}
 	a := t.actions[sig-1]
-	if t.frame != nil || a.flags&0x04000000 == 0 || a.restorer == 0 || a.handler <= 1 {
+	if a.flags&0x04000000 == 0 || a.restorer == 0 || a.handler <= 1 {
 		return fmt.Errorf("unsupported guest signal frame for signal %d", sig)
 	}
-	mask := t.blocked
-	if t.suspended {
-		mask = t.savedMask
-		complete(&c.Regs, -4) // EINTR
+	depth := 1
+	if t.frame != nil {
+		depth = t.frame.depth + 1
+		if depth > maxSignalDepth {
+			return fmt.Errorf("guest signal nesting limit reached for signal %d", sig)
+		}
 	}
 	var raw [8 + 304 + 128]byte
 	top := c.Regs[cpu.RSP]
@@ -266,6 +273,14 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	if onStack && !t.altStack.active(sp) {
 		return errors.New("guest alternate signal stack underflow")
 	}
+	f := &signalFrame{
+		previous: t.frame, depth: depth, stack: t.altStack,
+		active: c, saved: *c, mask: t.blocked, addr: sp + 8,
+	}
+	if t.suspended {
+		f.mask = t.savedMask
+		complete(&f.saved.Regs, -4) // EINTR
+	}
 	le := binary.LittleEndian
 	le.PutUint64(raw[:], a.restorer)
 	uc, info := raw[8:312], raw[312:]
@@ -273,7 +288,7 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	sc := uc[40:]
 	for i, r := range [...]int{cpu.R8, cpu.R9, cpu.R10, cpu.R11, cpu.R12, cpu.R13, cpu.R14, cpu.R15,
 		cpu.RDI, cpu.RSI, cpu.RBP, cpu.RBX, cpu.RDX, cpu.RAX, cpu.RCX, cpu.RSP} {
-		le.PutUint64(sc[i*8:], c.Regs[r])
+		le.PutUint64(sc[i*8:], f.saved.Regs[r])
 	}
 	ip := c.IP
 	if t.restartRead {
@@ -284,8 +299,8 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	le.PutUint64(sc[136:], c.Flags())
 	le.PutUint16(sc[144:], 0x33)
 	le.PutUint16(sc[150:], 0x2b)
-	le.PutUint64(sc[168:], mask)
-	le.PutUint64(uc[296:], mask)
+	le.PutUint64(sc[168:], f.mask)
+	le.PutUint64(uc[296:], f.mask)
 	le.PutUint32(info, uint32(sig))
 	q := t.inbox
 	if t.directed != nil && t.directed.pending&(1<<(sig-1)) != 0 {
@@ -304,7 +319,8 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	if err := t.Memory.Write(sp, raw[:]); err != nil {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}
-	t.frame = &signalFrame{stack: t.altStack, active: c, saved: *c, mask: mask, addr: sp + 8, context: [304]byte(uc)}
+	f.context = [304]byte(uc)
+	t.frame = f
 	t.restartRead = false
 	q.pending &^= 1 << (sig - 1)
 	t.suspended = false
@@ -340,7 +356,7 @@ func (t *Task) sigreturn(r *cpu.Registers) error {
 	*f.active = f.saved
 	f.active.Regs[cpu.RSP], f.active.IP = sp, ip
 	t.altStack = f.stack
-	t.blocked, t.frame = f.mask, nil
+	t.blocked, t.frame = f.mask, f.previous
 	return nil
 }
 

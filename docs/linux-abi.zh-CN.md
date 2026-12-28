@@ -43,7 +43,7 @@
 | `brk` | 12 | 从 ELF 末尾向上对齐到页边界。按页分配和释放，失败时返回原堆边界。每个地址空间的动态页预算默认为 64 MiB。 |
 | `rt_sigaction` | 13 | 查询和注册进程的信号处理方式。fork 时复制。exec 重置捕获的信号，保留忽略的信号。投递时使用来宾恢复入口，按 SA_ONSTACK 选择备用栈。 |
 | `rt_sigprocmask` | 14 | 查询或更新任务的 64 位信号掩码。SIGKILL 和 SIGSTOP 不可屏蔽。 |
-| [`rt_sigreturn`](../test/reference/probes/signal-redirect.s) | 15 | 恢复保存的 CPU 状态和信号掩码，应用来宾对 RSP 和 RIP 的修改。暂不支持改写其他上下文字段或嵌套投递信号。 |
+| [`rt_sigreturn`](../test/reference/probes/signal-redirect.s) | 15 | 恢复最内层信号帧保存的 CPU 状态和信号掩码，应用来宾对 RSP 和 RIP 的修改。暂不支持改写其他上下文字段。每个线程最多支持 64 层[嵌套信号帧](../test/reference/probes/nested-signal.s)，受来宾栈空间和指令预算限制。 |
 | `ioctl` | 16 | FIONBIO 切换管道和套接字共享的非阻塞标志。标准流和目录的终端查询返回 ENOTTY。 |
 | [`pread64`](https://man7.org/linux/man-pages/man2/pread.2.html) | 17 | 按非负 64 位偏移读取普通文件，保留共享游标。流返回 ESPIPE。 |
 | [`pwrite64`](https://man7.org/linux/man-pages/man2/pwrite.2.html) | 18 | 按非负偏移写入可写来宾文件，保留共享游标。O_APPEND 强制追加到末尾。 |
@@ -94,7 +94,7 @@
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
 | [`setitimer`](../test/reference/probes/real-timer.s) | 38 | 设置单次 ITIMER_REAL、取消计时或读取原计时器的剩余时间。默认最长 30 秒，宿主提供取消通道时最长 60 秒。到期后调度器向来宾投递 SIGALRM。exec 保留计时器，fork 的子进程从未启用状态开始。周期计时和 CPU 计时返回 ENOSYS。 |
-| `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。尚不支持 SS_AUTODISARM 和嵌套信号帧。 |
+| `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。嵌套信号处理器在备用栈上使用被中断处理器红区下方的剩余空间。尚不支持 SS_AUTODISARM。 |
 | [`prctl`](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) | 157 | 通过 PR_SET_PDEATHSIG 和 PR_GET_PDEATHSIG 设置或查询[父进程退出信号](../test/reference/probes/parent-signal.s)。标准信号入队时携带退出父进程的来宾 PID。传入 0 可清除设置。fork 后子进程及凭据变化时清除设置，普通 exec 保留。PID 1 退出时结束本次运行。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
