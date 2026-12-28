@@ -463,7 +463,7 @@ func TestGuestUname(t *testing.T) {
 	if mem[0] != 0xff {
 		t.Fatal("overwrote byte before utsname")
 	}
-	for i, want := range []string{"Linux", "lxnt", "LXNT", "LXNT", "x86_64", "(none)"} {
+	for i, want := range []string{"Linux", "lxnt", "3.2.0-lxnt", "LXNT", "x86_64", "(none)"} {
 		field := mem[1+65*i : 1+65*(i+1)]
 		if string(bytes.TrimRight(field, "\x00")) != want {
 			t.Fatalf("field %d: %q", i, field)

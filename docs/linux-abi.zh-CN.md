@@ -73,7 +73,7 @@
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
 | `kill` | 62 | 向本次运行中存活的来宾 PID 发送信号。支持信号 0、已捕获和已忽略的标准信号。注册的 SIGCHLD 处理器会收到子进程号和退出状态。 |
-| [`uname`](https://man7.org/linux/man-pages/man2/uname.2.html) | 63 | 报告 Linux x86_64 来宾 ABI，节点名为 `lxnt`，发行标识与版本均为 `LXNT`，域名为 `(none)`。不返回宿主身份或 Linux 内核版本。 |
+| [`uname`](https://man7.org/linux/man-pages/man2/uname.2.html) | 63 | 报告 Linux x86_64，节点名为 `lxnt`，来宾 ABI 发行标识为 `3.2.0-lxnt`，版本为 `LXNT`，域名为 `(none)`。加载器可以从[数字前缀](../test/reference/probes/uname.s)解析目标 ABI。系统调用覆盖仍不完整。宿主身份保持私有。 |
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。来宾创建的文件支持非负 SEEK_SET 范围的[记录锁](../test/reference/probes/lockfile.s)，每次运行最多 1024 条。冲突时 F_SETLK 返回 EAGAIN，F_SETLKW 因暂不支持阻塞等待而返回 ENOSYS。 |
 | [`fsync`、`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74、75 | 通过卷目录或来宾在其中创建的文件同步[整个卷](architecture.zh-CN.md#本地-oci-镜像)。存储失败返回 EIO 并保留待写更改。私有 /dev/shm 内的文件和已挂载镜像卷外的具名临时文件直接写入内存，同步时保留卷归档原状。导入文件、卷外目录及未挂卷时的普通文件返回 ENOSYS。 |
 | [`ftruncate`](../test/reference/probes/truncate.s) | 77 | 调整来宾创建的可写普通文件长度，保留各打开文件的偏移。扩展部分填零，受所在挂载点的配额限制。共享内存文件仍有映射时，改变长度返回 ENOSYS。 |

@@ -215,7 +215,8 @@ func (t *Task) getcwd(addr, size uint64) int64 {
 func (t *Task) uname(out uint64) int64 {
 	// Linux x86-64 new_utsname。来宾报告自身 ABI 和运行时，不读取宿主身份。
 	const width = 65
-	fields := [...]string{"Linux", "lxnt", "LXNT", "LXNT", "x86_64", "(none)"}
+	// glibc 从 release 的数字前缀解析来宾 ABI 版本，纯文本会被读成 0。
+	fields := [...]string{"Linux", "lxnt", "3.2.0-lxnt", "LXNT", "x86_64", "(none)"}
 	var buf [len(fields) * width]byte
 	for i, field := range fields {
 		copy(buf[i*width:(i+1)*width], field)
