@@ -10,8 +10,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/linux"
 	"github.com/Sanjeever/lxnt/internal/oci"
 )
+
+func TestPullImageSearch(t *testing.T) {
+	pin := "sha256:" + strings.Repeat("a", 64)
+	ref, err := oci.ParseHubImage("demo@" + pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, allowed := range []bool{false, true} {
+		s := &session{imageSearch: allowed, allowed: map[oci.HubImage]imagePull{
+			ref: func(context.Context) (*oci.Process, error) {
+				return &oci.Process{Files: []linux.File{{Name: "dir", Directory: true}, {Name: "dir/item"}}}, nil
+			},
+		}}
+		w := httptest.NewRecorder()
+		routes(container{}, s).ServeHTTP(w, httptest.NewRequest("POST", "/images/create?fromImage=demo&tag="+pin, nil))
+		if w.Code != 200 || len(s.images) != 1 {
+			t.Fatalf("pull: %d %s", w.Code, w.Body)
+		}
+		files := s.images[0].process.Files
+		if files[0].RootSearch != allowed || files[1].RootSearch {
+			t.Fatalf("image search %t: %+v", allowed, files)
+		}
+	}
+}
 
 func TestPullImage(t *testing.T) {
 	pin := "sha256:" + strings.Repeat("a", 64)

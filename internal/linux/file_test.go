@@ -118,6 +118,28 @@ func TestGuestOwnerAccess(t *testing.T) {
 	}
 }
 
+func TestGuestRootImageSearch(t *testing.T) {
+	mem := make(data, 256)
+	copy(mem, "store\x00store/private\x00store/new\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	owner := &Owner{UID: 42, GID: 77}
+	task.LoadFiles([]File{
+		{Name: "store", Directory: true, Mode: 0750, Owner: owner, RootSearch: true},
+		{Name: "store/private", Mode: 0600, Owner: owner},
+	})
+	if task.open(0, directoryFlag, 0) != 3 || task.getdents64(3, 64, 192) != 80 || task.stat(6, 64) != 0 {
+		t.Fatal("guest root could not list or search image directory")
+	}
+	if task.open(6, 0, 0) != eacces || task.mkdir(20, 0700) != eacces || task.chmod(0, 0777) != enosys ||
+		task.FilesChanged || task.Files[0].Mode != 0750 {
+		t.Fatal("directory search granted private file access or changed the image")
+	}
+	if task.setID(&task.uid, 1000) != 0 || task.open(0, directoryFlag, 0) != eacces ||
+		task.fchdir(3) != eacces || task.stat(6, 64) != eacces {
+		t.Fatal("retained image search after dropping guest UID 0")
+	}
+}
+
 func TestGuestRootSearchCreatedDirectories(t *testing.T) {
 	mem := make(data, 272)
 	copy(mem, "vol/db\x00")

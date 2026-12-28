@@ -31,6 +31,7 @@ type PullOptions struct {
 	X86V2        bool            // 向拉取的镜像报告 x86-64-v2 特性位
 	Forward      LoopbackForward // 管道启动者为一个已授权镜像预设的回环入口
 	LargeImages  bool            // 授权该管道为每个镜像使用更大的字节和条目预算
+	ImageSearch  bool            // 授权来宾 UID 0 列出和搜索镜像目录
 	AllowEnv     []string        // 客户端可向来宾环境添加的变量名
 	Instructions uint64          // 每个容器的指令上限，零使用会话默认值
 	Allowed      []string        // 会话可拉取的镜像清单
@@ -80,6 +81,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.volumeCount = opts.VolumeCount
 		s.intelVendor = opts.IntelVendor
 		s.x86V2 = opts.X86V2
+		s.imageSearch = opts.ImageSearch
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {
 			h, err := oci.ParseHubImage(ref)
@@ -214,6 +216,11 @@ func (s *session) pullImage(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			failure(w, http.StatusRequestTimeout, ctx.Err().Error())
 			return
+		}
+		if s.imageSearch {
+			for i := range p.Files {
+				p.Files[i].RootSearch = p.Files[i].Directory
+			}
 		}
 		s.mu.Lock()
 		s.images = append(s.images, localImage{h.String(), p})

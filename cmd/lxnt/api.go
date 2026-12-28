@@ -89,6 +89,10 @@ func parseAPI(args []string) (apiOptions, bool) {
 		opt.pull.LargeImages = true
 		args = args[1:]
 	}
+	if opt.pipe && len(args) >= 3 && args[0] == "--allow-image-search" {
+		opt.pull.ImageSearch = true
+		args = args[1:]
+	}
 	for opt.pipe && len(args) >= 4 && args[0] == "--allow-env" && args[1] != "" {
 		opt.pull.AllowEnv = append(opt.pull.AllowEnv, args[1])
 		args = args[2:]

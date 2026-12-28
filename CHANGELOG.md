@@ -6,6 +6,8 @@
 
 ### Added
 
+- Pipe owners can grant guest root permission to list and traverse pulled image directories with `--allow-image-search`.
+
 - Single-threaded guest processes can block in `accept` and `accept4` on shared listeners until a client connects or a signal interrupts the wait.
 
 - Duplicate a guest file descriptor with `dup3`, including the close-on-exec option.

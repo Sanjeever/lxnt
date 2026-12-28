@@ -26,6 +26,7 @@ type session struct {
 	forks        int32                      // 启动者授权的累计 fork 上限
 	intelVendor  bool                       // 由管道启动者选择的虚拟 CPU 厂商
 	x86V2        bool                       // 由管道启动者选择的 x86-64-v2 特性位
+	imageSearch  bool                       // 是否允许来宾 UID 0 列出和搜索镜像目录
 	forward      LoopbackForward            // 私有网络的固定宿主入口，零值禁止转发
 	allowEnv     map[string]bool            // 会话允许客户端添加的来宾变量名
 	instructions uint64                     // 启动者授权的容器指令上限

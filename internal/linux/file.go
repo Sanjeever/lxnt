@@ -541,8 +541,8 @@ func (f *File) access(user Owner) uint32 {
 	if user.UID == 0 && f.volumeRoot {
 		return 7
 	}
-	// 其他来宾创建或恢复的目录允许 root 列出和搜索，写入仍检查权限位。
-	if user.UID == 0 && f.Created && f.Directory {
+	// 列出和搜索目录不改变写权限，也不改变目录内文件的权限。
+	if user.UID == 0 && f.Directory && (f.Created || f.RootSearch) {
 		mode |= 0555
 	}
 	if f.Owner == nil || f.Owner.UID == user.UID {

@@ -44,8 +44,12 @@ func TestPipePullOptions(t *testing.T) {
 		t.Fatal("virtual CPU vendor and v2 features must be opt-in")
 	}
 	v2, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--cpu-level", "x86-64-v2", "--large-images", "--allow-pull", "pin"})
-	if !valid || !v2.pull.X86V2 || !v2.pull.IntelVendor || !v2.pull.LargeImages {
+	if !valid || !v2.pull.X86V2 || !v2.pull.IntelVendor || !v2.pull.LargeImages || v2.pull.ImageSearch {
 		t.Fatal("missing v2 CPU features for large images")
+	}
+	search, valid := parseAPI([]string{"--pipe", "--large-images", "--allow-image-search", "--allow-env", "DB", "--allow-pull", "pin"})
+	if !valid || !search.pull.ImageSearch || !search.pull.LargeImages || !slices.Equal(search.pull.AllowEnv, []string{"DB"}) {
+		t.Fatal("image directory search authorization")
 	}
 	if !ok || opt.pull.Instructions != 100000000 || opt.pull.VolumeRoot != "volumes" || opt.pull.BindFile != "page" || opt.pull.BindTarget != "/index.html" || len(opt.pull.Allowed) != 1 {
 		t.Fatalf("pipe options: %+v", opt)
@@ -93,6 +97,8 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--allow-env", "VALUE", "--allow-env", "", "--allow-pull", "pin"},
 		{"--listen", "0", "--allow-env", "VALUE", "--allow-pull", "pin"},
 		{"--pipe", "--large-images"},
+		{"--pipe", "--allow-image-search"},
+		{"--listen", "0", "--allow-image-search", "--allow-pull", "pin"},
 		{"--listen", "0", "--large-images", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "3200000001", "--allow-pull", "pin"},
 		{"--pipe", "--instructions", "0", "--allow-pull", "pin"},

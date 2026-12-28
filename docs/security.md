@@ -20,6 +20,8 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
+In pull sessions, place `--allow-image-search` after the optional `--large-images` and before environment or mount options to let guest UID 0 list and traverse directories in authorized images. This exposes names and metadata below private directories to guest root. File access, directory writes and host paths retain their existing checks. Dropping UID 0 removes this permission. Docker clients cannot enable it.
+
 With an authorized `--forward`, a guest can bind the IPv6 wildcard `[::]` on the selected TCP port. LXNT presents incoming IPv4 peers as IPv4-mapped IPv6 addresses. The host listener remains on 127.0.0.1. No host IPv6 or UDP socket is opened.
 
 In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–144 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
