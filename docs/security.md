@@ -20,7 +20,7 @@ Guest TCP streams live in one invocation by default. `--publish host_port:guest_
 
 ## Local Docker API
 
-In pull sessions, the pipe owner can set `--threads <count>` after the optional `--forks` and before memory options. The limit is 1–32 live guest threads per process, including the initial thread. The default is 16. Threads share the process's memory budget and use separate interpreter registers, TLS and signal state. The interpreter schedules them serially. Increasing this limit does not raise the process or instruction budgets.
+In pull sessions, the pipe owner can set `--threads <count>` after the optional `--forks` and before memory options. The limit is 1–40 live guest threads per process, including the initial thread. The default is 16. Threads share the process's memory budget and use separate interpreter registers, TLS and signal state. The interpreter schedules them serially. Increasing this limit does not raise the process or instruction budgets.
 
 In pull sessions, place `--allow-image-search` after the optional `--large-images` and before environment or mount options to let guest UID 0 list and traverse directories in authorized images. This exposes names and metadata below private directories to guest root. File access, directory writes and host paths retain their existing checks. Dropping UID 0 removes this permission. Docker clients cannot enable it.
 
@@ -28,7 +28,7 @@ With an authorized `--forward`, a guest can bind the IPv6 wildcard `[::]` on the
 
 In pull sessions, the pipe owner may specify `--writable-mib <MiB>` before `--cpu-vendor` or `--allow-pull`. Each container has 1–192 MiB for writable files, including restored volume data. The default is 16 MiB. A volume archive may use up to 1 MiB more for metadata. During a save the old and replacement archives can coexist. The private /dev/shm mount has a separate budget.
 
-The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–336 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
+The pipe owner may specify `--dynamic-mib <MiB>` before `--cpu-vendor` or `--allow-pull` for pulled images. The heap and dynamic mappings share 64 MiB per address space by default. The accepted range is 1–528 MiB. The limit follows fork and exec. Private pages may be copied on fork, so the total cost can grow with the number of live processes. The image, stack and guest files have separate limits.
 
 For pulled images, repeat `--allow-env NAME` before `--forward`, `--volume-root` or `--allow-pull` to authorize individual environment variables. Each container may supply at most one assignment per authorized name. Existing image variables cannot be replaced. LXNT never reads the value from the host environment. Any client on the pipe can inspect the value. Use disposable test data.
 

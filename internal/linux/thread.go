@@ -41,7 +41,7 @@ type thread struct {
 	savedMask     uint64         // 进入 rt_sigsuspend 前的掩码
 }
 
-const MaxThreads = 32
+const MaxThreads = 40
 
 func (t *Task) SetThreadLimit(limit int) error {
 	if limit < 1 || limit > MaxThreads {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestThreadLimit(t *testing.T) {
-	for _, limit := range []int{0, 1, 18, 24, 32} {
+	for _, limit := range []int{0, 1, 18, 24, 32, 40} {
 		task := NewTask(make(data, 128), io.Discard, io.Discard)
 		task.SpawnThread = func(int32, uint64, uint64) {}
 		if limit != 0 {
