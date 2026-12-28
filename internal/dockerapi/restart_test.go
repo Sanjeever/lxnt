@@ -46,6 +46,10 @@ func TestAlwaysRestart(t *testing.T) {
 	const body = `{"Image":"config","HostConfig":{"NetworkMode":"default","RestartPolicy":{"Name":"always"}}}`
 	request("POST", "create?name=bad", strings.Replace(body, `"NetworkMode"`, `"AutoRemove":true,"NetworkMode"`, 1), 400)
 	request("POST", "create?name=demo", body, 201)
+	request("POST", "absent/restart", "", 404)
+	request("POST", "demo/restart?t=2", "", 400)
+	request("POST", "demo/restart", "{}", 400)
+	request("POST", "demo/restart", "", 409)
 	server := httptest.NewServer(h)
 	defer server.Close()
 	client := server.Client()
@@ -58,6 +62,7 @@ func TestAlwaysRestart(t *testing.T) {
 	request("POST", "demo/start", "", 204)
 	run := s.containers[0].run
 	defer run.Stop()
+	request("POST", "demo/restart", "", 409)
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		got := request("GET", "demo/json", "", 200)

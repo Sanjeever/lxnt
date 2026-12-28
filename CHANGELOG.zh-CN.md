@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 对重启策略为 `always`、镜像停止信号为 SIGINT 的运行中容器，支持通过 Docker API 主动重启。
+
 - 支持在连接前设置 TCP_NODELAY 和 SO_KEEPALIVE。私有网络流还支持 SO_ERROR 和 MSG_NOSIGNAL。
 
 - 支持对单精度浮点数执行 MINSS，以及用 POP 将栈顶值写入 64 位内存操作数。

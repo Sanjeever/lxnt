@@ -34,6 +34,7 @@ type Options struct {
 	Stop                <-chan struct{}          // 取消本次运行的宿主通知
 	Signals             <-chan int               // 发给来宾初始进程的信号
 	Restart             func(uint8) error        // 正常完成一次来宾执行后，等待下一次启动或返回取消错误
+	Started             func()                   // 每次来宾进程的映像、文件和挂载准备完毕后通知
 	Save                func([]linux.File) error // 写入持久卷的回调
 	ImageVolumeMetadata bool                     // 卷根保留镜像目录的属主和权限
 	volumeDir           string                   // 当前镜像内的卷根目录
@@ -172,6 +173,9 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 		return 0, nil, err
 	}
 	task.Stdin = stdin
+	if o.Started != nil {
+		o.Started()
+	}
 	status, err := run(c, task)
 	o.Instructions = c.Remaining()
 	if err == nil && task.FilesChanged && o.Save != nil {

@@ -20,7 +20,8 @@ type Execution struct {
 	state          State
 	stdout, stderr capture
 	stop, done     chan struct{}
-	signals        chan int // 等待投递给来宾 PID 1 的信号
+	signals        chan int      // 等待投递给来宾 PID 1 的信号
+	restarted      chan struct{} // 有显式重启请求时，在新进程准备完毕后关闭
 	cancel         sync.Once
 }
 
@@ -65,7 +66,7 @@ type Resources struct {
 	DynamicMiB   int             // 每个地址空间的动态内存上限
 	Forks        int32           // 运行器可创建的子进程总数
 	IntelVendor  bool            // 会话选定的虚拟 CPU 厂商
-	RestartEvent func(*uint8)    // 自动重启时报告退出码，重新启动时传入 nil
+	RestartEvent func(*uint8)    // 重启时报告退出码，重新启动时传入 nil
 	Endpoint     *linux.Endpoint // 所属私有网络中的来宾接口
 	Hosts        string          // 启动时同网络容器的名称和地址
 	BindFile     string          // 启动 API 时用户指定的宿主文件
@@ -97,6 +98,7 @@ func Start(s State, p *oci.Process, resources Resources) *Execution {
 		opts.VolumeItems = resources.VolumeItems
 		if s.RestartAlways {
 			opts.Restart = e.restartPolicy(resources.RestartEvent)
+			opts.Started = func() { e.started(resources.RestartEvent) }
 		}
 		if s.GuestPort != 0 {
 			opts.Publish = &runner.PortMapping{Host: resources.HostPort, Guest: s.GuestPort, Ready: liveAddress{e}}
@@ -117,7 +119,9 @@ func (e *Execution) restartPolicy(event func(*uint8)) func(uint8) error {
 	var delay time.Duration
 	return func(code uint8) error {
 		e.mu.Lock()
-		if delay == 0 || time.Since(e.state.StartedAt) >= 10*time.Second {
+		if e.restarted != nil {
+			delay = 0
+		} else if delay == 0 || time.Since(e.state.StartedAt) >= 10*time.Second {
 			delay = 100 * time.Millisecond
 		} else {
 			delay = min(2*delay, time.Minute)
@@ -127,23 +131,83 @@ func (e *Execution) restartPolicy(event func(*uint8)) func(uint8) error {
 		if event != nil {
 			event(&code)
 		}
-		select {
-		case <-e.stop:
-			return linux.ErrStopped
-		case <-time.After(delay):
+		if delay != 0 {
+			select {
+			case <-e.stop:
+				return linux.ErrStopped
+			case <-time.After(delay):
+			}
 		}
-		e.mu.Lock()
 		for len(e.signals) > 0 {
 			<-e.signals
 		}
-		e.state.Restarting, e.state.ExitCode = false, nil
-		e.state.RestartCount++
-		e.state.StartedAt = time.Now().UTC()
-		e.mu.Unlock()
-		if event != nil {
-			event(nil)
-		}
 		return nil
+	}
+}
+
+func (e *Execution) started(event func(*uint8)) {
+	e.mu.Lock()
+	select {
+	case <-e.stop:
+		e.mu.Unlock()
+		return
+	default:
+	}
+	if !e.state.Restarting {
+		e.mu.Unlock()
+		return
+	}
+	ready := e.restarted
+	e.restarted = nil
+	e.state.Restarting, e.state.ExitCode = false, nil
+	if ready == nil {
+		e.state.RestartCount++
+	}
+	e.state.StartedAt = time.Now().UTC()
+	e.mu.Unlock()
+	if event != nil {
+		event(nil)
+	}
+	if ready != nil {
+		close(ready)
+	}
+}
+
+// Restart 等待同一容器的下一次启动。客户端取消等待不能撤回已投递的信号。
+func (e *Execution) Restart(ctx context.Context, stopSignal string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	if !e.state.RestartAlways || stopSignal != "SIGINT" {
+		e.mu.Unlock()
+		return errors.New("restart requires restart policy always and image stop signal SIGINT")
+	}
+	if e.state.Status != "running" || e.state.Restarting || e.restarted != nil {
+		e.mu.Unlock()
+		return errors.New("container is not running or a restart is already in progress")
+	}
+	ready := make(chan struct{})
+	select {
+	case e.signals <- 2:
+		e.restarted = ready
+		e.mu.Unlock()
+	default:
+		e.mu.Unlock()
+		return errors.New("container signal queue is full")
+	}
+	select {
+	case <-ready:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-e.stop:
+		return linux.ErrStopped
+	case <-e.done:
+		if msg := e.Inspect().Error; msg != "" {
+			return errors.New(msg)
+		}
+		return errors.New("container stopped before restart")
 	}
 }
 

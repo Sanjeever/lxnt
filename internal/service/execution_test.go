@@ -50,6 +50,87 @@ func TestExecutionSignals(t *testing.T) {
 	}
 }
 
+func TestRequestedRestart(t *testing.T) {
+	for _, outcome := range []string{"started", "failed", "cancelled", "stopped"} {
+		t.Run(outcome, func(t *testing.T) {
+			before := time.Now().Add(-time.Minute)
+			e := &Execution{
+				state:   State{ID: "same", Status: "running", RestartAlways: true, StartedAt: before, RestartCount: 3},
+				signals: make(chan int, 2), stop: make(chan struct{}), done: make(chan struct{}),
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := e.Restart(ctx, "SIGTERM"); err == nil || len(e.signals) != 0 {
+				t.Fatal("unsupported stop signal")
+			}
+			result := make(chan error, 1)
+			go func() { result <- e.Restart(ctx, "SIGINT") }()
+			select {
+			case sig := <-e.signals:
+				if sig != 2 {
+					t.Fatalf("restart signal %d", sig)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if err := e.Restart(ctx, "SIGINT"); err == nil || len(e.signals) != 0 {
+				t.Fatal("queued a second restart")
+			}
+			if outcome == "cancelled" {
+				cancel()
+				if err := <-result; !errors.Is(err, context.Canceled) {
+					t.Fatalf("cancel: %v", err)
+				}
+			}
+			var events []string
+			event := func(code *uint8) {
+				if code == nil {
+					events = append(events, "start")
+				} else if *code == 0 {
+					events = append(events, "die")
+				}
+			}
+			if err := e.restartPolicy(event)(0); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-result:
+				t.Fatalf("acknowledged before resource setup: %v", err)
+			default:
+			}
+			if outcome == "failed" {
+				e.mu.Lock()
+				e.state.Error = "mount failed"
+				e.mu.Unlock()
+				close(e.done)
+				if err := <-result; err == nil || err.Error() != "mount failed" {
+					t.Fatalf("lost setup failure: %v", err)
+				}
+				return
+			}
+			if outcome == "stopped" {
+				close(e.stop)
+				e.started(event)
+				if err := <-result; !errors.Is(err, linux.ErrStopped) || len(events) != 1 {
+					t.Fatalf("stop during restart: %v events %v", err, events)
+				}
+				return
+			}
+			e.started(event)
+			if outcome == "started" {
+				if err := <-result; err != nil {
+					t.Fatal(err)
+				}
+			}
+			s := e.Inspect()
+			if strings.Join(events, " ") != "die start" || s.ID != "same" || s.RestartCount != 3 ||
+				!s.StartedAt.After(before) || s.Restarting || s.ExitCode != nil {
+				t.Fatalf("restart: %+v events %v", s, events)
+			}
+		})
+	}
+}
+
 func TestExecutionFailure(t *testing.T) {
 	e := Start(State{ID: "bad"}, &oci.Process{ELF: []byte("broken")}, Resources{})
 	select {

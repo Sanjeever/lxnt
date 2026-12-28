@@ -1,6 +1,7 @@
 package dockerapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -391,6 +392,33 @@ func (s *session) signalContainer(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if !queued {
 		failure(w, http.StatusConflict, "container is not running or signal queue is full")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *session) restartContainer(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" || r.ContentLength != 0 {
+		failure(w, http.StatusBadRequest, "unsupported container restart options")
+		return
+	}
+	s.mu.Lock()
+	c := s.find(r.PathValue("id"))
+	if c == nil {
+		s.mu.Unlock()
+		failure(w, http.StatusNotFound, "No such container: "+r.PathValue("id"))
+		return
+	}
+	run, signal := c.run, c.process.StopSignal
+	s.mu.Unlock()
+	if run == nil {
+		failure(w, http.StatusConflict, "container has not started")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := run.Restart(ctx, signal); err != nil {
+		failure(w, http.StatusConflict, err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

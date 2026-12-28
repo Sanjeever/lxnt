@@ -6,6 +6,8 @@
 
 ### Added
 
+- Restart a running container through the Docker API when its policy is `always` and its image requests SIGINT for shutdown.
+
 - Set TCP_NODELAY and SO_KEEPALIVE before connecting. Private network streams also support SO_ERROR and MSG_NOSIGNAL.
 
 - Execute MINSS on scalar single-precision values and POP into 64-bit memory operands.
