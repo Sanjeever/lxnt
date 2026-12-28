@@ -9,7 +9,8 @@ import (
 )
 
 func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
-	var value [16]byte
+	value := &c.xmmBuf
+	*value = [16]byte{}
 	width := 16
 	switch inst.Op {
 	case x86asm.PINSRW, x86asm.PEXTRW:
@@ -234,13 +235,13 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				control >>= 2
 			}
 		case x86asm.PUNPCKHBW, x86asm.PUNPCKLBW:
-			unpack(reg, value, 1, inst.Op == x86asm.PUNPCKHBW)
+			unpack(reg, *value, 1, inst.Op == x86asm.PUNPCKHBW)
 		case x86asm.PUNPCKHWD, x86asm.PUNPCKLWD:
-			unpack(reg, value, 2, inst.Op == x86asm.PUNPCKHWD)
+			unpack(reg, *value, 2, inst.Op == x86asm.PUNPCKHWD)
 		case x86asm.PUNPCKHDQ, x86asm.PUNPCKLDQ, x86asm.UNPCKLPS:
-			unpack(reg, value, 4, inst.Op == x86asm.PUNPCKHDQ)
+			unpack(reg, *value, 4, inst.Op == x86asm.PUNPCKHDQ)
 		case x86asm.PUNPCKHQDQ, x86asm.PUNPCKLQDQ, x86asm.UNPCKLPD, x86asm.UNPCKHPD:
-			unpack(reg, value, 8, inst.Op == x86asm.PUNPCKHQDQ || inst.Op == x86asm.UNPCKHPD)
+			unpack(reg, *value, 8, inst.Op == x86asm.PUNPCKHQDQ || inst.Op == x86asm.UNPCKHPD)
 		case x86asm.PSRLW, x86asm.PSLLW:
 			count := min(binary.LittleEndian.Uint64(value[:8]), 16)
 			for i := 0; i < 16; i += 2 {
@@ -423,7 +424,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				binary.LittleEndian.PutUint32(reg[i:], word)
 			}
 		case x86asm.PACKUSWB:
-			for half, words := range [2][16]byte{*reg, value} {
+			for half, words := range [2][16]byte{*reg, *value} {
 				for i := 0; i < 8; i++ {
 					word := int16(binary.LittleEndian.Uint16(words[2*i:]))
 					reg[half*8+i] = byte(min(max(word, 0), 255))
@@ -446,7 +447,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 				reg[i] ^= b
 			}
 		default:
-			*reg = value
+			*reg = *value
 		}
 	case x86asm.Mem:
 		addr := c.linear(dst, next)

@@ -2,7 +2,7 @@ package cpu
 
 import "golang.org/x/arch/x86/x86asm"
 
-const decodeBits = 14
+const decodeBits = 16
 const decodeSlots = 1 << decodeBits
 
 // x86asm v0.20.0 未识别这些指令。来宾未启用 CET，ENDBR64 和 RDSSPD/Q

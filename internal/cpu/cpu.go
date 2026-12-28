@@ -57,6 +57,7 @@ type CPU struct {
 	started  time.Time // 进程树共享的虚拟时间戳计数器起点
 	mem      Memory
 	scalar   [8]byte  // 标量和栈访存共用，避免每次通过 Memory 接口传递临时数组
+	xmmBuf   [16]byte // 向量操作数在每个 CPU 内复用，避免逐条分配
 	decoder  *decoder // 同一来宾进程树在调度点交替使用
 }
 

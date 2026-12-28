@@ -1375,6 +1375,21 @@ func TestVectorFaults(t *testing.T) {
 	}
 }
 
+func TestNarrowVectorAfterWideLoad(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0xf3, 0x0f, 0x6f, 0x07, // movdqu xmm0,[rdi]
+		0x66, 0x0f, 0x6e, 0x4f, 12, // movd xmm1,[rdi+12]
+		0x0f, 5,
+	})
+	copy(b[16:], "abcdefghijklmnop")
+	c := New(b, 0, 0, 3)
+	c.Regs[RDI] = 16
+	if err := c.Run(); err != nil || string(c.xmm[0][:]) != "abcdefghijklmnop" || c.xmm[1] != [16]byte{'m', 'n', 'o', 'p'} {
+		t.Fatalf("wide=%x narrow=%x err=%v", c.xmm[0], c.xmm[1], err)
+	}
+}
+
 func TestVectorDwords(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x6e, 0x00}, 0, 0, 1)
 	c.Regs[RAX], c.xmm[0][15] = 1, 42
