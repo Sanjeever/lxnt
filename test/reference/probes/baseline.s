@@ -30,6 +30,18 @@ _start:
     paddw %mm0, %mm0
     movq %mm0, 8(%rsi)
     emms
+    # 字节比较失败只更新 AL，成功只写入一个字节。
+    movabs $0x123456789abcde01, %rax
+    mov $0x142, %edx
+    lock cmpxchgb %dl, pair(%rip)
+    je fail
+    movabs $0x123456789abcde0b, %rcx
+    cmp %rcx, %rax
+    jne fail
+    lock cmpxchgb %dl, pair(%rip)
+    jne fail
+    cmpq $0x42, pair(%rip)
+    jne fail
     fld1
     fldz
     fcmove %st(1), %st

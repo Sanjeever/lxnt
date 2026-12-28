@@ -1438,6 +1438,27 @@ func TestConditionalMovesParityAndOverflow(t *testing.T) {
 	}
 }
 
+func TestCompareExchangeByte(t *testing.T) {
+	for _, tc := range []struct {
+		al, want byte
+		flags    uint64
+	}{{0x80, 0x42, 0x246}, {0x7f, 0x80, 0xa87}} {
+		b := code{0xf0, 0x41, 0x0f, 0xb0, 0x54, 0x24, 4, 0x0f, 5, 0x80, 0x43}
+		const upper = 0xabcdef0123456700
+		regs := Registers{R12: 5, RAX: upper | uint64(tc.al), RDX: 0x142}
+		c := New(readOnly{b}, 0, 0, 1)
+		c.Regs = regs
+		if err := c.Run(); !errors.Is(err, io.ErrClosedPipe) || c.Regs != regs || c.flags != 0x202 || c.IP != 0 {
+			t.Fatalf("read-only cmpxchgb: %x %v", c.Regs, err)
+		}
+		c = New(b, 0, 0, 2)
+		c.Regs = regs
+		if err := c.Run(); err != nil || c.flags != tc.flags || b[9] != tc.want || b[10] != 0x43 || c.Regs[RAX] != upper|0x80 {
+			t.Errorf("cmpxchgb al=%x: data=%x rax=%x flags=%x err=%v", tc.al, b[9:], c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func TestCompareExchange(t *testing.T) {
 	for _, equal := range []bool{false, true} {
 		b := code{0xf0, 0x0f, 0xb1, 0x0f, 0x0f, 5, 7, 0, 0, 0}

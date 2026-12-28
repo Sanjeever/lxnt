@@ -520,7 +520,7 @@ func (c *CPU) compareExchange16(addr uint64) error {
 
 // 来宾内存由单个执行线程独占。即使比较失败，目标也必须可写。
 func (c *CPU) compareExchange(inst *x86asm.Inst, dst x86asm.Mem, next uint64) error {
-	if inst.MemBytes != 4 && inst.MemBytes != 8 {
+	if inst.MemBytes != 1 && inst.MemBytes != 4 && inst.MemBytes != 8 {
 		return unsupported(c.IP, *inst)
 	}
 	old, err := c.readOperand(inst, 0, next)
@@ -552,6 +552,8 @@ func (c *CPU) compareExchange(inst *x86asm.Inst, dst x86asm.Mem, next uint64) er
 	if flags&zeroFlag == 0 {
 		if inst.Op == x86asm.CMPXCHG8B {
 			c.Regs[RDX], c.Regs[RAX] = old>>32, uint64(uint32(old))
+		} else if inst.MemBytes == 1 {
+			c.Regs[RAX] = c.Regs[RAX]&^0xff | old
 		} else {
 			c.Regs[RAX] = old
 		}
