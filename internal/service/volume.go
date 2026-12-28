@@ -16,11 +16,12 @@ import (
 
 // 卷内的名称始终属于来宾。宿主只打开固定名称的归档和锁文件。
 type Volume struct {
-	entries int // 卷内文件和目录的总数上限
-	limit   int // 卷内文件的数据字节上限
-	dir     string
-	lock    *os.File
-	target  string
+	entries     int // 卷内文件和目录的总数上限
+	limit       int // 卷内文件的数据字节上限
+	dir         string
+	lock        *os.File
+	target      string
+	rootComment string // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
@@ -56,6 +57,7 @@ func openVolume(dir string, root []linux.File, target string, writableMiB, entri
 func (v *Volume) Close() error { return v.lock.Close() }
 
 const volumeFormat = "lxnt-volume-v1"
+const volumeRootFormat = "lxnt-volume-v2\n"
 
 // ZIP 自带的修改时间不能保留纳秒精度。旧卷可省略时间字段或整个注释。
 type volumeMetadata struct {
@@ -64,10 +66,20 @@ type volumeMetadata struct {
 	Times *linux.FileTimes `json:"times,omitempty"` // 来宾显式设置的时间戳
 }
 
+// 卷根复用镜像中的挂载点，不占用子项配额。根元数据保存在 ZIP 的全局注释中。
+type volumeRootMetadata struct {
+	volumeMetadata         // 卷根的属主和时间戳
+	Mode           *uint32 `json:"mode"` // 目录权限、粘滞位和 setgid 位
+}
+
 func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	var slots []int
+	rootIndex := -1
 	if v.target != "" {
 		for i, f := range root {
+			if f.Name == v.target && f.Directory {
+				rootIndex = i
+			}
 			if strings.HasPrefix(f.Name, v.target+"/") {
 				if !f.Directory {
 					return nil, fmt.Errorf("unsupported image volume entry %q", f.Name)
@@ -100,8 +112,16 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if r.Comment != volumeFormat || len(r.File) > v.entries || len(root)-len(slots)+len(r.File) > linux.FileLimit(root) {
+	if len(r.File) > v.entries || len(root)-len(slots)+len(r.File) > linux.FileLimit(root) {
 		return nil, fmt.Errorf("invalid volume format or too many files in %q", path)
+	}
+	var meta volumeRootMetadata
+	if r.Comment != volumeFormat {
+		raw, ok := strings.CutPrefix(r.Comment, volumeRootFormat)
+		if !ok || rootIndex < 0 || json.Unmarshal([]byte(raw), &meta) != nil ||
+			meta.UID == nil || meta.GID == nil || meta.Mode == nil || *meta.Mode&^03777 != 0 {
+			return nil, fmt.Errorf("invalid volume root metadata in %q", path)
+		}
 	}
 	seen := make(map[string]bool)
 	for _, f := range root {
@@ -174,6 +194,12 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 	// 已有卷完全遮住镜像目录。复用其槽位，避免改变卷外节点和硬链接的编号。
 	files := make([]linux.File, len(root)+max(0, len(restored)-len(slots)))
 	copy(files, root)
+	if meta.Mode != nil {
+		f := &files[rootIndex]
+		f.Created, f.Mode, f.Times = true, *meta.Mode, meta.Times
+		f.Owner = &linux.Owner{UID: *meta.UID, GID: *meta.GID}
+		v.rootComment = r.Comment
+	}
 	for _, i := range slots {
 		files[i] = linux.File{}
 		if len(restored) != 0 {
@@ -225,14 +251,29 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 	remaining := v.limit
 	entries := 0
 	w := zip.NewWriter(dst)
-	if err := w.SetComment(volumeFormat); err != nil {
-		return err
+	comment := v.rootComment
+	if comment == "" {
+		comment = volumeFormat
 	}
 	for _, f := range files {
 		if !f.Created || f.Name == "" {
 			continue
 		}
 		name := f.Name
+		if v.target != "" && name == v.target {
+			if !f.Directory || f.Owner == nil || len(f.Data) != 0 || f.Mode&^03777 != 0 {
+				return fmt.Errorf("invalid volume root %q", name)
+			}
+			raw, err := json.Marshal(volumeRootMetadata{
+				volumeMetadata: volumeMetadata{UID: &f.Owner.UID, GID: &f.Owner.GID, Times: f.Times},
+				Mode:           &f.Mode,
+			})
+			if err != nil {
+				return err
+			}
+			comment = volumeRootFormat + string(raw)
+			continue
+		}
 		if v.target != "" {
 			var ok bool
 			name, ok = strings.CutPrefix(name, v.target+"/")
@@ -281,6 +322,9 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		if _, err := entry.Write(f.Data); err != nil {
 			return err
 		}
+	}
+	if err := w.SetComment(comment); err != nil {
+		return err
 	}
 	return w.Close()
 }

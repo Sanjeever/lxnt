@@ -151,6 +151,103 @@ func TestVolumeDirectory(t *testing.T) {
 	}
 }
 
+func TestVolumeRootMetadata(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	image := []linux.File{
+		{Name: "tool", Executable: true},
+		{Name: "store", Directory: true, Mode: 0755, Owner: &linux.Owner{}},
+		{Name: "store/content", Directory: true, Mode: 0700, Owner: &linux.Owner{}},
+	}
+	open := func() (*Volume, []linux.File) {
+		t.Helper()
+		v, files, err := openVolume(dir, image, "store", 0, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v, files
+	}
+	v, _ := open()
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v, files := open()
+	if files[1].Created || files[1].Mode != 0755 {
+		t.Fatal("legacy archive replaced the image root")
+	}
+	owner := linux.Owner{UID: 33, GID: 34}
+	times := linux.FileTimes{
+		Access: time.Unix(-10, 123456789).UTC(),
+		Modify: time.Unix(1700000000, 999999999).UTC(),
+		Change: time.Now().UTC(),
+	}
+	files[1] = linux.File{Name: "store", Directory: true, Created: true, Mode: 03750, Owner: &owner, Times: &times}
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	files[1].Mode = 04755
+	if err := v.Save(files); err == nil {
+		t.Fatal("saved setuid volume root")
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		v, files := open()
+		f := files[1]
+		if len(files) != 3 || !files[0].Executable || files[2].Name != "store/content" ||
+			!f.Directory || !f.Created || f.Name != "store" || f.Mode != 03750 ||
+			f.Owner == nil || *f.Owner != owner || f.Times == nil || *f.Times != times {
+			t.Fatalf("lost volume root after replacement: %+v", files)
+		}
+		if image[1].Created || image[1].Mode != 0755 || image[1].Owner.UID != 0 || image[1].Times != nil {
+			t.Fatal("modified the original image")
+		}
+		if i == 0 {
+			// 不使用镜像身份的挂载会以私有目录遮住卷根，写子项时须保留原卷根。
+			files[1] = linux.File{Name: "store", Directory: true, Mode: 0700, Owner: &linux.Owner{UID: 1000, GID: 1000}}
+			files[2].Mode = 0755
+			if err := v.Save(files); err != nil {
+				t.Fatal(err)
+			}
+		} else if files[2].Mode != 0755 {
+			t.Fatal("lost subdirectory update")
+		}
+		if err := v.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRejectInvalidVolumeRoot(t *testing.T) {
+	const valid = `{"uid":0,"gid":33,"mode":493}`
+	for _, tc := range []struct{ target, meta string }{
+		{"", valid},
+		{"missing", valid},
+		{"regular", valid},
+		{"store", `{"uid":0,"gid":33}`},
+		{"store", `{"mode":493,"gid":33}`},
+		{"store", `{"uid":0,"gid":33,"mode":2048}`},
+		{"store", `{"uid":0,"gid":33,"mode":493,"times":{"modify":"invalid"}}`},
+	} {
+		dir := t.TempDir()
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		if err := w.SetComment(volumeRootFormat + tc.meta); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "files.zip"), buf.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+		v := Volume{dir: dir, target: tc.target, limit: linux.MaxWritten, entries: 1}
+		if _, err := v.load([]linux.File{{Name: "store", Directory: true}, {Name: "regular"}}); err == nil {
+			t.Fatalf("accepted invalid root %q with %s", tc.target, tc.meta)
+		}
+	}
+}
+
 func TestVolumeInitialDirectories(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
 	owner := linux.Owner{UID: 33, GID: 33}
