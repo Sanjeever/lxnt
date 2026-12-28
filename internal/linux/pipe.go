@@ -192,6 +192,14 @@ type pipeReadWait struct {
 	regs  *cpu.Registers // 就绪或被信号中断后写回结果
 }
 
+type pipeWriteWait struct {
+	pipe    *pipe          // 等待腾出空间的管道
+	vectors []buffer       // 尚未写入的来宾区间，向量表已在系统调用入口复制
+	left    uint64         // 剩余字节数
+	written int64          // 信号中断或后续访问出错时应返回的已写字节数
+	regs    *cpu.Registers // 写入完成或中断时恢复的寄存器
+}
+
 func (t *Task) readPipe(p *pipe, addr, count uint64) (int64, error) {
 	if count == 0 {
 		return 0, nil
@@ -227,14 +235,19 @@ func (t *Task) writePipe(entry *openFile, vectors []buffer) (int64, error) {
 		return 0, nil
 	}
 	if p.readers == 0 {
-		if t.actions[sigPipe-1].handler == 1 { // SIG_IGN
-			return epipe, nil
-		}
-		return 0, errors.New("guest pipe write requires SIGPIPE delivery")
+		return t.brokenPipe(0)
 	}
 	if free := uint64(pipeCapacity - p.data.Len()); size > free {
 		if entry.flags&nonblockFlag == 0 {
-			return 0, errors.New("guest pipe write would block")
+			if t.Threaded() || len(t.processes) <= 1 {
+				return 0, errors.New("guest pipe write would block")
+			}
+			w := &pipeWriteWait{pipe: p, vectors: vectors, left: size}
+			n, err := t.advancePipeWrite(w)
+			if n == eagain {
+				t.pipeWrite = w
+			}
+			return n, err
 		}
 		// PIPE_BUF 以内的写入必须原子完成，较长请求可短写。
 		if size <= 4096 || free == 0 {
@@ -242,14 +255,62 @@ func (t *Task) writePipe(entry *openFile, vectors []buffer) (int64, error) {
 		}
 		size = free
 	}
+	return t.copyToPipe(p, vectors, size), nil
+}
+
+func (t *Task) brokenPipe(written int64) (int64, error) {
+	if t.actions[sigPipe-1].handler != 1 {
+		return 0, errors.New("guest pipe write requires SIGPIPE delivery")
+	}
+	if written != 0 {
+		return written, nil
+	}
+	return epipe, nil
+}
+
+// 没有可用空间时以 EAGAIN 通知调度器继续等待，不向阻塞写入的来宾返回该值。
+func (t *Task) advancePipeWrite(w *pipeWriteWait) (int64, error) {
+	if w.pipe.readers == 0 {
+		return t.brokenPipe(w.written)
+	}
+	free := uint64(pipeCapacity - w.pipe.data.Len())
+	if free == 0 || w.written == 0 && w.left <= 4096 && w.left > free {
+		return eagain, nil
+	}
+	n := t.copyToPipe(w.pipe, w.vectors, min(free, w.left))
+	if n < 0 {
+		if w.written != 0 {
+			return w.written, nil
+		}
+		return n, nil
+	}
+	w.written += n
+	w.left -= uint64(n)
+	if w.left == 0 {
+		return w.written, nil
+	}
+	skip := uint64(n)
+	for skip >= w.vectors[0].size {
+		skip -= w.vectors[0].size
+		w.vectors = w.vectors[1:]
+	}
+	w.vectors[0].addr += skip
+	w.vectors[0].size -= skip
+	return eagain, nil
+}
+
+func (t *Task) copyToPipe(p *pipe, vectors []buffer, size uint64) int64 {
 	// 提交前读取全部向量，错误时保留原有队列。
 	p.data.Grow(int(size))
 	dst := p.data.AvailableBuffer()[:size]
 	offset := uint64(0)
 	for _, v := range vectors {
 		n := min(v.size, size-offset)
+		if n == 0 {
+			continue
+		}
 		if err := t.Memory.Read(v.addr, dst[offset:offset+n]); err != nil {
-			return efault, nil
+			return efault
 		}
 		offset += n
 		if offset == size {
@@ -257,5 +318,5 @@ func (t *Task) writePipe(entry *openFile, vectors []buffer) (int64, error) {
 		}
 	}
 	p.data.Write(dst)
-	return int64(size), nil
+	return int64(size)
 }

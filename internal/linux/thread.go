@@ -28,7 +28,8 @@ type thread struct {
 	sleep         *sleepWait     // 等待相对休眠到期或信号中断
 	childWait     *childWait     // 待完成的 wait4 调用
 	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道
-	restartRead   bool           // 信号帧应从被中断的 read 系统调用恢复
+	pipeWrite     *pipeWriteWait // 等待其他进程读取或关闭管道
+	restartPipe   bool           // 信号帧应从被中断且尚未传输数据的管道系统调用恢复
 	frame         *signalFrame   // 当前信号处理器的返回状态
 	altStack      alternateStack // 线程专属的备用信号栈
 	suspended     bool           // 正在临时掩码下等待信号
@@ -176,11 +177,21 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			}
 			if p := next.pipeRead; p != nil {
 				if t.actions[sig-1].flags&0x10000000 != 0 { // SA_RESTART
-					next.restartRead = true
+					next.restartPipe = true
 				} else {
 					complete(p.regs, -4)
 				}
 				next.pipeRead = nil
+			}
+			if p := next.pipeWrite; p != nil {
+				if p.written != 0 {
+					complete(p.regs, p.written)
+				} else if t.actions[sig-1].flags&0x10000000 != 0 { // SA_RESTART
+					next.restartPipe = true
+				} else {
+					complete(p.regs, -4)
+				}
+				next.pipeWrite = nil
 			}
 		} else if next.waiting {
 			if next.waitKey.shared != nil && len(t.processes) > 1 {
@@ -202,6 +213,23 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			}
 			complete(p.regs, n)
 			next.pipeRead = nil
+		}
+		if p := next.pipeWrite; p != nil {
+			before := p.written
+			n, err := t.advancePipeWrite(p)
+			if err != nil {
+				return 0, until, err
+			}
+			if n == eagain {
+				blocked = true
+				// 较早轮询过的读进程可能仍在等数据。仅在本轮实际写入时重新调度。
+				if before != p.written {
+					until = time.Now()
+				}
+				continue
+			}
+			complete(p.regs, n)
+			next.pipeWrite = nil
 		}
 		if p := next.childWait; p != nil {
 			n := t.wait4(p.pid, p.addr, 0, 0)

@@ -65,6 +65,154 @@ func TestChildWaitsForPipeRead(t *testing.T) {
 	resume(0)
 }
 
+func forkPipeWriter(t *testing.T) (*Task, *Task) {
+	t.Helper()
+	reader := NewTask(make(data, pipeCapacity), io.Discard, io.Discard)
+	if reader.pipe(0) != 0 {
+		t.Fatal("pipe")
+	}
+	var writer *Task
+	reader.RunChild = func(c *Task) (uint8, error) {
+		writer = c
+		c.Memory = make(data, pipeCapacity+1)
+		return 0, ErrChildRunning
+	}
+	if _, err := reader.fork(); err != nil || writer.close(3) != 0 || reader.close(4) != 0 {
+		t.Fatal("fork and close unused ends")
+	}
+	return reader, writer
+}
+
+func TestBlockingPipeAtomicWrite(t *testing.T) {
+	reader, writer := forkPipeWriter(t)
+	if n, err := writer.write(4, 0, pipeCapacity-1); err != nil || n != pipeCapacity-1 {
+		t.Fatal("fill")
+	}
+	r := cpu.Registers{cpu.RAX: sysWrite, cpu.RDI: 4, cpu.RDX: 4096}
+	if writer.fcntl(4, 4, nonblockFlag) != 0 {
+		t.Fatal("set O_NONBLOCK")
+	}
+	if _, _, err := writer.Handle(&r); err != nil || int64(r[cpu.RAX]) != eagain {
+		t.Fatalf("nonblocking write: %d %v", int64(r[cpu.RAX]), err)
+	}
+	if writer.fcntl(4, 4, 0) != 0 {
+		t.Fatal("clear O_NONBLOCK")
+	}
+	r[cpu.RAX] = sysWrite
+	if _, _, err := writer.Handle(&r); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := reader.read(3, 0, 4094); err != nil || n != 4094 {
+		t.Fatal("drain")
+	}
+	if tid, until, err := writer.PollThread(); tid != 0 || err != nil || !until.IsZero() {
+		t.Fatalf("atomic write did not stay blocked: %d %v %v", tid, until, err)
+	}
+	if n, err := reader.read(3, 0, 1); err != nil || n != 1 {
+		t.Fatal("make room")
+	}
+	if tid, _, err := writer.PollThread(); tid != writer.pid || err != nil || r[cpu.RAX] != 4096 {
+		t.Fatalf("atomic write: %d %d %v", tid, r[cpu.RAX], err)
+	}
+	if n, err := reader.read(3, 0, pipeCapacity); err != nil || n != pipeCapacity {
+		t.Fatalf("queued bytes: %d %v", n, err)
+	}
+}
+
+func TestBlockedPipeWriteResult(t *testing.T) {
+	for _, tc := range []struct {
+		event string
+		free  uint64
+		want  int64
+	}{
+		{"signal", 0, -4},
+		{"signal", 16, 16},
+		{"closed", 0, epipe},
+		{"closed", 16, 16},
+		{"fault", 16, 16},
+	} {
+		name := tc.event
+		if tc.free != 0 {
+			name += " after partial transfer"
+		}
+		t.Run(name, func(t *testing.T) {
+			reader, writer := forkPipeWriter(t)
+			if n, err := writer.write(4, 0, pipeCapacity-tc.free); err != nil || n != int64(pipeCapacity-tc.free) {
+				t.Fatal("fill")
+			}
+			r := cpu.Registers{cpu.RAX: sysWrite, cpu.RDI: 4, cpu.RDX: 8192}
+			if tc.event == "fault" {
+				r[cpu.RSI] = pipeCapacity - tc.free
+			}
+			if _, _, err := writer.Handle(&r); err != nil {
+				t.Fatal(err)
+			}
+			if tid, _, err := writer.PollThread(); tid != 0 || err != nil {
+				t.Fatalf("not blocked: %d %v", tid, err)
+			}
+			switch tc.event {
+			case "closed":
+				writer.actions[sigPipe-1].handler = 1
+				if reader.close(3) != 0 {
+					t.Fatal("close")
+				}
+			case "fault":
+				if n, err := reader.read(3, 0, pipeCapacity); err != nil || n != pipeCapacity {
+					t.Fatal("drain")
+				}
+			case "signal":
+				writer.actions[9] = signalAction{handler: 256}
+				if tc.free != 0 {
+					writer.actions[9].flags = 0x10000000
+				}
+				writer.QueueSignal(10)
+			}
+			if tid, _, err := writer.PollThread(); err != nil || tid != writer.pid || int64(r[cpu.RAX]) != tc.want {
+				t.Fatalf("writer: %d %d %v", tid, int64(r[cpu.RAX]), err)
+			}
+		})
+	}
+}
+
+func TestRestartPipeWriteAfterSignal(t *testing.T) {
+	reader, writer := forkPipeWriter(t)
+	if n, err := writer.write(4, 0, pipeCapacity); n != pipeCapacity || err != nil {
+		t.Fatal("fill")
+	}
+	mem := signalMemory{make(data, 4096)}
+	writer.Memory = mem
+	copy(mem.data[256:], []byte{0x0f, 5})
+	c := cpu.New(mem, 256, 4000, 2)
+	c.Regs[cpu.RAX], c.Regs[cpu.RDI], c.Regs[cpu.RDX] = sysWrite, 4, 8
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := writer.Handle(&c.Regs); err != nil {
+		t.Fatal(err)
+	}
+	writer.actions[13] = signalAction{handler: 512, restorer: 768, flags: 0x14000004}
+	writer.QueueSignal(14)
+	if tid, _, err := writer.PollThread(); err != nil || tid != writer.pid {
+		t.Fatalf("signal wake: tid=%d err=%v", tid, err)
+	}
+	if err := writer.DeliverSignal(c); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := reader.read(3, 0, pipeCapacity); err != nil || n != pipeCapacity {
+		t.Fatal("drain")
+	}
+	c.Regs[cpu.RSP] += 8
+	if err := writer.sigreturn(&c.Regs); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Run(); err != nil || c.IP != 258 || c.Regs[cpu.RAX] != sysWrite {
+		t.Fatalf("restart: ip=%d err=%v", c.IP, err)
+	}
+	if _, _, err := writer.Handle(&c.Regs); err != nil || c.Regs[cpu.RAX] != 8 {
+		t.Fatalf("write after restart: %d %v", c.Regs[cpu.RAX], err)
+	}
+}
+
 func TestRestartPipeReadAfterSignal(t *testing.T) {
 	mem := signalMemory{make(data, 4096)}
 	parent := NewTask(mem, io.Discard, io.Discard)

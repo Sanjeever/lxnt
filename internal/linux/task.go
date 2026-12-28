@@ -618,6 +618,11 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		if err != nil {
 			return 0, false, err
 		}
+		if t.pipeWrite != nil {
+			t.pipeWrite.regs = r
+			t.trackWait()
+			break
+		}
 		complete(r, result)
 	default:
 		complete(r, enosys)
