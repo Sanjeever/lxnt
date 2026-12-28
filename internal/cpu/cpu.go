@@ -192,6 +192,8 @@ func (c *CPU) runUntil(stop uint64) error {
 		}
 		if inst.Prefix[prefix]&0xff == x86asm.PrefixDataSize {
 			switch inst.Op {
+			case x86asm.PCMPISTRI:
+				prefix++
 			case x86asm.CBW, x86asm.ADDPD, x86asm.SUBPD, x86asm.MULPD, x86asm.DIVPD,
 				x86asm.MOVD, x86asm.MOVQ, x86asm.MOVDQA, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.XORPD, x86asm.ANDPD, x86asm.ANDNPD, x86asm.ORPD,
 				x86asm.PINSRW, x86asm.PEXTRW, x86asm.PSHUFD, x86asm.SHUFPD, x86asm.UNPCKLPD, x86asm.UNPCKHPD, x86asm.UCOMISD, x86asm.COMISD,
@@ -262,6 +264,10 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.PREFETCHT0:
 			// 缓存预取提示没有架构可见的读操作。
+		case x86asm.PCMPISTRI:
+			if err := c.pcmpistri(inst, next); err != nil {
+				return err
+			}
 		case x86asm.MFENCE, x86asm.LFENCE:
 			// 来宾线程串行执行，每次访存都在下一条指令前完成，已满足屏障顺序。
 		case x86asm.RDTSC:
