@@ -34,7 +34,7 @@ When `/dev/fd` is absent in an image with `/dev`, an extra guest directory permi
 | --- | --- | --- |
 | `read` | 0 | Read regular files or up to 32 KiB from the stdin stream. Check writable memory before consuming input. |
 | `write` | 1 | Write raw bytes to guest stdout, stderr, pipes or writable guest files. Return the actual count, including short writes. |
-| `open`, `close` | 2, 3 | Open guest directories and regular files. Create, truncate and append to in-memory files with umask 0022. The tree holds 4096 entries by default or 12,288 for larger imported trees, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
+| `open`, `close` | 2, 3 | Open guest directories and regular files. Create, truncate and append to in-memory files with umask 0022. The tree holds 4096 entries by default or 28,672 for larger imported trees, with 16 MiB for created data. Each task has up to 1024 descriptors and reuses the lowest free number. |
 | `stat`, `fstat`, `lstat` | 4, 5, 6 | The guest owns the mode 0755 root. OCI entries retain mode and ownership. `lstat` reports the final link itself. `fstat` reports standard streams and [anonymous pipes](../test/reference/probes/pipe-read.s) as FIFOs. Both ends of a pipe share a guest inode. Guest lookup never resolves host paths. |
 | `poll` | 7 | Report file, pipe and stream readiness, hangup and invalid descriptors. With a network notification source, indefinite waits and timeouts up to 30 seconds yield to the scheduler. |
 | [`lseek`](../test/reference/probes/seek.s) | 8 | Seek on regular files using SET, CUR or END. Duplicates share a 64-bit offset. Negative results fail without changing it. |

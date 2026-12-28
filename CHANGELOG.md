@@ -6,6 +6,8 @@
 
 ### Added
 
+- Pull Hub images containing character devices and FIFOs directly under `/dev`. These entries stay hidden from the guest. With `--large-images`, each image can now use 288 MiB stored, 832 MiB expanded and 28,672 entries.
+
 - Wake guest processes waiting on the same shared futex word, including untimed WAIT_BITSET requests.
 
 - Deliver nested signals on the guest stack, including SIGCHLD while PostgreSQL handles SIGINT.

@@ -6,6 +6,10 @@
 
 ## Resume here
 
+At `bc79a74`, [Linux Docker 28.0.4 and Compose 2.38.2](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615389700) passed both reads of `/?p=5` and `lxnt-upload.txt`, replacement and cleanup. [Windows Docker CLI 27.5.1 and Compose 2.40.1](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615713184) stopped on MySQL at `apply layer 0: unsupported layer entry "dev/console" (type 51)`. The pipe reported `elevated=false Users=true Administrators=false`. The readiness check now distinguishes MySQL port 3306 from X Plugin port 33060. Both were present in the Linux log.
+
+After masking the device entries, offline Windows import hit the 192 MiB stored limit at MySQL layer 8. WordPress layer 4 needed 12,376 entries against 12,288. With the [measured budgets](docs/architecture.md), MySQL imported 25,455 entries and WordPress reached `nonempty image volume "/var/www/html" is unsupported`. That volume contains four preinstalled directories. Retry the full comparison and track the first remaining Docker CLI failure.
+
 Run `gh workflow run wordpress-mysql.yml --ref main` to compare Linux Docker with Windows LXNT. The previous Adminer check restarted the same database container. This project replaces both services and must recover data from two named volumes.
 
 Use Docker's [unchanged Compose file](https://github.com/docker-library/docs/blob/d3125a56d463b5274635f4b21f46b008628a0d61/wordpress/compose.yaml). The script pins the linux/amd64 manifests and config IDs of MySQL 8.0.46 and WordPress 7.2.0 Apache. From a clean engine, tag them as `mysql:8.0` and `wordpress`, then run `docker compose up -d --pull never`. The [host client](test/reference/wordpress.php) installs WordPress on 127.0.0.1:8080, signs in, uploads a text file and publishes a post linking to it. Verify the public post and exact file bytes anonymously. Run `docker compose down`, repeat startup with both volumes, require new container IDs and read the same URLs before writing. Check both logs, remove the project with `down -v`, verify cleanup and rebind port 8080.

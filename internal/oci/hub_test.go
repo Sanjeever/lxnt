@@ -49,6 +49,41 @@ func pullLayers(t *testing.T, large bool, cmd string, layers ...[]byte) (*Proces
 	return read.pullManifest(encode(t, m), large)
 }
 
+func TestHubDeviceEntries(t *testing.T) {
+	tool := tar.Header{Name: "tool", Mode: 0755, Size: 3}
+	dev := tar.Header{Name: "dev/", Typeflag: tar.TypeDir, Mode: 0755}
+	null := tar.Header{Name: "dev/null", Typeflag: tar.TypeChar, Mode: 0666, Devmajor: 1, Devminor: 3}
+	fifo := tar.Header{Name: "dev/initctl", Typeflag: tar.TypeFifo, Mode: 0600}
+	base := treeLayer(t, tool, dev, tar.Header{Name: "dev/null", Mode: 0755, Size: 3})
+	top := treeLayer(t, null, fifo, tar.Header{Name: "dev/console", Typeflag: tar.TypeChar, Devmajor: 5, Devminor: 1})
+	p, err := pullLayers(t, false, "/tool", base, top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Files) != 2 || p.Files[0].Name != "dev" || p.Files[1].Name != "tool" {
+		t.Fatal("device entries or the lower executable leaked into the guest")
+	}
+	files, err := linux.MountNull(p.Files)
+	if err != nil || len(files) != 3 || files[2].Name != "dev/null" {
+		t.Fatalf("guest null device: %v", err)
+	}
+	if _, err := assemble([][]byte{base, top}); err == nil {
+		t.Fatal("local layout accepted special entries")
+	}
+	for _, headers := range [][]tar.Header{
+		{tool, null},
+		{tool, dev, {Name: "etc", Typeflag: tar.TypeChar}},
+		{tool, dev, {Name: "pipe", Typeflag: tar.TypeFifo}},
+		{tool, dev, {Name: "dev/disk", Typeflag: tar.TypeBlock}},
+		{tool, dev, null, {Name: "alias", Typeflag: tar.TypeLink, Linkname: "dev/null"}},
+		{tool, dev, fifo, fifo},
+	} {
+		if _, err := pullLayers(t, true, "/tool", treeLayer(t, headers...)); err == nil {
+			t.Fatalf("accepted invalid device tree %+v", headers)
+		}
+	}
+}
+
 func TestLibraryWithInterpreter(t *testing.T) {
 	z, err := zip.OpenReader("../../test/reference/elf.zip")
 	if err != nil {
@@ -150,7 +185,7 @@ func TestSharedObjectMapping(t *testing.T) {
 }
 
 func TestHubEntryBudget(t *testing.T) {
-	entries := make([]entry, 12288)
+	entries := make([]entry, linux.MaxLargeFiles)
 	for i := range entries {
 		entries[i] = entry{fmt.Sprintf("file%05d", i), "", 0444}
 	}
@@ -164,7 +199,7 @@ func TestHubEntryBudget(t *testing.T) {
 		t.Fatalf("large image at entry limit: %v", err)
 	}
 	extra := layer(t, entry{"extra", "", 0444})
-	if _, err := pullLayers(t, true, "/tool", base, extra); err == nil || !strings.Contains(err.Error(), "12289/12288 entries") {
+	if _, err := pullLayers(t, true, "/tool", base, extra); err == nil || !strings.Contains(err.Error(), "28673/28672 entries") {
 		t.Fatalf("merged entry budget: %v", err)
 	}
 }

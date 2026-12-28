@@ -83,7 +83,7 @@ func (read blobReader) pullManifest(raw []byte, large bool) (*Process, error) {
 	stored, expanded := int64(maxLayerBytes), int64(maxExpandedBytes)
 	maxFiles := linux.MaxFiles
 	if large {
-		stored, expanded = 192<<20, 512<<20
+		stored, expanded = 288<<20, 832<<20
 		maxFiles = linux.MaxLargeFiles
 	}
 	// 拉取期间的文件表仅在所有层和 DiffID 校验通过之后才能交给会话。

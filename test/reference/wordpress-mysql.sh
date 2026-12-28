@@ -90,11 +90,11 @@ for phase in publish read; do
   # 初始化期间的临时 MySQL 实例不监听 3306。
   for i in {1..240}; do
     logs > "$out/services.log"
-    if grep -Eq 'db-.*ready for connections.*port: 3306' "$out/services.log" &&
+    if grep -Eq 'db-.*ready for connections.*port: 3306([^0-9]|$)' "$out/services.log" &&
         grep -q 'wordpress-.*resuming normal operations' "$out/services.log"; then break; fi
     sleep 1
   done
-  grep -E 'db-.*ready for connections.*port: 3306' "$out/services.log"
+  grep -E 'db-.*ready for connections.*port: 3306([^0-9]|$)' "$out/services.log"
   grep 'wordpress-.*resuming normal operations' "$out/services.log"
   php test/reference/wordpress.php "$phase"
   logs > "$out/$phase.log"

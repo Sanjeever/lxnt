@@ -55,6 +55,7 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 	tr := tar.NewReader(data)
 	seen := make(map[string]bool)
 	add := make(map[string]linux.File)
+	var masked []string
 	remaining = min(remaining, maxRootBytes)
 	for {
 		h, err := tr.Next()
@@ -98,7 +99,7 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 			}
 			continue
 		}
-		if h.Size > remaining || len(add) >= maxFiles {
+		if h.Size > remaining || len(add)+len(masked) >= maxFiles {
 			return fmt.Errorf("layer exceeds guest root limits")
 		}
 		allowed := int64(0o1777)
@@ -141,11 +142,24 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 				return fmt.Errorf("invalid symlink %q", name)
 			}
 			f.Link = h.Linkname
+		case tar.TypeChar, tar.TypeFifo:
+			if !tree.hub || dir != "dev/" || h.Size != 0 {
+				return fmt.Errorf("unsupported layer entry %q (type %d)", name, h.Typeflag)
+			}
+			// 容器设备目录遮住镜像中的设备和 FIFO。它们不能成为硬链接目标。
+			masked = append(masked, name)
+			continue
 		default:
 			return fmt.Errorf("unsupported layer entry %q (type %d)", name, h.Typeflag)
 		}
 		remaining -= h.Size
 		add[name] = f
+	}
+	for _, name := range masked {
+		if root[name].Directory {
+			removeChildren(root, name+"/")
+		}
+		delete(root, name)
 	}
 	for name, f := range add {
 		if root[name].Directory && !f.Directory {
@@ -154,6 +168,9 @@ func (tree *layerTree) apply(data io.Reader, remaining, maxRootBytes int64, maxF
 	}
 	for name, f := range add {
 		root[name] = f
+	}
+	if len(masked) != 0 && !root["dev"].Directory {
+		return fmt.Errorf("missing or invalid parent directory for %q", masked[0])
 	}
 	total := 0
 	counted := make(map[*linux.HardLink]bool)

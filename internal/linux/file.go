@@ -16,7 +16,7 @@ const MaxWritten = 16 << 20
 const MaxWritableMiB = 48
 const MaxShmSize = 128 << 20
 const MaxFiles = 4096
-const MaxLargeFiles = 12288
+const MaxLargeFiles = 28672
 const DefaultVolumeEntries = 256
 const MaxVolumeEntries = 1024
 

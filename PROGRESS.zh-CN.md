@@ -6,6 +6,10 @@
 
 ## 从这里接续
 
+在 `bc79a74` 上，[Linux Docker 28.0.4 与 Compose 2.38.2](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615389700) 在替换前后都读回 `/?p=5` 和 `lxnt-upload.txt`，并通过清理检查。[Windows Docker CLI 27.5.1 与 Compose 2.40.1](https://github.com/Sanjeever/lxnt/actions/runs/52261249528/job/161615713184) 拉取 MySQL 时停在 `apply layer 0: unsupported layer entry "dev/console" (type 51)`。管道进程报告 `elevated=false Users=true Administrators=false`。就绪检查现已区分 MySQL 的 3306 端口和 X Plugin 的 33060 端口，Linux 日志中两者都有。
+
+遮住设备条目后，Windows 离线导入 MySQL 在第 8 层遇到 192 MiB 存储上限。WordPress 第 4 层需要 12,376 项，超过原有的 12,288 项。按[实测用量](docs/architecture.zh-CN.md)调整预算后，MySQL 导入 25,455 项，WordPress 停在 `nonempty image volume "/var/www/html" is unsupported`。该卷预置四个目录。重跑完整对照，跟进 Docker CLI 首个剩余错误。
+
 运行 `gh workflow run wordpress-mysql.yml --ref main` 对照 Linux Docker 和 Windows LXNT。此前的 Adminer 验收重启同一个数据库容器。本次要替换两个服务的容器，并从两个命名卷恢复数据。
 
 使用 Docker 的[原版 Compose 文件](https://github.com/docker-library/docs/blob/d3125a56d463b5274635f4b21f46b008628a0d61/wordpress/compose.yaml)。脚本固定 MySQL 8.0.46 和 WordPress 7.2.0 Apache 的 linux/amd64 清单和配置 ID。在空引擎中分别打上 `mysql:8.0` 和 `wordpress` 标签，执行 `docker compose up -d --pull never`。[宿主客户端](test/reference/wordpress.php)通过 127.0.0.1:8080 安装并登录 WordPress，上传文本文件，发表含附件链接的文章。匿名访问公开文章，逐字节核对附件。执行 `docker compose down` 后保留两个卷，再次启动，确认两个容器 ID 都已更换，写入前访问原链接读回内容。检查两个服务的日志，执行 `down -v`，确认资源清理并重新绑定 8080 端口。
