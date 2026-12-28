@@ -114,9 +114,8 @@ func (c *CPU) runUntil(stop uint64) error {
 		n, fault := c.mem.Fetch(c.IP, buf[:])
 		err := c.decoder.decode(c.IP, buf[:n], &inst)
 		if err != nil || inst.Op == 0 {
-			// x86asm v0.20.0 未识别 ENDBR64。来宾未启用 CET，指令不改变寄存器或标志。
-			if n >= 4 && [4]byte(buf[:4]) == [4]byte{0xf3, 0x0f, 0x1e, 0xfa} {
-				c.IP += 4
+			if size := disabledCETLen(buf[:n]); size != 0 {
+				c.IP += size
 				continue
 			}
 			if fault != nil && (err == nil || errors.Is(err, x86asm.ErrTruncated)) {

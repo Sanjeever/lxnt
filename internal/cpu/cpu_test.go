@@ -219,6 +219,38 @@ func TestEndbr64(t *testing.T) {
 	}
 }
 
+func TestRDSSPWithoutShadowStack(t *testing.T) {
+	for _, b := range []code{
+		{0xf3, 0x48, 0x0f, 0x1e, 0xc8}, // rdsspq rax
+		{0xf3, 0x49, 0x0f, 0x1e, 0xcf}, // rdsspq r15
+		{0xf3, 0x0f, 0x1e, 0xc8},       // rdsspd eax
+		{0xf3, 0x41, 0x0f, 0x1e, 0xcf}, // rdsspd r15d
+	} {
+		c := New(append(b, 0x0f, 5), 0, 0, 1)
+		want := Registers{RAX: 0x123456789abcdef0, R15: 0xfedcba9876543210}
+		c.Regs, c.flags = want, 0xad7
+		if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != uint64(len(b)) || c.Regs != want || c.flags != 0xad7 {
+			t.Errorf("% x: ip=%#x regs=%x flags=%#x err=%v", b, c.IP, c.Regs, c.flags, err)
+		}
+	}
+}
+
+func TestRejectInvalidRDSSP(t *testing.T) {
+	for _, b := range []code{
+		{0xf3, 0x48, 0x0f, 0x1e}, // 缺少 ModR/M
+		{0xf3, 0x0f, 0x1e},
+		{0xf3, 0x48, 0x0f, 0x1e, 0x08}, // 内存操作数
+		{0xf3, 0x0f, 0x1e, 0xc0},       // /0
+		{0xf3, 0x48, 0x0f, 0x1e, 0xd0}, // /2
+		{0xf0, 0xf3, 0x48, 0x0f, 0x1e, 0xc8},
+	} {
+		c := New(b, 0, 0, 1)
+		if err := c.Run(); err == nil || errors.Is(err, ErrLimit) || c.IP != 0 {
+			t.Errorf("% x: ip=%#x err=%v", b, c.IP, err)
+		}
+	}
+}
+
 func TestDataPrefixesBeforeREXW(t *testing.T) {
 	b := make(code, 64)
 	copy(b, code{
