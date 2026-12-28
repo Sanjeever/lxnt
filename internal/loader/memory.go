@@ -117,39 +117,66 @@ func (m *Memory) Fork() *Memory {
 }
 
 func (m *Memory) Read(addr uint64, dst []byte) error {
+	if data := m.contiguous(addr, len(dst), elf.PF_R); data != nil {
+		copy(dst, data)
+		return nil
+	}
 	_, err := m.transfer(addr, dst, elf.PF_R)
 	return err
 }
 
 func (m *Memory) Write(addr uint64, src []byte) error {
+	if data := m.contiguous(addr, len(src), elf.PF_W); data != nil {
+		copy(data, src)
+		return nil
+	}
 	_, err := m.transfer(addr, src, elf.PF_W)
 	return err
 }
 
 // Fetch 返回连续可执行的前缀，允许解码器在段末读取短指令。
 func (m *Memory) Fetch(addr uint64, dst []byte) (int, error) {
+	if data := m.contiguous(addr, len(dst), elf.PF_X); data != nil {
+		// x86-64 解释器每次请求 15 字节，固定长度的复制可以内联。
+		if len(dst) == 15 {
+			copy(dst, data[:15])
+		} else {
+			copy(dst, data)
+		}
+		return len(dst), nil
+	}
 	return m.transfer(addr, dst, elf.PF_X)
 }
 
 func (m *Memory) WritablePrefix(addr uint64, size int) int {
+	if m.contiguous(addr, size, elf.PF_W) != nil {
+		return size
+	}
 	_, n := m.span(addr, size, elf.PF_W)
 	return n
 }
 
-func (m *Memory) span(addr uint64, size int, access elf.ProgFlag) (int, int) {
-	// 仅复用查找位置。每次仍从当前映射表检查区间和权限，跨区间走完整检查。
-	slot := &m.recent[(addr/pageSize)%uint64(len(m.recent))]
-	if i := *slot; i < len(m.regions) && size > 0 {
-		r := &m.regions[i]
-		if off := addr - r.base; r.flags&access != 0 && off < uint64(len(r.data)) && size <= len(r.data)-int(off) {
-			return i, size
-		}
+// 每次都检查当前映射的权限和边界。跨区间访问和写时复制交给 transfer。
+func (m *Memory) contiguous(addr uint64, size int, access elf.ProgFlag) []byte {
+	i := m.recent[(addr/pageSize)%uint64(len(m.recent))]
+	if i >= len(m.regions) {
+		return nil
 	}
+	r := &m.regions[i]
+	off := addr - r.base
+	if r.flags&access == 0 || access == elf.PF_W && r.copyOnWrite ||
+		off >= uint64(len(r.data)) || uint64(size) > uint64(len(r.data))-off {
+		return nil
+	}
+	return r.data[off : off+uint64(size)]
+}
+
+func (m *Memory) span(addr uint64, size int, access elf.ProgFlag) (int, int) {
 	first := sort.Search(len(m.regions), func(i int) bool {
 		r := &m.regions[i]
 		return r.end() > addr
 	})
-	*slot = first
+	m.recent[(addr/pageSize)%uint64(len(m.recent))] = first
 	n := 0
 	for i := first; n < size; i++ {
 		at := addr + uint64(n)

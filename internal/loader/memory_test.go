@@ -127,6 +127,31 @@ func TestRegionLookupAfterRemap(t *testing.T) {
 	}
 }
 
+func TestFetchWindowAtPermissionBoundary(t *testing.T) {
+	var m Memory
+	image := bytes.Repeat([]byte{0x90}, 2*pageSize)
+	image[pageSize] = 0xc3
+	base, ok := m.MapFile(0, 2*pageSize, true, false, true, false, image)
+	if !ok {
+		t.Fatal("map code")
+	}
+	var window [15]byte
+	end := base + pageSize
+	for _, remaining := range []int{16, 15, 14} {
+		n, err := m.Fetch(end-uint64(remaining), window[:])
+		if err != nil || n != len(window) || !bytes.Equal(window[:], image[pageSize-remaining:pageSize-remaining+n]) {
+			t.Fatalf("fetch with %d bytes left: %d %x %v", remaining, n, window, err)
+		}
+	}
+	if !m.Protect(end, pageSize, true, false) {
+		t.Fatal("revoke execute permission")
+	}
+	window[14] = 0
+	if n, err := m.Fetch(end-14, window[:]); n != 14 || err == nil || window[14] != 0 {
+		t.Fatalf("truncated fetch: %d %x %v", n, window, err)
+	}
+}
+
 func TestAdjacentRegions(t *testing.T) {
 	rw := elf.PF_R | elf.PF_W
 	m := Memory{regions: []region{{base: 10, flags: rw, data: []byte{0, 1}}, {base: 12, flags: rw, data: []byte{2}}, {base: 13, flags: elf.PF_R, data: []byte{3}}}}
