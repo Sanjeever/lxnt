@@ -30,10 +30,7 @@ func (t *Task) signalfd(fd int32, addr, size uint64, flags uint32) int64 {
 
 // 描述符可由 fork 继承，但信号必须从读取方的线程和进程队列中选择。
 func (t *Task) selectedSignal(mask uint64) (*signalQueue, int) {
-	if sig := t.pendingSignal(t.directed, ^mask); sig != 0 {
-		return t.directed, sig
-	}
-	return t.inbox, t.pendingSignal(t.inbox, ^mask)
+	return t.signalFor(t.thread, mask)
 }
 
 func (t *Task) readSignals(f *openFile, addr, count uint64) int64 {

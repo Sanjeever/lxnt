@@ -36,6 +36,70 @@ type signalInfo struct {
 	value   uint64 // SI_TIMER 的附加值
 }
 
+func (source signalInfo) encode(info []byte, sig int) {
+	le := binary.LittleEndian
+	le.PutUint32(info, uint32(sig))
+	le.PutUint32(info[8:], uint32(source.code))
+	if source.code == siTimer {
+		le.PutUint32(info[16:], source.timerID)
+		le.PutUint64(info[24:], source.value)
+	} else {
+		le.PutUint32(info[16:], uint32(source.pid))
+		le.PutUint32(info[20:], source.uid)
+		le.PutUint32(info[24:], uint32(source.status))
+	}
+}
+
+type signalWait struct {
+	mask uint64         // 系统调用入口处复制的信号集合
+	regs *cpu.Registers // 保存 siginfo 地址并接收返回值
+}
+
+func (t *Task) sigtimedwait(r *cpu.Registers, args [6]uint64) {
+	var raw [8]byte
+	if args[3] != 8 {
+		complete(r, einval)
+		return
+	}
+	if t.Memory.Read(args[0], raw[:]) != nil {
+		complete(r, efault)
+		return
+	}
+	if args[2] != 0 {
+		complete(r, enosys)
+		return
+	}
+	w := &signalWait{mask: binary.LittleEndian.Uint64(raw[:]) &^ unblockable, regs: r}
+	if !t.takeWaitSignal(t.thread, w) {
+		t.sigWait = w
+		t.trackWait()
+	}
+}
+
+func (t *Task) takeWaitSignal(th *thread, w *signalWait) bool {
+	q, sig := t.signalFor(th, w.mask)
+	if sig == 0 {
+		return false
+	}
+	// Linux 先出队再写 siginfo，写回失败时不重新排队。
+	q.pending &^= 1 << (sig - 1)
+	if addr := w.regs[cpu.RSI]; addr != 0 {
+		var info [128]byte
+		q.info[sig-1].encode(info[:], sig)
+		if t.Memory.Write(addr, info[:]) != nil {
+			complete(w.regs, efault)
+			return true
+		}
+	}
+	complete(w.regs, int64(sig))
+	return true
+}
+
+func (th *thread) blocksOrWaits(sig int32) bool {
+	bit := uint64(1) << (sig - 1)
+	return th.blocked&bit != 0 || th.sigWait != nil && th.sigWait.mask&bit != 0
+}
+
 func (t *Task) QueueSignal(sig int) {
 	t.queueSignal(sig, signalInfo{})
 }
@@ -74,8 +138,16 @@ func (t *Task) kill(pid, sig int32) int64 {
 	if sig == 0 {
 		return 0
 	}
-	if target.actions[sig-1].handler == 0 && (target.Threaded() || target.blocked&(1<<(sig-1)) == 0) {
-		return enosys
+	if target.actions[sig-1].handler == 0 {
+		// 默认处置尚未实现，所有活动线程都必须屏蔽或同步等待该信号。
+		if len(target.threads) == 0 && !target.blocksOrWaits(sig) {
+			return enosys
+		}
+		for _, th := range target.threads {
+			if !th.blocksOrWaits(sig) {
+				return enosys
+			}
+		}
 	}
 	target.queueSignal(int(sig), signalInfo{pid: t.pid, uid: t.uid})
 	return 0
@@ -107,7 +179,7 @@ func (t *Task) tgkill(pid, tid, sig int32) int64 {
 	if sig == 0 || t.actions[sig-1].handler == 1 {
 		return 0
 	}
-	if t.actions[sig-1].handler == 0 && target.blocked&(1<<(sig-1)) == 0 {
+	if t.actions[sig-1].handler == 0 && !target.blocksOrWaits(sig) {
 		return enosys
 	}
 	if target.directed == nil {
@@ -137,18 +209,23 @@ func (t *Task) nextSignal(th *thread) int {
 			t.inbox.pending &^= childBit
 		}
 	}
-	if sig := t.pendingSignal(th.directed, th.blocked); sig != 0 {
-		return sig
-	}
-	return t.pendingSignal(t.inbox, th.blocked)
+	_, sig := t.signalFor(th, ^th.blocked)
+	return sig
 }
 
-func (t *Task) pendingSignal(q *signalQueue, blocked uint64) int {
+func (t *Task) signalFor(th *thread, mask uint64) (*signalQueue, int) {
+	if sig := t.pendingSignal(th.directed, mask); sig != 0 {
+		return th.directed, sig
+	}
+	return t.inbox, t.pendingSignal(t.inbox, mask)
+}
+
+func (t *Task) pendingSignal(q *signalQueue, mask uint64) int {
 	if q == nil || q.pending == 0 {
 		return 0
 	}
 	for {
-		i := bits.TrailingZeros64(q.pending &^ blocked)
+		i := bits.TrailingZeros64(q.pending & mask)
 		if i == 64 {
 			return 0
 		}
@@ -301,21 +378,11 @@ func (t *Task) DeliverSignal(c *cpu.CPU) error {
 	le.PutUint16(sc[150:], 0x2b)
 	le.PutUint64(sc[168:], f.mask)
 	le.PutUint64(uc[296:], f.mask)
-	le.PutUint32(info, uint32(sig))
 	q := t.inbox
 	if t.directed != nil && t.directed.pending&(1<<(sig-1)) != 0 {
 		q = t.directed
 	}
-	source := q.info[sig-1]
-	le.PutUint32(info[8:], uint32(source.code))
-	if source.code == siTimer {
-		le.PutUint32(info[16:], source.timerID)
-		le.PutUint64(info[24:], source.value)
-	} else {
-		le.PutUint32(info[16:], uint32(source.pid))
-		le.PutUint32(info[20:], source.uid)
-		le.PutUint32(info[24:], uint32(source.status))
-	}
+	q.info[sig-1].encode(info, sig)
 	if err := t.Memory.Write(sp, raw[:]); err != nil {
 		return fmt.Errorf("write guest signal frame: %w", err)
 	}

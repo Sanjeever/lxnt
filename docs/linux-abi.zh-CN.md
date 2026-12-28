@@ -74,7 +74,7 @@
 | [`execve`](https://man7.org/linux/man-pages/man2/execve.2.html) | 59 | 线程组主线程可用来宾可执行文件或[最多五层脚本](../test/reference/probes/script-chain.s)替换当前映像，最后一层解释器须为可执行程序。每层解释器接收对应的可选参数和前一层脚本路径。argv 和 envp 共限 128 KiB。保留 PID、信号掩码和指令预算，成功后关闭带 FD_CLOEXEC 的描述符并结束同组其他线程。 |
 | `exit` | 60 | 结束调用任务。父进程可观察到退出状态的低八位。 |
 | `wait4` | 61 | 按 PID 或 -1 回收一个已退出的子进程，支持 WNOHANG，资源使用缓冲区须为空。 |
-| `kill` | 62 | 向本次运行中存活的来宾 PID 发送信号。支持信号 0、已捕获和已忽略的标准信号。注册的 SIGCHLD 处理器会收到子进程号和退出状态。 |
+| `kill` | 62 | 向本次运行中存活的来宾 PID 发送信号。支持信号 0、已捕获和已忽略的标准信号。所有线程都屏蔽或同步等待某个标准信号时，也可在默认处置下发送该信号。注册的 SIGCHLD 处理器会收到子进程号和退出状态。 |
 | [`uname`](https://man7.org/linux/man-pages/man2/uname.2.html) | 63 | 报告 Linux x86_64，节点名为 `lxnt`，来宾 ABI 发行标识为 `3.2.0-lxnt`，版本为 `LXNT`，域名为 `(none)`。加载器可以从[数字前缀](../test/reference/probes/uname.s)解析目标 ABI。系统调用覆盖仍不完整。宿主身份保持私有。 |
 | `fcntl` | 72 | F_GETFD 和 F_SETFD 读写每个描述符的 FD_CLOEXEC 标志。F_GETFL 返回访问模式和文件状态标志。F_SETFL 修改管道和套接字共享的 O_NONBLOCK。F_DUPFD 和 F_DUPFD_CLOEXEC 从指定的最小编号开始复制描述符。来宾创建的文件支持非负 SEEK_SET 范围的[记录锁](../test/reference/probes/lockfile.s)，每次运行最多 1024 条。冲突时 F_SETLK 返回 EAGAIN，F_SETLKW 因暂不支持阻塞等待而返回 ENOSYS。 |
 | [`fsync`、`fdatasync`](https://man7.org/linux/man-pages/man2/fsync.2.html) | 74、75 | 通过卷目录或来宾在其中创建的文件同步[整个卷](architecture.zh-CN.md#本地-oci-镜像)。存储失败返回 EIO 并保留待写更改。私有 /dev/shm 内的文件和已挂载镜像卷外的具名临时文件直接写入内存，同步时保留卷归档原状。导入文件、卷外目录及未挂卷时的普通文件返回 ENOSYS。 |
@@ -96,6 +96,7 @@
 | [`setsid`](../test/reference/probes/setsid.s) | 112 | PID 1 是初始来宾会话的首进程。子进程继承会话，可用自身 PID 创建新会话。每个会话有一个进程组，没有控制终端。进程组组长调用时返回 EPERM。 |
 | [`getgroups`、`setgroups`](https://man7.org/linux/man-pages/man2/getgroups.2.html) | 115、116 | 线程继承用于权限检查的附加组。来宾 UID 0 可替换调用线程的附加组列表，上限为 65,536 个组编号。 |
 | `rt_sigpending` | 127 | 查询已屏蔽的待处理信号。FIOASYNC 和 F_SETOWN 启用 AF_UNIX 流套接字对的输入和对端关闭 SIGIO 通知。F_GETOWN 查询来宾所有者。 |
+| [`rt_sigtimedwait`](../test/reference/probes/sigwait.s) | 128 | 超时指针为空且掩码长度为 8 字节时，从调用线程或进程队列消费一个匹配信号，可写回 128 字节的 siginfo。等待集合排除 SIGKILL 和 SIGSTOP。捕获集合外的信号会中断等待并返回 EINTR。超时指针非空时返回 ENOSYS。 |
 | `rt_sigsuspend` | 130 | 使用临时信号掩码等待。捕获信号后，处理器返回时被中断的调用返回 EINTR。 |
 | [`setitimer`](../test/reference/probes/real-timer.s) | 38 | 设置单次 ITIMER_REAL、取消计时或读取原计时器的剩余时间。默认最长 30 秒，宿主提供取消通道时最长 60 秒。到期后调度器向来宾投递 SIGALRM。exec 保留计时器，fork 的子进程从未启用状态开始。周期计时和 CPU 计时返回 ENOSYS。 |
 | `sigaltstack` | 131 | 查询、注册或禁用线程的备用信号栈。fork 时复制，新线程及 exec 后默认禁用。嵌套信号处理器在备用栈上使用被中断处理器红区下方的剩余空间。尚不支持 SS_AUTODISARM。 |

@@ -94,6 +94,7 @@ const (
 	sysGetgroups     = 115
 	sysSetgroups     = 116
 	sysRtSigpending  = 127
+	sysRtSigwait     = 128 // rt_sigtimedwait
 	sysRtSigsuspend  = 130
 	sysSigaltstack   = 131
 	sysPrctl         = 157
@@ -428,6 +429,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		}
 	case sysRtSigpending:
 		complete(r, t.sigpending(c.args[0], c.args[1]))
+	case sysRtSigwait:
+		t.sigtimedwait(r, c.args)
 	case sysSignalfd4:
 		complete(r, t.signalfd(int32(c.args[0]), c.args[1], c.args[2], uint32(c.args[3])))
 	case sysRtSigaction:

@@ -24,6 +24,7 @@ type thread struct {
 	waitRegs      *cpu.Registers // futex 等待结束时写回系统调用结果
 	waitUntil     time.Time      // futex 的单调时钟截止时间，零值表示无限等待
 	directed      *signalQueue   // 指定此线程的待处理信号
+	sigWait       *signalWait    // 同步等待指定集合中的一个信号
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
 	waitKey       futexKey       // 等待注册时的地址或共享存储标识
 	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
@@ -150,6 +151,9 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 	blocked := false
 	for i := range t.threads {
 		next := t.threads[(start+i)%len(t.threads)]
+		if w := next.sigWait; w != nil && t.takeWaitSignal(next, w) {
+			next.sigWait = nil
+		}
 		sig := t.nextSignal(next)
 		if w := next.sleep; w != nil {
 			left := time.Until(w.until)
@@ -185,6 +189,10 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			}
 		}
 		if sig != 0 {
+			if w := next.sigWait; w != nil {
+				complete(w.regs, -4) // EINTR，集合外的信号交给来宾处理器。
+				next.sigWait = nil
+			}
 			if p := next.pollWait; p != nil {
 				if p.sets != nil {
 					t.selectRemaining(p)
@@ -199,7 +207,7 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			if next.acceptWait != nil || next.pipeRead != nil || next.pipeWrite != nil {
 				next.interruptIO(t.actions[sig-1].flags&0x10000000 != 0) // SA_RESTART
 			}
-		} else if next.suspended {
+		} else if next.suspended || next.sigWait != nil {
 			blocked = true
 			continue
 		}
