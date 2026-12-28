@@ -40,8 +40,12 @@ func TestPipePullOptions(t *testing.T) {
 		t.Fatal("fork budget")
 	}
 	intel, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--allow-pull", "pin"})
-	if !valid || !intel.pull.IntelVendor || opt.pull.IntelVendor {
-		t.Fatal("virtual CPU vendor must be opt-in")
+	if !valid || !intel.pull.IntelVendor || intel.pull.X86V2 || opt.pull.IntelVendor || opt.pull.X86V2 {
+		t.Fatal("virtual CPU vendor and v2 features must be opt-in")
+	}
+	v2, valid := parseAPI([]string{"--pipe", "--cpu-vendor", "intel", "--cpu-level", "x86-64-v2", "--large-images", "--allow-pull", "pin"})
+	if !valid || !v2.pull.X86V2 || !v2.pull.IntelVendor || !v2.pull.LargeImages {
+		t.Fatal("missing v2 CPU features for large images")
 	}
 	if !ok || opt.pull.Instructions != 100000000 || opt.pull.VolumeRoot != "volumes" || opt.pull.BindFile != "page" || opt.pull.BindTarget != "/index.html" || len(opt.pull.Allowed) != 1 {
 		t.Fatalf("pipe options: %+v", opt)
@@ -78,6 +82,9 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--forks", "32"},
 		{"--pipe", "--cpu-vendor", "host", "--allow-pull", "pin"},
 		{"--pipe", "--cpu-vendor", "intel"},
+		{"--pipe", "--cpu-level", "host", "--allow-pull", "pin"},
+		{"--pipe", "--cpu-level", "x86-64-v2"},
+		{"--listen", "0", "--cpu-level", "x86-64-v2", "--allow-pull", "pin"},
 		{"--pipe", "--forward", "pin", "0:80", "--allow-pull", "pin"},
 		{"--pipe", "--forward", "pin", "18080:65536", "--allow-pull", "pin"},
 		{"--pipe", "--forward", "pin", "18080:80"},

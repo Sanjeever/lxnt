@@ -174,6 +174,26 @@ func TestVirtualCPUVendor(t *testing.T) {
 	}
 }
 
+func TestCPUIDX86V2(t *testing.T) {
+	b := code{0x0f, 0xa2}
+	for _, tc := range []struct{ leaf, a, c, d uint64 }{
+		{1, 0x600, 0x982201, 0x07808101},
+		{7, 0x600, 0x982201, 0x07808101},
+		{0x80000000, 0x80000001, 0, 0},
+		{0x80000001, 0, 1, 1 << 29},
+	} {
+		parent := New(b, 0, 0, 1)
+		parent.IntelVendor, parent.X86V2 = true, true
+		child := parent.Fork(b)
+		child.Replace(b, 0, 0)
+		child.Regs = Registers{RAX: tc.leaf, RCX: 42, RBX: 99}
+		want := Registers{RAX: tc.a, RCX: tc.c, RDX: tc.d}
+		if err := child.Run(); !errors.Is(err, ErrLimit) || child.Regs != want {
+			t.Errorf("v2 leaf %#x after fork and exec: %x, %v", tc.leaf, child.Regs, err)
+		}
+	}
+}
+
 func TestBitScanWithoutBMI1(t *testing.T) {
 	for _, tc := range []struct {
 		src, want uint64

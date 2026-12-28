@@ -40,6 +40,7 @@ type Memory interface {
 
 type CPU struct {
 	IntelVendor bool   // 通过 CPUID 报告虚拟 Intel 厂商，特性位仍来自解释器
+	X86V2       bool   // 通过 CPUID 启用 x86-64-v2 指令族分派
 	fpCondition uint16 // x87 状态字的条件位 C0、C1、C2、C3
 
 	Regs     Registers
@@ -71,7 +72,7 @@ func New(mem Memory, entry, stack, limit uint64) *CPU {
 
 // Replace 清空旧映像的寄存器和标志，沿用进程树共享的指令预算。
 func (c *CPU) Replace(mem Memory, entry, stack uint64) {
-	*c = CPU{IntelVendor: c.IntelVendor, mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started, decoder: c.decoder}
+	*c = CPU{IntelVendor: c.IntelVendor, X86V2: c.X86V2, mem: mem, IP: entry, Regs: Registers{RSP: stack}, flags: 0x202, control: 0x37f, left: c.left, started: c.started, decoder: c.decoder}
 }
 
 // Fork 复制暂停点的寄存器和标志。父子交替执行，共用剩余指令预算。
@@ -553,11 +554,17 @@ func (c *CPU) cpuid() {
 		eax = 0x80000001
 	case 0x80000001:
 		edx = 1 << 29 // Long mode
+		if c.X86V2 {
+			ecx = 1 // LAHF/SAHF in long mode
+		}
 	default:
 		// 叶 1 和超出范围的查询均返回最高基本叶。
 		eax = 6 << 8
 		// x86-64 基线指令族。具体操作数和浮点控制模式仍由解释器逐条检查。
 		edx = 1<<0 | 1<<8 | 1<<15 | 1<<23 | 1<<24 | 1<<25 | 1<<26 // FPU、CX8、CMOV、MMX、FXSR、SSE、SSE2
+		if c.X86V2 {
+			ecx = 1<<0 | 1<<9 | 1<<13 | 1<<19 | 1<<20 | 1<<23 // SSE3、SSSE3、CX16、SSE4.1、SSE4.2、POPCNT
+		}
 	}
 	c.Regs[RAX], c.Regs[RBX], c.Regs[RCX], c.Regs[RDX] = uint64(eax), uint64(ebx), uint64(ecx), uint64(edx)
 }

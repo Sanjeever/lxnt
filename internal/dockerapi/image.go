@@ -28,6 +28,7 @@ type PullOptions struct {
 	DynamicMiB   int             // 每个来宾地址空间的动态内存预算
 	Forks        int32           // 每次执行的累计 fork 上限
 	IntelVendor  bool            // 以 Intel 厂商标识运行拉取的镜像
+	X86V2        bool            // 向拉取的镜像报告 x86-64-v2 特性位
 	Forward      LoopbackForward // 管道启动者为一个已授权镜像预设的回环入口
 	LargeImages  bool            // 授权该管道为每个镜像使用更大的字节和条目预算
 	AllowEnv     []string        // 客户端可向来宾环境添加的变量名
@@ -78,6 +79,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.volumeItems = opts.VolumeItems
 		s.volumeCount = opts.VolumeCount
 		s.intelVendor = opts.IntelVendor
+		s.x86V2 = opts.X86V2
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {
 			h, err := oci.ParseHubImage(ref)

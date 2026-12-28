@@ -27,6 +27,7 @@ type Options struct {
 	DynamicMiB          int                      // 单个来宾地址空间的堆和映射预算
 	Forks               int32                    // 每次执行的累计 fork 上限，零使用默认值
 	IntelVendor         bool                     // 选择 Intel 厂商标识，独立于宿主 CPU
+	X86V2               bool                     // 让来宾按 x86-64-v2 选择指令
 	ShmSize             int                      // 来宾 /dev/shm 的独立字节预算
 	Endpoint            *linux.Endpoint          // 私有网络接口
 	Instructions        uint64                   // 整棵来宾进程树共享的指令预算
@@ -131,6 +132,7 @@ func (o *Options) start(img *loader.Image, argv, env []string, files []linux.Fil
 	}
 	c := cpu.New(m, img.Start, m.StackPointer, limit)
 	c.IntelVendor = o.IntelVendor
+	c.X86V2 = o.X86V2
 	task := linux.NewTaskAs(m, stdout, stderr, user)
 	if o.Forks != 0 {
 		if err := task.SetForkBudget(o.Forks); err != nil {

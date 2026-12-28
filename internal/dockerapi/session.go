@@ -25,6 +25,7 @@ type session struct {
 	writableMiB  int                        // 管道启动者设置的可写文件预算
 	forks        int32                      // 启动者授权的累计 fork 上限
 	intelVendor  bool                       // 由管道启动者选择的虚拟 CPU 厂商
+	x86V2        bool                       // 由管道启动者选择的 x86-64-v2 特性位
 	forward      LoopbackForward            // 私有网络的固定宿主入口，零值禁止转发
 	allowEnv     map[string]bool            // 会话允许客户端添加的来宾变量名
 	instructions uint64                     // 启动者授权的容器指令上限
@@ -334,6 +335,7 @@ func (s *session) startContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	resources := c.resources
 	resources.IntelVendor = s.intelVendor
+	resources.X86V2 = s.x86V2
 	resources.Forks = s.forks
 	resources.DynamicMiB = s.dynamicMiB
 	resources.WritableMiB = s.writableMiB
