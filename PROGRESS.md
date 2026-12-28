@@ -6,6 +6,12 @@
 
 ## Resume here
 
+The latest batch adds mkdirat, descriptor-based mode and ownership changes, utimensat and larger opt-in volume budgets. Local Windows amd64 verification passed with `$env:GOFLAGS='-p=1'` and `.\verify.ps1 -Full`. At handoff, check the push jobs for this revision, including the Linux and Windows directory-fd, fd-owner and file-time probes. Then dispatch `gh workflow run wordpress-mysql.yml --ref main`. The full application comparison is manual and has not run on this batch. Check the first remaining tar diagnostic, including whether the volume root itself needs metadata updates. The MySQL glibc check remains open.
+
+At `aa184d5`, [Linux and Windows](https://github.com/Sanjeever/lxnt/actions/runs/52269497638) matched on the scalar, packed-lane and PCMPISTRI probes. [WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52269499600/job/161643128774) progressed past PCMPGTW into tar extraction. Local Windows replay traced ENOSYS on mkdirat for `./wp-admin`, utimensat on fd 3, fchown to 33:33 and fchmod to 0644. MySQL still requires x86-64-v2.
+
+The WordPress source layer `sha256:f37939a8c4abed368841b9676db5e59dba7914ebae987ae73eae61ba2c8e7dbb` contains 4705 entries under `usr/src/wordpress` with 137,469,036 regular file bytes. The Windows comparison now requests 5120 volume entries and 144 MiB of writable storage per container. Restore `--volume-entries 1024 --writable-mib 48` in their original argument positions to compare the previous limits. The default budgets remain 256 entries and 16 MiB.
+
 At `5c8cac1`, [Windows](https://github.com/Sanjeever/lxnt/actions/runs/52265912280/job/161631328026) created both named volumes and started both containers with the original configuration. The pipe owner explicitly allowed the eight environment names and two volumes. MySQL stopped on an ELF magic check because its `/usr/bin/env` is itself a script. WordPress reached the initial copy, then child 6 stopped on a full pipe.
 
 At `d699d93`, [nested interpreters](https://github.com/Sanjeever/lxnt/actions/runs/52267074979) let MySQL reach glibc. It exited 127 with [`Fatal glibc error: CPU does not support x86-64-v2`](https://github.com/Sanjeever/lxnt/actions/runs/52267076151). At `e6129fd`, [blocking writes](https://github.com/Sanjeever/lxnt/actions/runs/52268222028) let [WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52268223533) progress to child 7 at `0x55550002248c: PCMPGTW X5, X3`. Neither service reached readiness.

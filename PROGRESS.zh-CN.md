@@ -6,6 +6,12 @@
 
 ## 从这里接续
 
+最新一批改动支持 mkdirat、通过描述符修改权限和归属、utimensat，并提高可显式授权的卷预算。Windows amd64 本机在 `$env:GOFLAGS='-p=1'` 下执行 `.\verify.ps1 -Full` 通过。接续时先检查本次推送的 CI，核对 Linux 和 Windows 的 directory-fd、fd-owner、file-time 探针。再执行 `gh workflow run wordpress-mysql.yml --ref main`。完整应用对照需要手动触发，这批改动尚未运行。检查 tar 首个剩余错误，确认是否还需更新卷根目录自身的元数据。MySQL 的 glibc 检查仍待解决。
+
+在 `aa184d5` 上，[Linux 和 Windows](https://github.com/Sanjeever/lxnt/actions/runs/52269497638) 的标量、向量和 PCMPISTRI 探针输出一致。[WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52269499600/job/161643128774) 越过 PCMPGTW 进入 tar 解包。本机 Windows 重放记录到以下调用返回 ENOSYS，包括为 `./wp-admin` 调用 mkdirat、对描述符 3 调用 utimensat、用 fchown 设置 33:33 和用 fchmod 设置 0644。MySQL 仍要求 x86-64-v2。
+
+WordPress 镜像层 `sha256:f37939a8c4abed368841b9676db5e59dba7914ebae987ae73eae61ba2c8e7dbb` 的 `usr/src/wordpress` 下有 4705 项，普通文件共 137,469,036 字节。Windows 对照现为每个卷申请 5120 项，为每个容器申请 144 MiB 可写空间。在原参数位置改回 `--volume-entries 1024` 和 `--writable-mib 48` 即可对照先前限制。默认预算仍为 256 项和 16 MiB。
+
 在 `5c8cac1` 上，[Windows](https://github.com/Sanjeever/lxnt/actions/runs/52265912280/job/161631328026) 创建了两个命名卷并按原配置启动两个容器。管道启动者显式授权八个环境变量名和两个卷。MySQL 的 `/usr/bin/env` 本身也是脚本，启动时未通过 ELF 文件头检查。WordPress 进入初始化复制阶段，子进程 6 写满管道后停止。
 
 在 `d699d93` 上，支持[嵌套解释器](https://github.com/Sanjeever/lxnt/actions/runs/52267074979)后 MySQL 进入 glibc，报告 [`Fatal glibc error: CPU does not support x86-64-v2`](https://github.com/Sanjeever/lxnt/actions/runs/52267076151) 并以 127 退出。在 `e6129fd` 上，支持[阻塞写入](https://github.com/Sanjeever/lxnt/actions/runs/52268222028)后，[WordPress](https://github.com/Sanjeever/lxnt/actions/runs/52268223533) 推进到子进程 7 的 `0x55550002248c: PCMPGTW X5, X3`。两个服务都未就绪。

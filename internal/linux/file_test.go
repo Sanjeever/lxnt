@@ -339,6 +339,35 @@ func TestGuestMkdir(t *testing.T) {
 	check("full", enospc)
 }
 
+func TestMkdirAt(t *testing.T) {
+	mem := make(data, 128)
+	copy(mem, "store\x00")
+	task := NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles([]File{{Name: "store", Directory: true, Mode: 02777, Owner: &Owner{GID: 42}}})
+	if task.open(0, 0, 0) != 3 {
+		t.Fatal("open directory")
+	}
+	check := func(fd int32, path string, want int64) {
+		t.Helper()
+		copy(mem, path+"\x00")
+		r := cpu.Registers{cpu.RAX: 258, cpu.RDI: uint64(fd), cpu.RSI: 0, cpu.RDX: 0777}
+		if _, exit, err := task.Handle(&r); err != nil || exit || int64(r[cpu.RAX]) != want {
+			t.Fatalf("mkdirat(%d, %q): %d, %v", fd, path, int64(r[cpu.RAX]), err)
+		}
+	}
+	check(-1, "absent", ebadf)
+	check(1, "file", enotdir)
+	check(3, "", enoent)
+	check(3, "nested/", 0)
+	check(atFDCWD, "store/nested", eexist)
+	check(-1, "/store/absolute", 0)
+	if len(task.Files) != 3 || task.Files[1].Name != "store/nested" || task.Files[1].Mode != 02755 || task.Files[1].Owner.GID != 42 {
+		t.Fatal("wrong parent, mask or inherited group")
+	}
+	task.Files[0].Mode = 0700
+	check(3, "denied", eacces)
+}
+
 func TestPositionedWriteVectors(t *testing.T) {
 	mem := make(data, 64)
 	copy(mem[48:], "abcd\x00")
@@ -564,7 +593,7 @@ func TestWritableFileBudget(t *testing.T) {
 	if task.open(0, 0x42, 0600) != 3 || task.fallocate(3, 0, 0, MaxWritten+1) != enospc {
 		t.Fatal("default quota")
 	}
-	if task.SetWritableMiB(49) == nil || task.SetWritableMiB(-1) == nil || task.SetWritableMiB(17) != nil {
+	if task.SetWritableMiB(145) == nil || task.SetWritableMiB(-1) == nil || task.SetWritableMiB(17) != nil {
 		t.Fatal("budget range")
 	}
 	if task.fallocate(3, 0, 0, 17<<20) != 0 || task.pwrite(3, 0, 1, 17<<20) != enospc ||
@@ -573,7 +602,10 @@ func TestWritableFileBudget(t *testing.T) {
 	}
 	if task.SetWritableMiB(48) != nil || task.pwrite(3, 0, 2, 48<<20-1) != 1 ||
 		task.written != 48<<20 || task.pwrite(3, 0, 1, 48<<20) != enospc {
-		t.Fatal("short write at maximum writable budget")
+		t.Fatal("short write at 48 MiB")
+	}
+	if task.SetWritableMiB(144) != nil || task.writeLimit != 144<<20 || task.fallocate(3, 0, 0, 144<<20+1) != enospc {
+		t.Fatal("maximum writable budget")
 	}
 }
 
@@ -746,7 +778,7 @@ func TestMountedVolumeDirectories(t *testing.T) {
 	if task.mkdir(19, 0700) != enospc || task.open(19, 0x42, 0600) != enospc {
 		t.Fatal("nested entries exceeded volume limit")
 	}
-	if task.SetVolumeEntries(1025) == nil || task.SetVolumeEntries(257) != nil || task.open(19, 0x42, 0600) < 0 {
+	if task.SetVolumeEntries(5121) == nil || task.SetVolumeEntries(5120) != nil || task.SetVolumeEntries(257) != nil || task.open(19, 0x42, 0600) < 0 {
 		t.Fatal("explicit entry budget")
 	}
 	copy(mem, "vol/new\x00")

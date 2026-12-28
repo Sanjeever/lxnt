@@ -2,6 +2,7 @@
 path: .asciz "subdir"
 nested: .asciz "subdir/nested"
 child: .asciz "nested"
+created: .asciz "created/"
 .bss
 info: .skip 144
 .text
@@ -34,6 +35,24 @@ _start:
     jne fail
     # 当前目录还没有切换，子项只能通过刚打开的目录描述符找到。
     mov %edi, %ebx
+    mov $258, %eax
+    lea created(%rip), %rsi
+    mov $0700, %edx
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $258, %eax
+    syscall
+    cmp $-17, %rax
+    jne fail
+    mov $262, %eax
+    lea info(%rip), %rdx
+    xor %r10d, %r10d
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $040700, 24(%rdx)
+    jne fail
     mov $257, %eax
     lea child(%rip), %rsi
     mov $0xb0900, %edx

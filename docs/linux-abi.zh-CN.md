@@ -80,11 +80,13 @@
 | `getcwd` | 79 | 返回解析链接后的来宾工作目录和末尾的 NUL。缓冲区过短时返回 ERANGE。 |
 | `chdir`、[`fchdir`](https://man7.org/linux/man-pages/man2/chdir.2.html) | 80、81 | 按路径或已打开的目录描述符进入有搜索权限的来宾目录。子进程在 fork 时继承工作目录，exec 后保留。 |
 | [`rename`](https://man7.org/linux/man-pages/man2/rename.2.html) | 82 | 重命名或替换来宾创建的普通文件，要求源目录和目标目录均可写。已打开的描述符继续访问被替换文件，直到最后一次关闭。禁止改名或替换导入文件和绑定挂载。 |
-| [`mkdir`](https://man7.org/linux/man-pages/man2/mkdir.2.html) | 83 | 在来宾内创建目录，应用 umask 0022。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
+| [`mkdir`、`mkdirat`](../test/reference/probes/directory-fd.s) | 83、258 | 在来宾内创建目录，应用 umask 0022。相对路径可从目录描述符开始解析。父目录带 setgid 位时继承其组和 setgid 位。镜像声明的卷支持嵌套目录，挂载到来宾根目录的卷仍限直属文件。 |
 | [`unlink`](../test/reference/probes/lockfile.s) | 87 | 删除来宾创建的普通文件。O_CREAT 配合 O_EXCL 可立即复用文件名。已打开的描述符保留原文件及其占用的存储配额，直到最后一次关闭。 |
 | `readlink` | 89 | 读取来宾符号链接保存的目标，按缓冲区字节数截断，不附加终止符。非链接返回 EINVAL。 |
 | [`chmod`](../test/reference/probes/directory-mode.s) | 90 | 来宾 root 或属主可修改来宾创建的目录和普通文件权限。普通文件权限限于 0755 的子集，仍禁止执行。 |
 | [`chown`](https://man7.org/linux/man-pages/man2/chown.2.html) | 92 | 修改来宾创建的目录的归属。来宾 UID 0 可指定新所有者。编号为 -1 时保留该字段。镜像和挂载元数据保持只读。 |
+| [`fchmod`、`fchown`](../test/reference/probes/fd-owner.s) | 91、93 | 通过描述符修改来宾创建的文件或目录的权限和归属。删除文件名后，已打开的文件仍可访问。修改权限不会授予执行资格。 |
+| [`utimensat`](../test/reference/probes/file-time.s) | 280 | 通过路径或描述符设置来宾文件和目录的访问时间、修改时间。支持 UTIME_NOW 和 UTIME_OMIT。卷归档保留显式设置的纳秒级时间戳。 |
 | [`getrlimit`、`setrlimit`、`prlimit64`](https://man7.org/linux/man-pages/man2/getrlimit.2.html) | 97、160、302 | 查询或更改当前进程的 RLIMIT_NOFILE。软硬上限初始值均为 1024。提高硬上限返回 EPERM。fork 时继承独立副本。 |
 | `getuid`、`getgid`、`geteuid`、`getegid` | 102、104、107、108 | 来宾 UID 和 GID 默认为 1000。使用 `run --image-user` 时，空用户、`0` 或 `0:0` 对应 0:0，真实、有效和保存的身份相同。 |
 | `setuid`、`setgid` | 105、106 | UID 0 的来宾线程可修改自己的身份，放弃 UID 0 后无法恢复。其他用户可保留当前身份。无效编号返回 EINVAL。 |

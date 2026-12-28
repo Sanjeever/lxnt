@@ -1,6 +1,7 @@
 package linux
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
@@ -13,12 +14,12 @@ type ReadOnlyFile interface {
 }
 
 const MaxWritten = 16 << 20
-const MaxWritableMiB = 48
+const MaxWritableMiB = 144
 const MaxShmSize = 128 << 20
 const MaxFiles = 4096
 const MaxLargeFiles = 28672
 const DefaultVolumeEntries = 256
-const MaxVolumeEntries = 1024
+const MaxVolumeEntries = 5120
 
 // 只有显式授权的大镜像才能导入超过默认上限的文件表。挂载和来宾创建不能跨越这个边界。
 func FileLimit(files []File) int {
@@ -111,15 +112,19 @@ func (t *Task) freeNode() uint16 {
 }
 
 func (t *Task) mkdir(addr uint64, mode uint32) int64 {
+	return t.mkdirAt(atFDCWD, addr, mode)
+}
+
+func (t *Task) mkdirAt(dirfd int32, addr uint64, mode uint32) int64 {
 	raw, errno := t.pathname(addr)
 	if errno != 0 {
 		return errno
 	}
-	path := strings.TrimRight(string(raw), "/")
-	if path == "" {
+	path := bytes.TrimRight(raw, "/")
+	if len(path) == 0 {
 		return eexist
 	}
-	_, name, errno := t.Identity().resolve(t.Files, t.CWD.node, path, false)
+	_, name, errno := t.resolveAt(dirfd, path, false)
 	if errno == 0 {
 		return eexist
 	}
