@@ -18,6 +18,7 @@ _start:
     cmp $0x07808101, %edx
     jne fail
     lea result(%rip), %rsi
+    prefetchnta 0x1c0(%rsi)
     mov $7, %eax
     xor %edx, %edx
     mov $11, %ebx

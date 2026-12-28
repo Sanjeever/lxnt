@@ -53,7 +53,7 @@ LEA 也支持地址长度前缀。基址、变址乘以比例因子和位移相�
 
 PostgreSQL 镜像中的动态加载器使用 [MOVLPD](https://www.felixcloutier.com/x86/movlpd) 和 [MOVHPD](https://www.felixcloutier.com/x86/movhpd)。解释器在内存与 XMM 寄存器指定的半部之间传送 8 字节，加载时保留另一半。PSUBB 逐字节独立相减，结果按 8 位回绕。
 
-Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带 LOCK 的内存算术、STD、CLD 和 REP MOVSD。串操作遵循方向标志。PREFETCHT0 作为预取提示处理。XMM 支持 MOVHPS、MOVAPD、MOVSD、SHUFPD、XORPD、PADDQ、PCMPEQD、PCMPGTD、CVTSI2SD 和 DIVSD。标量双精度运算使用默认舍入方式，尚不支持 MXCSR 控制和异常报告。
+Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带 LOCK 的内存算术、STD、CLD 和 REP MOVSD。串操作遵循方向标志。PREFETCHT0 和 PREFETCHNTA 作为预取提示处理。XMM 支持 MOVHPS、MOVAPD、MOVSD、SHUFPD、XORPD、PADDQ、PCMPEQD、PCMPGTD、CVTSI2SD 和 DIVSD。标量双精度运算使用默认舍入方式，尚不支持 MXCSR 控制和异常报告。
 
 Redis 镜像中 `gosu` 的 Go 运行时使用 MOVSS、UCOMISS 和内存 LOCK AND。传统编码的 MOVSS 在寄存器之间传送时保留目标高 96 位，从内存加载时将其清零。UCOMISS 与 UCOMISD 使用相同的比较结果标志。
 

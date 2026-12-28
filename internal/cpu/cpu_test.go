@@ -262,6 +262,15 @@ func TestCRC32(t *testing.T) {
 	}
 }
 
+func TestPrefetchNTA(t *testing.T) {
+	c := New(code{0x0f, 0x18, 0x86, 0xc0, 1, 0, 0}, 0, 0, 1)
+	c.Regs[RSI], c.flags = 0x400000, 0xad7
+	before := c.Regs
+	if err := c.Run(); !errors.Is(err, ErrLimit) || c.IP != 7 || c.Regs != before || c.flags != 0xad7 {
+		t.Fatalf("prefetchnta at unmapped address: ip=%#x flags=%#x %v", c.IP, c.flags, err)
+	}
+}
+
 func TestEndbr64(t *testing.T) {
 	b := code{0xf3, 0x0f, 0x1e, 0xfa, 0x0f, 5}
 	c := New(b, 0, 64, 2)

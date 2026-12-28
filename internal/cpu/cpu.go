@@ -274,7 +274,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if inst.Op != x86asm.FNSTCW && inst.Op != x86asm.FLDCW && inst.Op != x86asm.FNSTSW {
 				c.recordFloat(inst, next)
 			}
-		case x86asm.PREFETCHT0:
+		case x86asm.PREFETCHT0, x86asm.PREFETCHNTA:
 			// 缓存预取提示没有架构可见的读操作。
 		case x86asm.PCMPISTRI:
 			if err := c.pcmpistri(inst, next); err != nil {
