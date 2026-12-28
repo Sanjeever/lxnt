@@ -11,7 +11,7 @@ import (
 )
 
 const maxForks = 16
-const MaxForkBudget = 80
+const MaxForkBudget = 96
 
 const cloneVMVfork = 0x100 | 0x4000 // CLONE_VM | CLONE_VFORK
 

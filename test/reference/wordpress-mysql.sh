@@ -23,7 +23,7 @@ case "$1" in
     export DOCKER_CONFIG="$(cygpath -aw "$out/config")"
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
-    "$LXNT_CLI" api --pipe --instructions 12000000000 --forks 80 --threads 40 --dynamic-mib 528 --writable-mib 192 --cpu-vendor intel --cpu-level x86-64-v2 \
+    "$LXNT_CLI" api --pipe --instructions 12000000000 --forks 96 --threads 40 --dynamic-mib 528 --writable-mib 192 --cpu-vendor intel --cpu-level x86-64-v2 \
       --large-images --allow-image-search --allow-env MYSQL_DATABASE --allow-env MYSQL_USER --allow-env MYSQL_PASSWORD --allow-env MYSQL_RANDOM_ROOT_PASSWORD \
       --allow-env WORDPRESS_DB_HOST --allow-env WORDPRESS_DB_USER --allow-env WORDPRESS_DB_PASSWORD --allow-env WORDPRESS_DB_NAME \
       --forward "$wordpress" 8080:80 --volume-root "$out/volumes" --volume-count 2 --volume-entries 5120 \

@@ -22,8 +22,8 @@ func TestPipePullOptions(t *testing.T) {
 	if !valid || extended.pull.Instructions != 2_400_000_000 || extended.pull.DynamicMiB != 224 || extended.pull.Forks != 48 {
 		t.Fatal("explicit image limits")
 	}
-	maximum, valid := parseAPI([]string{"--pipe", "--instructions", "12000000000", "--forks", "80", "--threads", "40", "--dynamic-mib", "528", "--allow-pull", "pin"})
-	if !valid || maximum.pull.Instructions != 12_000_000_000 || maximum.pull.Forks != 80 || maximum.pull.Threads != 40 || maximum.pull.DynamicMiB != 528 {
+	maximum, valid := parseAPI([]string{"--pipe", "--instructions", "12000000000", "--forks", "96", "--threads", "40", "--dynamic-mib", "528", "--allow-pull", "pin"})
+	if !valid || maximum.pull.Instructions != 12_000_000_000 || maximum.pull.Forks != 96 || maximum.pull.Threads != 40 || maximum.pull.DynamicMiB != 528 {
 		t.Fatal("maximum image limits")
 	}
 	args := []string{"--pipe", "--instructions", "100000000", "--volume-root", "volumes", "--allow-bind", "page", "/index.html", "--allow-pull", "pin"}
@@ -85,7 +85,7 @@ func TestPipePullOptions(t *testing.T) {
 		{"--pipe", "--volume-root", "vol", "--volume-entries", "5121", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "529", "--allow-pull", "pin"},
 		{"--pipe", "--dynamic-mib", "192"},
-		{"--pipe", "--forks", "81", "--allow-pull", "pin"},
+		{"--pipe", "--forks", "97", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "0", "--allow-pull", "pin"},
 		{"--pipe", "--forks", "32"},
 		{"--pipe", "--threads", "0", "--allow-pull", "pin"},

@@ -275,7 +275,7 @@ func TestForkAndWait(t *testing.T) {
 }
 
 func TestForkBudgetAndLiveLimit(t *testing.T) {
-	for _, budget := range []int32{64, 80} {
+	for _, budget := range []int32{64, 80, 96} {
 		checkForkBudget(t, budget)
 	}
 }
@@ -283,7 +283,7 @@ func TestForkBudgetAndLiveLimit(t *testing.T) {
 func checkForkBudget(t *testing.T, budget int32) {
 	t.Helper()
 	root := NewTask(make(data, 8), io.Discard, io.Discard)
-	if root.SetForkBudget(81) == nil || root.SetForkBudget(0) == nil || root.SetForkBudget(budget) != nil {
+	if root.SetForkBudget(97) == nil || root.SetForkBudget(0) == nil || root.SetForkBudget(budget) != nil {
 		t.Fatalf("fork budget %d", budget)
 	}
 	var children []*Task
