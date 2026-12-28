@@ -24,6 +24,43 @@ func TestPackedSignedWordCompare(t *testing.T) {
 	}
 }
 
+func TestInsertQuadword(t *testing.T) {
+	const source = 0xfedcba9876543210
+	for _, imm := range []byte{0, 1, 0xfe, 0xff} {
+		c := New(code{0x66, 0x48, 0x0f, 0x3a, 0x22, 0xd8, imm, 0x0f, 5}, 0, 0, 2)
+		c.Regs[RAX], c.flags = source, 0x247
+		copy(c.xmm[3][:], "abcdefghijklmnop")
+		want := c.xmm[3]
+		if imm == 0 || imm == 0xfe {
+			binary.LittleEndian.PutUint64(want[:8], source)
+		} else {
+			binary.LittleEndian.PutUint64(want[8:], source)
+		}
+		if err := c.Run(); err != nil || c.xmm[3] != want || c.Regs[RAX] != source || c.flags != 0x247 {
+			t.Errorf("pinsrq %#x: xmm3=%x rax=%x flags=%#x err=%v", imm, c.xmm[3], c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
+func TestInsertQuadwordMemory(t *testing.T) {
+	mem := make(code, 25)
+	copy(mem, code{0x66, 0x4c, 0x0f, 0x3a, 0x22, 0x3f, 0xfe, 0x0f, 5}) // pinsrq xmm15,[rdi],0xfe
+	copy(mem[17:], "abcdefgh")
+	for _, addr := range []uint64{17, 18} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI], c.flags = addr, 0x247
+		copy(c.xmm[15][:], "0123456789ABCDEF")
+		err := c.Run()
+		if addr == 17 {
+			if err != nil || string(c.xmm[15][:]) != "abcdefgh89ABCDEF" || c.flags != 0x247 {
+				t.Errorf("pinsrq: xmm15=%x flags=%#x err=%v", c.xmm[15], c.flags, err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[15][:]) != "0123456789ABCDEF" || c.flags != 0x247 {
+			t.Errorf("short pinsrq: ip=%#x xmm15=%x flags=%#x err=%v", c.IP, c.xmm[15], c.flags, err)
+		}
+	}
+}
+
 func TestPackedSignedDwordMaximum(t *testing.T) {
 	c := New(code{0x66, 0x0f, 0x38, 0x3d, 0xc1, 0x0f, 5}, 0, 0, 2)
 	c.flags = 0xad7

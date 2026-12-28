@@ -26,7 +26,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 			return unsupported(c.IP, inst)
 		}
 		width = 8
-	case x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
+	case x86asm.PINSRQ, x86asm.MOVQ, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM, x86asm.DIVSD, x86asm.ADDSD, x86asm.SUBSD, x86asm.MULSD, x86asm.MINSD, x86asm.MAXSD, x86asm.SQRTSD,
 		x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.CVTTSD2SI, x86asm.CVTSD2SS, x86asm.UCOMISD, x86asm.COMISD:
 		width = 8
 	}
@@ -99,6 +99,9 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		case x86asm.PINSRW:
 			offset := 2 * int(inst.Args[2].(x86asm.Imm)&7)
 			copy(reg[offset:], value[:2])
+		case x86asm.PINSRQ:
+			offset := 8 * int(inst.Args[2].(x86asm.Imm)&1)
+			copy(reg[offset:], value[:8])
 		case x86asm.CVTTPS2DQ:
 			for i := 0; i < 16; i += 4 {
 				v := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))
