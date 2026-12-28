@@ -8,6 +8,8 @@
 
 - 单线程客户端可在 `read` 或 `recvfrom` 中等待同一来宾进程树内的 Unix 域流对端发送数据或关闭。
 
+- 支持在 Unix 域流上使用 MSG_DONTWAIT 进行单次非阻塞 `sendto` 或 `recvfrom`。
+
 - 支持用 `clock_gettime` 读取线程虚拟 CPU 时间，用 `times` 读取进程和已回收子进程的 CPU 时间。解释器每个计费步累计一纳秒来宾用户时间。
 
 - 支持超时指针为空的 `rt_sigtimedwait`，可以等待发往进程或指定来宾线程的信号。

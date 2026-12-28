@@ -266,8 +266,15 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 			complete(r, enotsock)
 			return 0, false, nil
 		}
-		if uint32(c.args[3]) != 0 || c.args[4] != 0 {
+		flags := uint32(c.args[3])
+		s := t.fds[uint32(c.args[0])].stream
+		if c.args[4] != 0 || flags != 0 && (flags != msgDontWait || s.unix == nil) {
 			complete(r, enosys)
+			break
+		}
+		// 单次非阻塞读取不改变共享文件状态。已有数据、复位和 EOF 仍由 read 处理。
+		if p := s.rx; flags == msgDontWait && c.args[2] != 0 && p != nil && p.data.Len() == 0 && p.writers != 0 {
+			complete(r, eagain)
 			break
 		}
 		fallthrough
@@ -1083,7 +1090,7 @@ func (t *Task) writeBuffers(fd uint32, vectors []buffer) (int64, error) {
 		if conn := t.fds[fd].stream.host; conn != nil {
 			dst = conn
 		} else {
-			return t.writeStream(t.fds[fd].openFile, vectors)
+			return t.writeStream(t.fds[fd].openFile, vectors, false)
 		}
 	case fileFD:
 		entry := t.fds[fd]

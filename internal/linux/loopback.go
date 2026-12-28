@@ -108,7 +108,7 @@ func (t *Task) accept(f *openFile, addr, length uint64, flags uint32) int64 {
 	return fd
 }
 
-func (t *Task) writeStream(f *openFile, vectors []buffer) (int64, error) {
+func (t *Task) writeStream(f *openFile, vectors []buffer, dontWait bool) (int64, error) {
 	p := f.stream.tx
 	if p == nil {
 		return enotconn, nil
@@ -126,7 +126,7 @@ func (t *Task) writeStream(f *openFile, vectors []buffer) (int64, error) {
 			if written != 0 {
 				break
 			}
-			if f.flags&sockNonblock != 0 {
+			if dontWait || f.flags&sockNonblock != 0 {
 				return eagain, nil
 			}
 			return 0, errors.New("guest socket write would block")

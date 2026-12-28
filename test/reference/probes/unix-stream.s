@@ -132,6 +132,16 @@ _start:
     syscall
     test %rax, %rax
     jne fail
+    mov $45, %eax
+    mov pair(%rip), %edi
+    lea peer(%rip), %rsi
+    mov $1, %edx
+    mov $0x40, %r10d
+    xor %r8d, %r8d
+    xor %r9d, %r9d
+    syscall
+    cmp $-11, %rax
+    jne fail
     mov $57, %eax
     syscall
     test %rax, %rax
@@ -139,11 +149,20 @@ _start:
     jz receive
     mov %eax, %ebx
     mov pair+4(%rip), %edi
-    mov $1, %eax
+    mov $44, %eax
     lea path(%rip), %rsi
     mov $1, %edx
+    mov $0x40, %r10d
+    xor %r8d, %r8d
+    xor %r9d, %r9d
     syscall
     cmp $1, %rax
+    jne fail
+    # MSG_DONTWAIT 不得改变共享的 O_NONBLOCK。
+    mov $72, %eax
+    mov $3, %esi
+    syscall
+    test $0x800, %eax
     jne fail
     mov $3, %eax
     syscall

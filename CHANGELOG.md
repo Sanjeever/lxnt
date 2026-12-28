@@ -8,6 +8,8 @@
 
 - Let single-threaded clients wait in `read` or `recvfrom` for a Unix stream peer in the same guest process tree.
 
+- Use MSG_DONTWAIT for a single Unix stream `sendto` or `recvfrom` call.
+
 - Read virtual thread CPU time with `clock_gettime` and process and reaped child CPU times with `times`. Each charged interpreter step counts as one nanosecond of guest user time.
 
 - Wait for a signal with `rt_sigtimedwait` using a null timeout, including signals directed at a specific guest thread.

@@ -18,6 +18,7 @@ const (
 	ipprotoUDP    = 17
 	sockNonblock  = nonblockFlag
 	sockCloexec   = cloexecFlag
+	msgDontWait   = 0x40
 	solSocket     = 1
 	soReuseAddr   = 2
 	soType        = 3
@@ -342,17 +343,27 @@ func (t *Task) sendto(fd uint32, args [6]uint64) (int64, error) {
 	s := t.fds[fd].stream
 	flags := uint32(args[3])
 	_, private := s.host.(*privateStream)
-	if args[4] != 0 || flags != 0 && (flags != msgNoSignal || s.unix == nil && !private) {
+	var allowed uint32
+	if s.unix != nil {
+		allowed = msgNoSignal | msgDontWait
+	} else if private {
+		allowed = msgNoSignal
+	}
+	if args[4] != 0 || flags&^allowed != 0 {
 		return enosys, nil
 	}
 	if s.tx == nil && s.host == nil {
 		return enotconn, nil
 	}
-	if p := s.tx; p != nil && (p.writers == 0 || p.readers == 0) && (flags == msgNoSignal || t.actions[sigPipe-1].handler == 1) {
+	noSignal := flags&msgNoSignal != 0 || t.actions[sigPipe-1].handler == 1
+	if p := s.tx; p != nil && (p.writers == 0 || p.readers == 0) && noSignal {
 		return epipe, nil
 	}
+	if flags&msgDontWait != 0 {
+		return t.writeStream(t.fds[fd].openFile, []buffer{{args[1], args[2]}}, true)
+	}
 	n, err := t.write(fd, args[1], args[2])
-	if private && (flags == msgNoSignal || t.actions[sigPipe-1].handler == 1) && errors.Is(err, io.ErrClosedPipe) {
+	if private && noSignal && errors.Is(err, io.ErrClosedPipe) {
 		return epipe, nil
 	}
 	return n, err

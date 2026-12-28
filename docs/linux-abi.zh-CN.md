@@ -61,8 +61,8 @@
 | `sendfile` | 40 | 从普通文件复制到输出流或已发布的连接。根据实际发送字节数更新指定的 64 位偏移，指针为空时更新共享游标。标准输入返回 EINVAL。 |
 | `socket` | 41 | 创建 IPv4 TCP 或 [Unix 域](https://man7.org/linux/man-pages/man7/unix.7.html)流套接字，支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC。私有网络启用授权转发后，AF_INET6 流可在转发端口的 `[::]` 上监听并接收 IPv4 映射连接。未绑定的 IPv6 数据报套接字支持地址和类型查询。尚不支持 IPv6 外连和 UDP 数据传输。未启用转发时 AF_INET6 返回 EAFNOSUPPORT。 |
 | `connect`、[`accept`、`accept4`](../test/reference/probes/accept-wait.s)、`listen` | 42、43、288、50 | 可连接本地监听端或同一私有网络内的通配地址监听端。每个方向缓冲 64 KiB。私有网络连接可立即完成。单线程进程可等待连接，包括经授权转发的连接。捕获信号时返回 EINTR，设置 SA_RESTART 时重启调用。非阻塞监听端在队列为空时返回 EAGAIN。尚不支持非阻塞回环连接。 |
-| `sendto` | 44 | 通过已连接的流发送数据，目标地址须为空，标志为 0。Unix 域流和私有网络流还支持 MSG_NOSIGNAL，对端关闭后发送返回 EPIPE，不投递信号。 |
-| [`recvfrom`](../test/reference/probes/unix-stream.s) | 45 | 标志为 0 且不请求源地址时接收流数据。单线程进程通过 read 或 recvfrom 阻塞读取 Unix 域流时，可等待同一来宾进程树内的对端发送数据或关闭。流仍打开且无数据时，非阻塞读取返回 EAGAIN。 |
+| `sendto` | 44 | 通过已连接的流发送数据，目标地址须为空。Unix 域流和私有网络流支持 MSG_NOSIGNAL，对端关闭后发送返回 EPIPE，不投递信号。Unix 域流还支持单独使用 MSG_DONTWAIT 或与 MSG_NOSIGNAL 组合，此时队列已满返回 EAGAIN。 |
+| [`recvfrom`](../test/reference/probes/unix-stream.s) | 45 | 不请求源地址时接收流数据。单线程进程通过 read 或 recvfrom 阻塞读取 Unix 域流时，可等待同一来宾进程树内的对端发送数据或关闭。Unix 域流上的 MSG_DONTWAIT 使单次收发采用非阻塞模式，保留描述符原有标志。流仍打开且无数据时，非阻塞读取返回 EAGAIN。 |
 | `shutdown` | 48 | SHUT_WR 让对端在读完缓冲区后收到 EOF。 |
 | `bind` | 49 | 在来宾内部绑定 127.0.0.1 端口。指定 0 时在 32768 至 60999 中选择空闲端口。显式发布的来宾端口也可绑定 0.0.0.0，宿主仍在回环地址监听。fork 和 dup 共享绑定，最后一次关闭时释放。[Unix 域流套接字](../test/reference/probes/unix-stream.s)使用来宾进程树共享的临时路径，路径保留到 unlink。尚不支持抽象地址和持久卷内路径。 |
 | `getsockname`、`getpeername` | 51、52 | 返回绑定地址。未绑定的 IPv4 流返回 0.0.0.0:0，未命名的 Unix 域流仅返回地址族。未连接时查询对端返回 ENOTCONN。 |

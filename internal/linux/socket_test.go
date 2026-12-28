@@ -60,6 +60,51 @@ func TestUnixSendto(t *testing.T) {
 	}
 }
 
+func TestUnixSendDontWait(t *testing.T) {
+	mem := make(data, pipeCapacity+1)
+	task := NewTask(mem, io.Discard, io.Discard)
+	if task.socketpair(afUnix, sockStream, 0, 0) != 0 || task.dup2(3, 5) != 5 {
+		t.Fatal("socketpair")
+	}
+	send := func(size, flags uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: sysSendto, cpu.RDI: 3, cpu.RDX: size, cpu.R10: flags}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != want || task.fcntl(5, 3, 0) != 2 {
+			t.Fatalf("send %d flags=%#x: %d %v", size, flags, int64(r[cpu.RAX]), err)
+		}
+	}
+	send(78, 0x40, 78)
+	send(pipeCapacity, 0x4040, pipeCapacity-78)
+	send(1, 0x40, eagain)
+	send(0, 0x40, 0)
+	if task.close(4) != 0 {
+		t.Fatal("close")
+	}
+	send(1, 0x4040, epipe)
+}
+
+func TestUnixReceiveDontWait(t *testing.T) {
+	parent, child, mem := unixReadPair(t, 0)
+	receive := func(count, addr uint64, want int64) {
+		t.Helper()
+		r := cpu.Registers{cpu.RAX: sysRecvfrom, cpu.RDI: 3, cpu.RSI: addr, cpu.RDX: count, cpu.R10: 0x40}
+		if _, _, err := child.Handle(&r); err != nil || int64(r[cpu.RAX]) != want || child.pipeRead != nil || parent.fcntl(3, 3, 0) != 2 {
+			t.Fatalf("recvfrom: %d %v, want %d", int64(r[cpu.RAX]), err, want)
+		}
+	}
+	receive(4, 0, eagain)
+	receive(0, 0, 0)
+	if n, err := parent.write(4, 8, 4); n != 4 || err != nil {
+		t.Fatal("write")
+	}
+	receive(4, 64, efault)
+	receive(4, 0, 4)
+	if string(mem[:4]) != "ping" || parent.close(4) != 0 {
+		t.Fatal("payload or close")
+	}
+	receive(4, 0, 0)
+}
+
 func TestStreamRecvfrom(t *testing.T) {
 	mem := make(data, 32)
 	task := NewTask(mem, io.Discard, io.Discard)
