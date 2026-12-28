@@ -278,6 +278,8 @@
 
 ### Changed
 
+- Volumes with more than 16 MiB of writable space compress files of at least 1 MiB on save. **Older builds cannot restore compressed entries.**
+
 - Volumes mounted with image ownership now retain changes to root permissions, ownership and timestamps. **Older builds cannot read the resulting v2 archives.** Existing v1 archives remain readable.
 
 - Guest `uname -r` now reports `3.2.0-lxnt` in place of `LXNT`. Loaders that parse the release as a number previously read zero.

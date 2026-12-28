@@ -83,6 +83,47 @@ func TestVolumeBudget(t *testing.T) {
 	}
 }
 
+func TestVolumeLargeFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 32, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []linux.File{
+		{Name: "first", Created: true, Mode: 0600, Data: make([]byte, 1<<20)},
+		{Name: "second", Created: true, Mode: 0640, Data: make([]byte, 3<<20)},
+		{Name: "small", Created: true, Mode: 0644, Data: []byte("data")},
+	}
+	files[0].Data[4096] = 42
+	files[1].Data[len(files[1].Data)-1] = 99
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "files.zip"))
+	if err != nil || info.Size() >= 1<<20 {
+		t.Fatalf("zero-filled pages were stored in full: %v %v", info, err)
+	}
+	if _, _, err := openVolume(dir, nil, "", 4, 0); err == nil {
+		t.Fatal("compressed files bypassed the expanded byte budget")
+	}
+	again, restored, err := openVolume(dir, nil, "", 32, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if len(restored) != len(files) {
+		t.Fatalf("restored %d entries", len(restored))
+	}
+	for i, f := range files {
+		if restored[i].Name != f.Name || restored[i].Mode != f.Mode || !bytes.Equal(f.Data, restored[i].Data) {
+			t.Fatalf("mismatched file %q", f.Name)
+		}
+	}
+}
+
 func TestVolume(t *testing.T) {
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "volume")

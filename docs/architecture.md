@@ -60,6 +60,8 @@ By default the declared mount point belongs to the starting guest user with mode
 
 The first root metadata update switches the archive comment from `lxnt-volume-v1` to `lxnt-volume-v2` followed by a newline and JSON metadata. The root uses its original mount point slot and consumes no child entry. The default private mount hides these settings and preserves them when saving children. LXNT reads both formats. Older builds cannot open v2 archives.
 
+With a writable budget above 16 MiB, LXNT uses fast ZIP Deflate for files of at least 1 MiB to reduce repeated writes of preallocated pages. Smaller files use Store. Both methods count the expanded file size against the budget. Older builds that require Store cannot restore compressed entries.
+
 In a pull session, the pipe owner can place `--volume-entries <count>` after `--volume-root <dir>` and the optional volume count to set a limit of 1–5120 entries. Directory creation, file creation and archive save and restore use the same limit. The default archive limit is 17 MiB. In a pull session it follows the [writable file budget](security.md#local-docker-api) plus 1 MiB.
 
 Guest exit or explicit [file or directory synchronization](linux-abi.md) commits pending changes across the volume. LXNT writes a new archive, flushes it with `File.Sync`, closes it and replaces the previous archive. Cancellation and runtime faults discard edits since the last commit. Power-loss recovery and concurrent sharing remain unverified.

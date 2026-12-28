@@ -2,6 +2,7 @@ package service
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -143,7 +144,8 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 			}
 			allowed = 0777 | os.ModeDir | os.ModeSticky | os.ModeSetgid
 		}
-		if !validVolumeName(name, v.target) || mode&^allowed != 0 || item.Method != zip.Store || item.UncompressedSize64 > remaining {
+		methodOK := item.Method == zip.Store || !dir && item.Method == zip.Deflate
+		if !validVolumeName(name, v.target) || mode&^allowed != 0 || !methodOK || item.UncompressedSize64 > remaining {
 			return nil, fmt.Errorf("invalid or conflicting volume file %q", name)
 		}
 		if v.target != "" {
@@ -251,6 +253,17 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 	remaining := v.limit
 	entries := 0
 	w := zip.NewWriter(dst)
+	// 同一归档按顺序写入条目，复用压缩器，避免每个大文件都分配工作区。
+	var compressor *flate.Writer
+	w.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		if compressor != nil {
+			compressor.Reset(out)
+			return compressor, nil
+		}
+		var err error
+		compressor, err = flate.NewWriter(out, flate.BestSpeed)
+		return compressor, err
+	})
 	comment := v.rootComment
 	if comment == "" {
 		comment = volumeFormat
@@ -293,6 +306,10 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		}
 		remaining -= len(f.Data)
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
+		// 大卷中的预分配文件含有大量零页。预算始终按未压缩的字节数计算。
+		if v.limit > linux.MaxWritten && len(f.Data) >= 1<<20 {
+			h.Method = zip.Deflate
+		}
 		mode := os.FileMode(f.Mode & 0777)
 		if f.Directory {
 			if v.target == "" || f.Owner == nil || len(f.Data) != 0 {
