@@ -19,7 +19,7 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		if width != 4 && width != 8 {
 			return unsupported(c.IP, inst)
 		}
-	case x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
+	case x86asm.PINSRD, x86asm.MOVD, x86asm.MOVSS, x86asm.UCOMISS, x86asm.COMISS, x86asm.DIVSS, x86asm.CVTSS2SD, x86asm.ADDSS, x86asm.SUBSS, x86asm.MULSS, x86asm.MINSS, x86asm.CVTTSS2SI, x86asm.CMPSS:
 		width = 4
 	case x86asm.MOVLPD, x86asm.MOVHPD:
 		if inst.MemBytes != 8 {
@@ -96,12 +96,10 @@ func (c *CPU) vector(inst x86asm.Inst, next uint64) error {
 		}
 		reg := &c.xmm[dst-x86asm.X0]
 		switch inst.Op {
-		case x86asm.PINSRW:
-			offset := 2 * int(inst.Args[2].(x86asm.Imm)&7)
-			copy(reg[offset:], value[:2])
-		case x86asm.PINSRQ:
-			offset := 8 * int(inst.Args[2].(x86asm.Imm)&1)
-			copy(reg[offset:], value[:8])
+		case x86asm.PINSRW, x86asm.PINSRD, x86asm.PINSRQ:
+			// 立即数选择元素，字节偏移在 16 字节的 XMM 寄存器内回绕。
+			offset := (int(inst.Args[2].(x86asm.Imm)) * width) & 15
+			copy(reg[offset:], value[:width])
 		case x86asm.CVTTPS2DQ:
 			for i := 0; i < 16; i += 4 {
 				v := math.Float32frombits(binary.LittleEndian.Uint32(value[i:]))

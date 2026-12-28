@@ -13,7 +13,7 @@
 
 ## 后端决策
 
-[MySQL 与 WordPress 对照](../test/reference/wordpress-mysql.sh)用到较新的指令集。解释器支持 [CMPXCHG16B、POPCNT、LAHF 和 SAHF](../test/reference/probes/v2-scalar.s)。[XMM 探针](../test/reference/probes/packed-lanes.s)覆盖 PCMPGTW、LDDQU、PALIGNR、PSHUFB、PMINUD、PMAXUD、PMAXSD、BLENDVPS、BLENDVPD、PTEST、PINSRQ 和 MOVDDUP。[PCMPISTRI 探针](../test/reference/probes/pcmpistri.s)对照 128 种控制设置下的字符串索引和标志位。这些探针验证具体指令，虚拟 CPU 默认仍报告基线特性。
+[MySQL 与 WordPress 对照](../test/reference/wordpress-mysql.sh)用到较新的指令集。解释器支持 [CMPXCHG16B、POPCNT、LAHF 和 SAHF](../test/reference/probes/v2-scalar.s)。[XMM 探针](../test/reference/probes/packed-lanes.s)覆盖 PCMPGTW、LDDQU、PALIGNR、PSHUFB、PMINUD、PMAXUD、PMAXSD、BLENDVPS、BLENDVPD、PTEST、PINSRD、PINSRQ 和 MOVDDUP。[PCMPISTRI 探针](../test/reference/probes/pcmpistri.s)对照 128 种控制设置下的字符串索引和标志位。这些探针验证具体指令，虚拟 CPU 默认仍报告基线特性。
 
 拉取会话可在可选的 `--cpu-vendor intel` 之后、`--large-images` 或 `--allow-pull` 之前指定 `--cpu-level x86-64-v2`。此选项增加 [glibc 检查的 v2 特性位](https://github.com/bminor/glibc/blob/glibc-2.34/sysdeps/x86/get-isa-level.h)，包括 SSE3、SSSE3、CMPXCHG16B、SSE4.1、SSE4.2、POPCNT 和长模式下的 LAHF/SAHF。会话内所有进程在 fork 和 exec 后沿用该设置。库可能选择新的执行路径。解释器支持其中部分指令，遇到未实现的形式仍会停机。
 

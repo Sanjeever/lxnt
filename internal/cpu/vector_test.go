@@ -72,6 +72,39 @@ func TestRoundScalarDoubleMemory(t *testing.T) {
 	}
 }
 
+func TestInsertDoubleword(t *testing.T) {
+	const source = 0x12345678fedcba98
+	for lane, imm := range []byte{0, 1, 0xfe, 0xff} {
+		c := New(code{0x66, 0x41, 0x0f, 0x3a, 0x22, 0xc5, imm, 0x0f, 5}, 0, 0, 2)
+		c.Regs[R13], c.flags = source, 0x247
+		copy(c.xmm[0][:], "abcdefghijklmnop")
+		want := c.xmm[0]
+		binary.LittleEndian.PutUint32(want[4*lane:], 0xfedcba98)
+		if err := c.Run(); err != nil || c.xmm[0] != want || c.Regs[R13] != source || c.flags != 0x247 {
+			t.Errorf("pinsrd %#x: xmm0=%x r13=%x flags=%#x err=%v", imm, c.xmm[0], c.Regs[R13], c.flags, err)
+		}
+	}
+}
+
+func TestInsertDoublewordMemory(t *testing.T) {
+	mem := make(code, 21)
+	copy(mem, code{0x66, 0x0f, 0x3a, 0x22, 0x07, 0xfe, 0x0f, 5}) // pinsrd xmm0,[rdi],0xfe
+	copy(mem[17:], "abcd")
+	for _, addr := range []uint64{17, 18} {
+		c := New(mem, 0, 0, 2)
+		c.Regs[RDI], c.flags = addr, 0x247
+		copy(c.xmm[0][:], "0123456789ABCDEF")
+		err := c.Run()
+		if addr == 17 {
+			if err != nil || string(c.xmm[0][:]) != "01234567abcdCDEF" || c.flags != 0x247 {
+				t.Errorf("pinsrd: xmm0=%x flags=%#x err=%v", c.xmm[0], c.flags, err)
+			}
+		} else if !errors.Is(err, io.EOF) || c.IP != 0 || string(c.xmm[0][:]) != "0123456789ABCDEF" || c.flags != 0x247 {
+			t.Errorf("short pinsrd: ip=%#x xmm0=%x flags=%#x err=%v", c.IP, c.xmm[0], c.flags, err)
+		}
+	}
+}
+
 func TestInsertQuadword(t *testing.T) {
 	const source = 0xfedcba9876543210
 	for _, imm := range []byte{0, 1, 0xfe, 0xff} {
