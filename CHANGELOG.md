@@ -6,6 +6,8 @@
 
 ### Added
 
+- Wait for a signal with `rt_sigtimedwait` using a null timeout, including signals directed at a specific guest thread.
+
 - Wait for descriptors or a timeout with `pselect6` using the current signal mask. Idle Apache processes can sleep between worker checks.
 
 - Accept the PREFETCHNTA hint, support locked XOR and byte CMPXCHG on memory, set the carry flag with STC and execute the SSE4.2 CRC32 instruction for CRC-32C checksums over byte, word, doubleword and quadword inputs.
