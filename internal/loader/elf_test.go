@@ -152,6 +152,12 @@ func TestFixedAddressGuestWithInterpreter(t *testing.T) {
 	if m.Brk(0) != 0x401000 || m.Brk(0x402000) != 0x402000 {
 		t.Fatal("heap must follow the main executable")
 	}
+	if _, ok := m.MapAnonymous(img.Start, pageSize, true, true, true); ok {
+		t.Fatal("fixed mapping replaced the interpreter")
+	}
+	if m.Unmap(img.Start-pageSize, 2*pageSize) || m.dynamicPages != 1 {
+		t.Fatal("unmapping the interpreter changed the dynamic page budget")
+	}
 	for _, addr := range []uint64{img.Entry, img.Start} {
 		var b [4]byte
 		if _, err := m.Fetch(addr, b[:]); err != nil || string(b[:]) != "\x7fELF" {

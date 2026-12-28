@@ -69,6 +69,10 @@ func (m *Memory) Brk(addr uint64) uint64 {
 
 // 固定映射和解除映射都可切开预留区间。配额不足时保留原映射。
 func (m *Memory) replacePages(from, to uint64, flags elf.ProgFlag, mapData bool) bool {
+	// ET_EXEC 的解释器可能位于堆与栈之间。它的段不参与动态页计费或替换。
+	if from < m.interpEnd && to > interpreterBase {
+		return false
+	}
 	first, end := m.pageIndex(from), m.pageIndex(to)
 	var left, right region
 	count := 0

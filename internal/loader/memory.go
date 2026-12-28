@@ -20,6 +20,7 @@ type Memory struct {
 	regions       []region
 	recent        [64]int // 页号对应的候选区域下标，映射变化后可能失效
 	heapBase, brk uint64
+	interpEnd     uint64 // 位于堆基址上方的解释器保留区间末端，零表示没有该区间
 	dynamicPages  int
 	pageLimit     int // 此地址空间的动态页上限，零沿用默认预算
 }
@@ -76,6 +77,9 @@ func (img *Image) MapEnv(argv, envp []string) (*Memory, error) {
 		return nil, fmt.Errorf("PT_LOAD conflicts with reserved stack range")
 	}
 	m := &Memory{heapBase: img.heapBase, brk: img.heapBase}
+	if img.interpBase != 0 && last.Vaddr+last.Memsz > m.heapBase {
+		m.interpEnd = pageEnd(last.Vaddr + last.Memsz)
+	}
 	for _, s := range img.segments {
 		data := make([]byte, s.Memsz)
 		copy(data, s.data)
