@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Sanjeever/lxnt/internal/linux"
 )
@@ -191,6 +192,45 @@ func TestVolumeInitialDirectories(t *testing.T) {
 		if f.Name != root[i].Name || !f.Directory || !f.Created || f.Mode != root[i].Mode || f.Owner == nil || *f.Owner != owner {
 			t.Fatalf("lost initial directory: %+v", f)
 		}
+	}
+}
+
+func TestVolumeFileTimes(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	root := []linux.File{{Name: "store", Directory: true}}
+	v, files, err := OpenVolume(dir, root, "store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &linux.Owner{UID: 33, GID: 33}
+	times := &linux.FileTimes{
+		Access: time.Unix(-10, 123456789).UTC(),
+		Modify: time.Unix(1700000000, 999999999).UTC(),
+		Change: time.Now().UTC(),
+	}
+	files = append(files,
+		linux.File{Name: "store/sub", Created: true, Directory: true, Mode: 0755, Owner: owner, Times: times},
+		linux.File{Name: "store/sub/item", Created: true, Mode: 0644, Owner: owner, Times: times},
+		linux.File{Name: "store/legacy", Created: true, Mode: 0600, Owner: owner},
+	)
+	if err := v.Save(files); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, restored, err := OpenVolume(dir, root, "store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	for _, i := range []int{1, 2} {
+		if got := restored[i].Times; got == nil || *got != *times {
+			t.Fatalf("%s timestamps: %+v, want %+v", restored[i].Name, got, times)
+		}
+	}
+	if restored[3].Times != nil {
+		t.Fatal("invented timestamps for a legacy volume entry")
 	}
 }
 

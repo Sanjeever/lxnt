@@ -325,7 +325,7 @@ func (t *Task) statPipe(f *openFile, out uint64) int64 {
 	le.PutUint64(buf[8:], ino)
 	le.PutUint64(buf[16:], 1)
 	le.PutUint32(buf[24:], 0o010600)
-	return t.writeStat(out, &buf, uid, gid)
+	return t.writeStat(out, &buf, uid, gid, nil)
 }
 
 func (t *Task) statNode(node uint16, out uint64) int64 {
@@ -335,11 +335,13 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 	le.PutUint64(buf[0:], 1)
 	le.PutUint64(buf[8:], uint64(node)+1)
 	uid, gid := t.rootOwner.UID, t.rootOwner.GID
+	var times *FileTimes
 	if node == 0 {
 		le.PutUint64(buf[16:], 2)
 		le.PutUint32(buf[24:], 0o040755)
 	} else {
 		file := &t.Files[node-1]
+		times = file.Times
 		if file.Owner != nil {
 			uid, gid = file.Owner.UID, file.Owner.GID
 		}
@@ -376,16 +378,22 @@ func (t *Task) statNode(node uint16, out uint64) int64 {
 		le.PutUint64(buf[48:], uint64(size))
 		le.PutUint64(buf[64:], uint64(size+511)/512)
 	}
-	return t.writeStat(out, &buf, uid, gid)
+	return t.writeStat(out, &buf, uid, gid, times)
 }
 
-func (t *Task) writeStat(out uint64, buf *[144]byte, uid, gid uint32) int64 {
+func (t *Task) writeStat(out uint64, buf *[144]byte, uid, gid uint32, times *FileTimes) int64 {
 	le := binary.LittleEndian
 	le.PutUint32(buf[28:], uid)
 	le.PutUint32(buf[32:], gid)
 	le.PutUint64(buf[56:], 4096)
-	for _, off := range []int{72, 88, 104} {
-		putTimespec(buf[off:], t.rootCreated)
+	if times == nil {
+		for _, off := range []int{72, 88, 104} {
+			putTimespec(buf[off:], t.rootCreated)
+		}
+	} else {
+		putTimespec(buf[72:], times.Access)
+		putTimespec(buf[88:], times.Modify)
+		putTimespec(buf[104:], times.Change)
 	}
 	if err := t.Memory.Write(out, buf[:]); err != nil {
 		return efault

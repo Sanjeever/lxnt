@@ -14,6 +14,7 @@ type File struct {
 	HardLink      *HardLink    // 同一 inode 的硬链接共享元数据
 	Directory     bool         // 节点是否为目录
 	Owner         *Owner       // 显式所有者，未指定时使用运行实例的默认身份
+	Times         *FileTimes   // 显式设置的来宾时间戳，未设置时沿用运行实例的起始时间
 	Data          []byte       // 镜像快照或来宾文件内容
 	Source        ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限

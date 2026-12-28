@@ -57,10 +57,11 @@ func (v *Volume) Close() error { return v.lock.Close() }
 
 const volumeFormat = "lxnt-volume-v1"
 
-// 文件注释记录来宾身份。旧卷中的空注释沿用加载时的来宾身份。
-type volumeOwner struct {
-	UID *uint32 `json:"uid"` // 来宾文件的用户编号
-	GID *uint32 `json:"gid"` // 来宾文件的组编号
+// ZIP 自带的修改时间不能保留纳秒精度。旧卷可省略时间字段或整个注释。
+type volumeMetadata struct {
+	UID   *uint32          `json:"uid"`             // 来宾文件的用户编号
+	GID   *uint32          `json:"gid"`             // 来宾文件的组编号
+	Times *linux.FileTimes `json:"times,omitempty"` // 来宾显式设置的时间戳
 }
 
 func (v *Volume) load(root []linux.File) ([]linux.File, error) {
@@ -153,11 +154,12 @@ func (v *Volume) load(root []linux.File) ([]linux.File, error) {
 			}
 		}
 		if item.Comment != "" {
-			var owner volumeOwner
-			if json.Unmarshal([]byte(item.Comment), &owner) != nil || owner.UID == nil || owner.GID == nil {
-				return nil, fmt.Errorf("invalid volume owner for %q", name)
+			var meta volumeMetadata
+			if json.Unmarshal([]byte(item.Comment), &meta) != nil || meta.UID == nil || meta.GID == nil {
+				return nil, fmt.Errorf("invalid volume metadata for %q", name)
 			}
-			f.Owner = &linux.Owner{UID: *owner.UID, GID: *owner.GID}
+			f.Owner = &linux.Owner{UID: *meta.UID, GID: *meta.GID}
+			f.Times = meta.Times
 		}
 		restored = append(restored, f)
 		seen[name] = true
@@ -266,7 +268,7 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File) error {
 		}
 		h.SetMode(mode)
 		if f.Owner != nil {
-			raw, err := json.Marshal(volumeOwner{UID: &f.Owner.UID, GID: &f.Owner.GID})
+			raw, err := json.Marshal(volumeMetadata{UID: &f.Owner.UID, GID: &f.Owner.GID, Times: f.Times})
 			if err != nil {
 				return err
 			}

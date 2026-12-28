@@ -118,6 +118,7 @@ const (
 	sysFchownat      = 260
 	sysNewfstatat    = 262
 	sysFchmodat      = 268
+	sysUtimensat     = 280
 	sysEpollPwait    = 281
 	sysFallocate     = 285
 	sysAccept4       = 288
@@ -444,6 +445,8 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		default:
 			complete(r, enosys)
 		}
+	case sysUtimensat:
+		complete(r, t.utimensat(int32(c.args[0]), c.args[1], c.args[2], uint32(c.args[3])))
 	case sysTime:
 		complete(r, t.wallTime(c.args[0], false))
 	case sysSetitimer:
