@@ -827,9 +827,10 @@ func (t *Task) writeFile(entry *openFile, vectors []buffer) int64 {
 				before := f.charge()
 				f.Data = append(f.Data, make([]byte, growth)...)
 				*used += f.charge() - before
+				f.contentID = nil
 			}
+			f.invalidateWrite(at, n)
 			copy(f.Data[at:], t.buf[:n])
-			f.contentID = nil
 			t.FilesChanged = t.FilesChanged || f.Name != ""
 			at += n
 			entry.cursor = uint64(at)

@@ -22,8 +22,8 @@ type Volume struct {
 	dir         string
 	lock        *os.File
 	target      string
-	rootComment string                     // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
-	compressed  map[*byte]*compressedEntry // 上次成功同步的大文件压缩数据
+	rootComment string                      // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
+	compressed  map[string]*compressedEntry // 上次成功同步的各个卷内路径对应的压缩数据
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
@@ -236,10 +236,10 @@ func (v *Volume) saveGuest(files []linux.File) error {
 	if v.limit <= linux.MaxWritten {
 		return v.Save(files)
 	}
-	return v.save(files, make(map[*byte]*compressedEntry))
+	return v.save(files, make(map[string]*compressedEntry))
 }
 
-func (v *Volume) save(files []linux.File, next map[*byte]*compressedEntry) error {
+func (v *Volume) save(files []linux.File, next map[string]*compressedEntry) error {
 	tmp, err := os.CreateTemp(v.dir, ".files-*")
 	if err != nil {
 		return err
@@ -269,12 +269,65 @@ func (v *Volume) save(files []linux.File, next map[*byte]*compressedEntry) error
 const maxCompressedBytes = 8 << 20
 
 type compressedEntry struct {
-	header *zip.FileHeader // ZIP 写入器在关闭条目时填入 CRC 和长度
-	data   []byte          // 当前挂载期间由压缩器生成的 Deflate 字节
+	id     *byte            // 该次保存时的整文件内容标识
+	header *zip.FileHeader  // ZIP 写入器在关闭条目时填入 CRC 和长度
+	data   []byte           // 当前挂载期间由压缩器生成的 Deflate 字节
+	parts  []compressedPart // 各分片在 data 中的位置和对应的来宾数据标识
 }
 
-func (e *compressedEntry) matches(h *zip.FileHeader, size int) bool {
-	return e != nil && e.header != nil && e.header.Name == h.Name && e.header.ExternalAttrs == h.ExternalAttrs &&
+type compressedPart struct {
+	id  *byte // 该分片尚未被来宾覆盖时保持不变
+	end int   // 本分片压缩数据的结束偏移
+}
+
+type partWriter struct {
+	encoder *flate.Writer    // 各片段独立开始压缩，避免引用前一片的字节
+	out     io.Writer        // 同时写入 ZIP 和有界内存副本
+	file    *linux.File      // 正在提交的来宾文件
+	current *compressedEntry // 本次生成的分片索引
+	old     *compressedEntry // 上一次成功提交的同名条目
+}
+
+func (w *partWriter) Write(p []byte) (int, error) {
+	if len(p) != len(w.file.Data) {
+		return 0, fmt.Errorf("expected complete file for volume compression")
+	}
+	w.current.parts = make([]compressedPart, 0, (len(p)+linux.ContentPartSize-1)/linux.ContentPartSize)
+	for offset := 0; offset < len(p); offset += linux.ContentPartSize {
+		i := offset / linux.ContentPartSize
+		id := w.file.ContentPartID(i)
+		if w.old != nil && i < len(w.old.parts) && w.old.parts[i].id == id {
+			start := 0
+			if i > 0 {
+				start = w.old.parts[i-1].end
+			}
+			if _, err := w.out.Write(w.old.data[start:w.old.parts[i].end]); err != nil {
+				return offset, err
+			}
+		} else {
+			w.encoder.Reset(w.out)
+			if _, err := w.encoder.Write(p[offset:min(offset+linux.ContentPartSize, len(p))]); err != nil {
+				return offset, err
+			}
+			// Z_SYNC_FLUSH 将非终止块对齐到字节边界，整条目只在 Close 写入流尾。
+			if err := w.encoder.Flush(); err != nil {
+				return offset, err
+			}
+		}
+		if w.current.header != nil {
+			w.current.parts = append(w.current.parts, compressedPart{id, len(w.current.data)})
+		}
+	}
+	return len(p), nil
+}
+
+func (w *partWriter) Close() error {
+	w.encoder.Reset(w.out)
+	return w.encoder.Close()
+}
+
+func (e *compressedEntry) matches(id *byte, h *zip.FileHeader, size int) bool {
+	return e != nil && e.id == id && e.header.ExternalAttrs == h.ExternalAttrs &&
 		e.header.Comment == h.Comment && e.header.UncompressedSize64 == uint64(size)
 }
 
@@ -315,25 +368,36 @@ func (c captureEntry) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[*byte]*compressedEntry) error {
+func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[string]*compressedEntry) error {
 	remaining := v.limit
 	space := maxCompressedBytes
 	entries := 0
 	w := zip.NewWriter(dst)
 	// 同一归档按顺序写入条目，复用压缩器，避免每个大文件都分配工作区。
 	var compressor *flate.Writer
-	var capture *compressedEntry
+	var capture *partWriter
 	w.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
-		if capture != nil {
-			out = io.MultiWriter(out, captureEntry{capture, &space})
-		}
-		if compressor != nil {
+		if compressor == nil {
+			var err error
+			compressor, err = flate.NewWriter(out, flate.BestSpeed)
+			if err != nil {
+				return nil, err
+			}
+		} else {
 			compressor.Reset(out)
-			return compressor, nil
 		}
-		var err error
-		compressor, err = flate.NewWriter(out, flate.BestSpeed)
-		return compressor, err
+		if capture != nil {
+			// 小范围覆盖时按上次归档大小预留最多一个分片的增长空间，避免反复复制前缀。
+			if old := capture.old; old != nil && len(old.data) > 0 && len(old.data) <= space {
+				n := min(space, len(old.data)+linux.ContentPartSize, 2*len(old.data))
+				capture.current.data = make([]byte, 0, n)
+				space -= n
+			}
+			capture.encoder = compressor
+			capture.out = io.MultiWriter(out, captureEntry{capture.current, &space})
+			return capture, nil
+		}
+		return compressor, nil
 	})
 	comment := v.rootComment
 	if comment == "" {
@@ -410,19 +474,20 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[*byte]*
 			id = f.ContentID()
 		}
 		if id != nil {
-			if old := v.compressed[id]; old.matches(h, len(f.Data)) {
+			old := v.compressed[name]
+			if old.matches(id, h, len(f.Data)) {
 				if err := old.copyTo(w); err != nil {
 					return err
 				}
 				// CreateRaw 会先关闭前一个压缩流，此时才能确定剩余容量。
 				if cap(old.data) <= space {
 					space -= cap(old.data)
-					next[id] = old
+					next[name] = old
 				}
 				continue
 			}
-			capture = &compressedEntry{header: h}
-			next[id] = capture
+			next[name] = &compressedEntry{id: id, header: h}
+			capture = &partWriter{file: f, current: next[name], old: old}
 		}
 		entry, err := w.CreateHeader(h)
 		if err != nil {

@@ -16,7 +16,7 @@ type File struct {
 	Owner         *Owner       // 显式所有者，未指定时使用运行实例的默认身份
 	Times         *FileTimes   // 显式设置的来宾时间戳，未设置时沿用运行实例的起始时间
 	Data          []byte       // 镜像快照或来宾文件内容
-	contentID     *byte        // 卷同步用的内容标识，来宾写入或调整文件长度后失效
+	contentID     *fileContent // 卷同步用的整文件和局部内容标识
 	Source        ReadOnlyFile // 只读绑定挂载的实时数据源
 	Executable    bool         // 文件可作为执行候选，仍需检查当前身份权限
 	Text          *TextRange   // 只允许映射代码段的已验证共享库，不授予 execve 权限
@@ -30,15 +30,50 @@ type File struct {
 	pipeDirectory bool         // /dev/fd 下的虚拟管道入口
 }
 
+const ContentPartSize = 64 << 10
+
+type fileContent struct {
+	whole *byte   // 任意成功写入使整文件标识失效
+	parts []*byte // 局部覆盖只清除相交的分片标识
+}
+
 // ContentID 仅供运行期间由来宾独占修改的文件使用。共享映射可能绕过写入路径。
 func (f *File) ContentID() *byte {
 	if f.shm {
 		return nil
 	}
 	if f.contentID == nil {
-		f.contentID = new(byte)
+		f.contentID = new(fileContent)
 	}
-	return f.contentID
+	if f.contentID.whole == nil {
+		f.contentID.whole = new(byte)
+	}
+	return f.contentID.whole
+}
+
+// ContentPartID 标识固定位置的分片。同期被改写的分片可以共享整文件标识。
+func (f *File) ContentPartID(i int) *byte {
+	id := f.ContentID()
+	if id == nil {
+		return nil
+	}
+	if f.contentID.parts == nil {
+		f.contentID.parts = make([]*byte, (len(f.Data)+ContentPartSize-1)/ContentPartSize)
+	}
+	if f.contentID.parts[i] == nil {
+		f.contentID.parts[i] = id
+	}
+	return f.contentID.parts[i]
+}
+
+func (f *File) invalidateWrite(at, n int) {
+	if f.contentID == nil {
+		return
+	}
+	f.contentID.whole = nil
+	if ids := f.contentID.parts; ids != nil {
+		clear(ids[at/ContentPartSize : (at+n-1)/ContentPartSize+1])
+	}
 }
 
 type TextRange struct {

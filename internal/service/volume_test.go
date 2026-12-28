@@ -4,13 +4,16 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Sanjeever/lxnt/internal/cpu"
 	"github.com/Sanjeever/lxnt/internal/linux"
+	"github.com/Sanjeever/lxnt/internal/loader"
 )
 
 func TestVolumeEntryLimit(t *testing.T) {
@@ -155,8 +158,7 @@ func TestGuestVolumeReuse(t *testing.T) {
 		}
 	}
 	save()
-	id := files[1].ContentID()
-	first := v.compressed[id]
+	first := v.compressed["data"]
 	if first == nil || len(first.data) == 0 {
 		t.Fatal("missing compressed data")
 	}
@@ -167,11 +169,11 @@ func TestGuestVolumeReuse(t *testing.T) {
 		t.Fatal("cached entries bypassed the entry limit")
 	}
 	restored, err := v.load(nil)
-	if err != nil || restored[0].Data[123] != 0 || v.compressed[files[0].ContentID()] != nil {
+	if err != nil || restored[0].Data[123] != 0 || v.compressed["log"].id == files[0].ContentID() {
 		t.Fatalf("lost previous commit after failure: %v", err)
 	}
 	save()
-	if v.compressed[id] != first {
+	if v.compressed["data"] != first {
 		t.Fatal("recompressed unchanged file")
 	}
 	files[1].Mode = 0600
@@ -190,6 +192,49 @@ func TestGuestVolumeReuse(t *testing.T) {
 	if err != nil || restored[1].Data[128] != 77 || len(v.compressed) != 0 {
 		t.Fatalf("stale content after direct save: %v", err)
 	}
+}
+
+func TestGuestVolumeOverwrites(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 32, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	data := make([]byte, (3<<20)+31)
+	rng := rand.NewChaCha8([32]byte{})
+	rng.Read(data[:384<<10])
+	files := []linux.File{{Name: "db", Data: data, Created: true, Mode: 0600}}
+	write := guestWriter(t, files, "db")
+	save := func() {
+		t.Helper()
+		if err := v.saveGuest(files); err != nil {
+			t.Fatal(err)
+		}
+		got, err := v.load(nil)
+		if err != nil || len(got) != 1 || !bytes.Equal(got[0].Data, data) {
+			t.Fatalf("volume data after partial overwrite: %v", err)
+		}
+	}
+	save()
+	first := v.compressed["db"]
+	write(linux.ContentPartSize-1, []byte("xy"))
+	write(len(data)-1, []byte{1})
+	if err := v.saveGuest(append(files, linux.File{Name: "extra", Created: true})); err == nil || v.compressed["db"] != first {
+		t.Fatal("failed save replaced the old entry")
+	}
+	write(2*linux.ContentPartSize, []byte{42})
+	save()
+	second := v.compressed["db"]
+	if second == first || second.parts[0].id == first.parts[0].id || second.parts[3].id != first.parts[3].id {
+		t.Fatal("lost partial change tracking on retry")
+	}
+	page := make([]byte, 16<<10)
+	rng.Read(page)
+	write(17*linux.ContentPartSize+512, page)
+	save()
+	// 复用含新旧分片的完整条目，再次检查解压和 CRC。
+	save()
 }
 
 func TestGuestVolumeCacheLimit(t *testing.T) {
@@ -223,7 +268,35 @@ func TestGuestVolumeCacheLimit(t *testing.T) {
 	}
 }
 
-// 模拟预分配的数据库文件。每次同步仅改写一份日志，仍需原子替换整个归档。
+func guestWriter(t testing.TB, files []linux.File, name string) func(int, []byte) {
+	t.Helper()
+	mem := new(loader.Memory)
+	addr, ok := mem.MapAnonymous(0, 64<<10, true, true, false)
+	if !ok || mem.Write(addr, []byte(name+"\x00")) != nil {
+		t.Fatal("map guest write buffer")
+	}
+	task := linux.NewTask(mem, io.Discard, io.Discard)
+	task.LoadFiles(files)
+	if err := task.SetWritableMiB(192); err != nil {
+		t.Fatal(err)
+	}
+	r := cpu.Registers{cpu.RAX: 2, cpu.RDI: addr, cpu.RSI: 2}
+	if _, _, err := task.Handle(&r); err != nil || r[cpu.RAX] != 3 {
+		t.Fatalf("open %q: %d %v", name, int64(r[cpu.RAX]), err)
+	}
+	return func(offset int, data []byte) {
+		t.Helper()
+		if err := mem.Write(addr, data); err != nil {
+			t.Fatal(err)
+		}
+		r := cpu.Registers{cpu.RAX: 18, cpu.RDI: 3, cpu.RSI: addr, cpu.RDX: uint64(len(data)), cpu.R10: uint64(offset)}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != int64(len(data)) {
+			t.Fatalf("pwrite: %d %v", int64(r[cpu.RAX]), err)
+		}
+	}
+}
+
+// 模拟预分配的数据库文件。每次同步均需原子替换整个归档。
 func BenchmarkVolumeSync(b *testing.B) {
 	dir := filepath.Join(b.TempDir(), "volume")
 	v, _, err := openVolume(dir, nil, "", 192, 0)
@@ -257,6 +330,28 @@ func BenchmarkVolumeSync(b *testing.B) {
 			}
 		})
 	}
+	b.Run("overwrite", func(b *testing.B) {
+		write := guestWriter(b, files, "3")
+		if err := v.saveGuest(files); err != nil {
+			b.Fatal(err)
+		}
+		page := make([]byte, 16<<10)
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			rng.Read(page)
+			write(i*len(page)%(6<<20), page)
+			write((6<<20)+i*512%(6<<20), page[:512])
+			if err := v.saveGuest(files); err != nil {
+				b.Fatal(err)
+			}
+		}
+		b.StopTimer()
+		info, err := os.Stat(filepath.Join(dir, "files.zip"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.ReportMetric(float64(info.Size()), "zip-B")
+	})
 }
 
 func TestVolume(t *testing.T) {

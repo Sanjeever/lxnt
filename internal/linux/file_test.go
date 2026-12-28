@@ -40,6 +40,44 @@ func TestFileContentID(t *testing.T) {
 	}
 }
 
+func TestFileContentPartID(t *testing.T) {
+	task := NewTask(data("file\x00"), io.Discard, io.Discard)
+	const size = 3*ContentPartSize + 1
+	if task.open(0, 0x42, 0600) != 3 || task.ftruncate(3, size) != 0 {
+		t.Fatal("create file")
+	}
+	parts := func() [4]*byte {
+		f := &task.Files[0]
+		return [4]*byte{f.ContentPartID(0), f.ContentPartID(1), f.ContentPartID(2), f.ContentPartID(3)}
+	}
+	before := parts()
+	if task.pwrite(3, 0, 2, ContentPartSize-1) != 2 {
+		t.Fatal("cross-boundary write")
+	}
+	after := parts()
+	if before[0] == after[0] || before[1] == after[1] || before[2] != after[2] || before[3] != after[3] {
+		t.Fatal("wrong invalidation range")
+	}
+	if task.positionedWrite(task.fds[3].openFile, 3*ContentPartSize-1, []buffer{{1, 1}, {99, 1}}) != 1 {
+		t.Fatal("partial vector write")
+	}
+	partial := parts()
+	if partial[2] == after[2] || partial[3] != after[3] {
+		t.Fatal("partially failed write must invalidate only bytes written")
+	}
+	if task.ftruncate(3, 1) != 0 || task.fallocate(3, 0, 0, size) != 0 {
+		t.Fatal("truncate and extend")
+	}
+	for i, id := range parts() {
+		if id == nil || id == partial[i] {
+			t.Fatalf("reused truncated part %d", i)
+		}
+	}
+	if task.pwrite(3, 0, 1, size+ContentPartSize) != 1 || task.Files[0].ContentPartID(4) == nil {
+		t.Fatal("write beyond end did not grow the index")
+	}
+}
+
 func TestOpenUnusedFlagBits(t *testing.T) {
 	task := NewTask(data("probe\x00"), io.Discard, io.Discard)
 	if fd := task.openAt(atFDCWD, 0, 0x1e8, 0640); fd != 3 {
