@@ -33,7 +33,8 @@ type PullOptions struct {
 	AllowEnv     []string        // 客户端可向来宾环境添加的变量名
 	Instructions uint64          // 每个容器的指令上限，零使用会话默认值
 	Allowed      []string        // 会话可拉取的镜像清单
-	VolumeRoot   string          // 创建匿名卷的宿主目录
+	VolumeRoot   string          // 创建会话卷的宿主私有目录
+	VolumeCount  int             // 会话可同时保留的卷数
 	BindFile     string          // 用户授权读取的宿主普通文件
 	BindTarget   string          // 用户授权覆盖的绝对来宾路径
 }
@@ -75,6 +76,7 @@ func Session(reference, layout string, opts PullOptions) (http.Handler, error) {
 		s.dynamicMiB = opts.DynamicMiB
 		s.writableMiB = opts.WritableMiB
 		s.volumeItems = opts.VolumeItems
+		s.volumeCount = opts.VolumeCount
 		s.intelVendor = opts.IntelVendor
 		s.allowed = make(map[oci.HubImage]imagePull)
 		for _, ref := range opts.Allowed {

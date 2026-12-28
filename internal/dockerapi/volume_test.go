@@ -60,6 +60,73 @@ func TestImageDeclaredVolume(t *testing.T) {
 	request("DELETE", "volumes/"+view.Mounts[0].Name, "", 204)
 }
 
+func TestComposeVolumes(t *testing.T) {
+	root := t.TempDir()
+	s := &session{volumeRoot: root, volumeCount: 2, allowed: map[oci.HubImage]imagePull{{}: nil},
+		images: []localImage{{"local", &oci.Process{VolumeDir: "data"}}}}
+	h := routes(container{}, s)
+	request := func(method, path, body string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/v1.47/"+path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, status)
+		}
+		return w.Body.String()
+	}
+	request("GET", "volumes/project_db", "", 404)
+	for _, name := range []string{"project_db", "project_files"} {
+		body := `{"Name":"` + name + `","Labels":{"com.docker.compose.project":"project"}}`
+		first := request("POST", "volumes/create", body, 201)
+		if got := request("GET", "volumes/"+name, "", 200); got != first || !strings.Contains(got, `"com.docker.compose.project":"project"`) {
+			t.Fatal(got)
+		}
+		request("POST", "volumes/create", body, 201)
+		spec := `{"Image":"local","HostConfig":{"NetworkMode":"default","Mounts":[{"Type":"volume","Source":"` + name + `","Target":"/data"}]}}`
+		for _, invalid := range []string{
+			strings.Replace(spec, name, "other", 1),
+			strings.Replace(spec, "/data", "/etc", 1),
+			strings.Replace(spec, `"Type":"volume"`, `"Type":"bind"`, 1),
+			strings.Replace(spec, `"Type":"volume"`, `"Type":"volume","ReadOnly":true`, 1),
+		} {
+			request("POST", "containers/create?name=bad", invalid, 400)
+		}
+		request("POST", "containers/create?name="+name, spec, 201)
+		request("POST", "containers/create?name=busy", spec, 409)
+		request("DELETE", "volumes/"+name+"?force=1", "", 409)
+		got := request("GET", "containers/"+name+"/json", "", 200)
+		if !strings.Contains(got, `"Name":"`+name+`"`) || !strings.Contains(got, `"Destination":"/data"`) {
+			t.Fatal(got)
+		}
+	}
+	request("POST", "volumes/create", `{"Name":"third"}`, 409)
+	request("POST", "volumes/create", "{}", 409)
+	dirs, err := os.ReadDir(root)
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("volume directories: %v %v", dirs, err)
+	}
+	for _, dir := range dirs {
+		if !strings.HasPrefix(dir.Name(), "lxnt-volume-") {
+			t.Fatalf("client selected the host directory %q", dir.Name())
+		}
+		if strings.Contains(request("GET", "volumes", "", 200), dir.Name()) {
+			t.Fatal("volume listing exposed the private directory")
+		}
+	}
+	for _, name := range []string{"project_db", "project_files"} {
+		request("DELETE", "containers/"+name+"?v=1", "", 204)
+		request("GET", "volumes/"+name, "", 200)
+		spec := `{"Image":"local","HostConfig":{"NetworkMode":"default","Binds":["` + name + `:/data:rw"]}}`
+		request("POST", "containers/create?name=replacement", spec, 201)
+		request("DELETE", "containers/replacement", "", 204)
+		request("DELETE", "volumes/"+name+"?force=1", "", 204)
+		request("GET", "volumes/"+name, "", 404)
+	}
+	if dirs, err := os.ReadDir(root); err != nil || len(dirs) != 0 {
+		t.Fatalf("volume cleanup: %v %v", dirs, err)
+	}
+}
+
 func TestSessionVolume(t *testing.T) {
 	root := t.TempDir()
 	s := &session{volumeRoot: root, allowed: map[oci.HubImage]imagePull{{}: nil},

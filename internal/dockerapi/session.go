@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -33,7 +32,8 @@ type session struct {
 	bindTarget   string                     // 对应的来宾挂载点
 	volumeRoot   string                     // 用户授权的宿主卷存储目录
 	volumeItems  int                        // 管道启动者授权的卷条目上限
-	volume       string                     // 当前会话新建的私有卷目录
+	volumeCount  int                        // 管道启动者授权的卷数，零值允许一个
+	volumes      map[string]sessionVolume   // 会话内卷名对应的宿主私有存储
 	mu           sync.Mutex                 // 保护镜像列表、网络、容器和事件
 	pulling      sync.Mutex                 // 限制同时进行的下载
 	allowed      map[oci.HubImage]imagePull // 已授权的清单
@@ -190,33 +190,50 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	c.resources.HostPort = host
+	var volume, target string
 	if mounts := req.HostConfig.Mounts; len(mounts) != 0 {
 		m := mounts[0]
-		if len(mounts) != 1 || len(req.HostConfig.Binds) != 0 || s.bindFile == "" || s.bindTarget == "" ||
-			m.Type != "bind" || !m.ReadOnly || m.Source != s.bindFile || m.Target != s.bindTarget {
+		if len(mounts) != 1 || len(req.HostConfig.Binds) != 0 {
 			s.mu.Unlock()
-			failure(w, http.StatusBadRequest, "expected the authorized read-only file mount")
+			failure(w, http.StatusBadRequest, "expected one container mount")
 			return
 		}
-		c.resources.BindFile, c.resources.BindTarget = s.bindFile, s.bindTarget
-		c.state.MountKinds = []string{"bind"}
-		c.state.BindTargets = []string{s.bindTarget}
+		switch {
+		case m.Type == "volume" && !m.ReadOnly && m.Source != "":
+			volume, target = m.Source, m.Target
+		case m.Type == "bind" && m.ReadOnly && s.bindFile != "" && s.bindTarget != "" && m.Source == s.bindFile && m.Target == s.bindTarget:
+			c.resources.BindFile, c.resources.BindTarget = s.bindFile, s.bindTarget
+			c.state.MountKinds = []string{"bind"}
+			c.state.BindTargets = []string{s.bindTarget}
+		default:
+			s.mu.Unlock()
+			failure(w, http.StatusBadRequest, "expected the authorized read-only file or a writable volume")
+			return
+		}
 	}
 	if binds := req.HostConfig.Binds; len(binds) != 0 {
-		if len(binds) != 1 || s.volume == "" || p.VolumeDir == "" ||
-			binds[0] != filepath.Base(s.volume)+":/"+p.VolumeDir {
+		volume, target, _ = strings.Cut(strings.TrimSuffix(binds[0], ":rw"), ":")
+		if len(binds) != 1 || volume == "" {
+			s.mu.Unlock()
+			failure(w, http.StatusBadRequest, "expected one session volume")
+			return
+		}
+	}
+	if volume != "" {
+		v, ok := s.volumes[volume]
+		if !ok || p.VolumeDir == "" || target != "/"+p.VolumeDir {
 			s.mu.Unlock()
 			failure(w, http.StatusBadRequest, "expected the session volume at the declared image directory")
 			return
 		}
 		for _, other := range s.containers {
-			if other.resources.Volume != "" {
+			if other.state.VolumeName == volume {
 				s.mu.Unlock()
 				failure(w, http.StatusConflict, "volume is in use")
 				return
 			}
 		}
-		c.mountVolume(s.volume)
+		c.mountVolume(v)
 	}
 	limit := 2
 	if req.HostConfig.NetworkMode != "default" {
@@ -254,17 +271,18 @@ func (s *session) createContainer(w http.ResponseWriter, r *http.Request) {
 			failure(w, http.StatusBadRequest, "implicit image volume requires manual removal without bind mounts")
 			return
 		}
-		if s.volume != "" {
+		if len(s.volumes) >= max(1, s.volumeCount) {
 			s.mu.Unlock()
-			failure(w, http.StatusConflict, "session volume already exists")
+			failure(w, http.StatusConflict, "session volume limit reached")
 			return
 		}
-		if err := s.allocateVolume(); err != nil {
+		v, err := s.allocateVolume("", nil)
+		if err != nil {
 			s.mu.Unlock()
 			failure(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		c.mountVolume(s.volume)
+		c.mountVolume(v)
 		c.anonymousVolume = true
 	}
 	s.containers = append(s.containers, c)
@@ -482,7 +500,7 @@ func (s *session) removeContainer(w http.ResponseWriter, r *http.Request) {
 		s.reportExit(c, state)
 	}
 	if c.anonymousVolume && q.Get("v") == "1" {
-		if err := s.deleteVolume(); err != nil {
+		if err := s.deleteVolume(c.state.VolumeName); err != nil {
 			s.mu.Unlock()
 			failure(w, http.StatusInternalServerError, err.Error())
 			return

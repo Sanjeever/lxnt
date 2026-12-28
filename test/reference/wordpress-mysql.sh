@@ -24,8 +24,10 @@ case "$1" in
     jq -n --arg dir "$(cygpath -aw .tmp/docker-client/compose-2.40.1)" '{cliPluginsExtraDirs:[$dir]}' > "$out/config/config.json"
     mkdir "$out/volumes"
     "$LXNT_CLI" api --pipe --instructions 3200000000 --forks 80 --dynamic-mib 224 --writable-mib 48 --cpu-vendor intel \
-      --large-images --allow-env MYSQL_DATABASE --forward "$wordpress" 8080:80 \
-      --volume-root "$out/volumes" --volume-entries 1024 --allow-pull "$mysql" "$wordpress" > "$out/endpoint" &
+      --large-images --allow-env MYSQL_DATABASE --allow-env MYSQL_USER --allow-env MYSQL_PASSWORD --allow-env MYSQL_RANDOM_ROOT_PASSWORD \
+      --allow-env WORDPRESS_DB_HOST --allow-env WORDPRESS_DB_USER --allow-env WORDPRESS_DB_PASSWORD --allow-env WORDPRESS_DB_NAME \
+      --forward "$wordpress" 8080:80 --volume-root "$out/volumes" --volume-count 2 --volume-entries 1024 \
+      --allow-pull "$mysql" "$wordpress" > "$out/endpoint" &
     pid=$!
     trap 'kill "$pid"' EXIT
     for i in {1..100}; do
@@ -60,6 +62,10 @@ logs() {
   "${project[@]}" logs --no-color | sed '/GENERATED ROOT PASSWORD/d'
 }
 cleanup() {
+  local id
+  for id in $(docker ps -aq --no-trunc "${filter[@]}"); do
+    docker inspect "$id" | jq '.[0] | {Name,Image,State,RestartCount,Mounts,Ports:.NetworkSettings.Ports}'
+  done
   logs
   "${project[@]}" ps -a
   "${project[@]}" down -v
@@ -92,6 +98,9 @@ for phase in publish read; do
     logs > "$out/services.log"
     if grep -Eq 'db-.*ready for connections.*port: 3306([^0-9]|$)' "$out/services.log" &&
         grep -q 'wordpress-.*resuming normal operations' "$out/services.log"; then break; fi
+    if (( i % 5 == 0 )); then
+      docker inspect "$db" "$web" | jq -e 'all(.[]; .State.Status != "dead" and .State.Status != "exited")' >/dev/null
+    fi
     sleep 1
   done
   grep -E 'db-.*ready for connections.*port: 3306([^0-9]|$)' "$out/services.log"

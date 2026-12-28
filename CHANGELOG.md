@@ -6,6 +6,8 @@
 
 ### Added
 
+- Create, inspect and reuse named Docker volumes. A pipe owner can authorize two independent volumes with `--volume-count 2` and repeat `--allow-env` for distinct container variables.
+
 - Initialize new volumes from image subdirectories and preserve their ownership and permissions across container replacement.
 
 - Assign local numeric version tags such as `mysql:8.0` to pulled manifests and use them with Docker clients.
