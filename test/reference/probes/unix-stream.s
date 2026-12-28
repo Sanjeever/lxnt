@@ -7,6 +7,8 @@ path:
 .data
 length: .long 110
 peer: .zero 110
+pair: .zero 8
+status: .long -1
 .text
 .global _start
 _start:
@@ -121,6 +123,66 @@ _start:
     syscall
     cmp $-32, %rax
     jne fail
+    # 子进程先等待套接字输入，父进程发送一字节后关闭对端。
+    mov $53, %eax
+    mov $1, %edi
+    mov $1, %esi
+    xor %edx, %edx
+    lea pair(%rip), %r10
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $57, %eax
+    syscall
+    test %rax, %rax
+    js fail
+    jz receive
+    mov %eax, %ebx
+    mov pair+4(%rip), %edi
+    mov $1, %eax
+    lea path(%rip), %rsi
+    mov $1, %edx
+    syscall
+    cmp $1, %rax
+    jne fail
+    mov $3, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $61, %eax
+    mov %ebx, %edi
+    lea status(%rip), %rsi
+    xor %edx, %edx
+    xor %r10d, %r10d
+    syscall
+    cmp %ebx, %eax
+    jne fail
+    cmpl $0, status(%rip)
+    jne fail
+    jmp success
+receive:
+    mov $3, %eax
+    mov pair+4(%rip), %edi
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $45, %eax
+    mov pair(%rip), %edi
+    lea peer(%rip), %rsi
+    mov $1, %edx
+    xor %r10d, %r10d
+    xor %r8d, %r8d
+    xor %r9d, %r9d
+    syscall
+    cmp $1, %rax
+    jne fail
+    cmpb $108, peer(%rip)
+    jne fail
+    xor %eax, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+success:
     xor %edi, %edi
     jmp finish
 socket_error:
