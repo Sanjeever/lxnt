@@ -95,6 +95,31 @@ _start:
     jne fail
     cmpl $0100600, 24(%rsi)
     jne fail
+    # tar 使用 AT_SYMLINK_NOFOLLOW 恢复目录权限和归属。
+    mov $-100, %edi
+    lea path(%rip), %rsi
+    mov %ebx, %edx
+    mov $-1, %r10d
+    mov $0x100, %r8d
+    mov $260, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    mov $0755, %edx
+    mov $0x100, %r10d
+    mov $452, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    lea info(%rip), %rdx
+    mov $262, %eax
+    syscall
+    test %rax, %rax
+    jne fail
+    cmpl $040755, 24(%rdx)
+    jne fail
+    cmp %ebx, 28(%rdx)
+    jne fail
     xor %edi, %edi
     jmp finish
 fail:

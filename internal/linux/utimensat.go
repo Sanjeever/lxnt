@@ -72,31 +72,14 @@ func (t *Task) utimensat(dirfd int32, path, times uint64, flags uint32) int64 {
 }
 
 func (t *Task) timeTarget(dirfd int32, path uint64, flags uint32) (uint16, int64) {
-	const noFollow, emptyPath = 0x100, 0x1000
-	if flags & ^uint32(noFollow|emptyPath) != 0 || path == 0 && dirfd != atFDCWD && flags != 0 {
+	if path != 0 {
+		return t.metadataAt(dirfd, path, flags)
+	}
+	if flags & ^uint32(atSymlinkNoFollow|atEmptyPath) != 0 || dirfd != atFDCWD && flags != 0 {
 		return 0, einval
 	}
-	if path != 0 {
-		name, errno := t.pathname(path)
-		if errno == 0 {
-			node, _, errno := t.resolveAt(dirfd, name, flags&noFollow == 0)
-			return node, errno
-		}
-		if errno != enoent || flags&emptyPath == 0 {
-			return 0, errno
-		}
-	} else if dirfd == atFDCWD {
+	if dirfd == atFDCWD {
 		return 0, efault
 	}
-	if dirfd == atFDCWD {
-		return t.CWD.node, 0
-	}
-	switch t.descriptor(uint32(dirfd)) {
-	case fileFD, rootFD:
-		return t.fds[dirfd].node, 0
-	case closedFD:
-		return 0, ebadf
-	default:
-		return 0, enosys
-	}
+	return t.metadataFD(dirfd)
 }

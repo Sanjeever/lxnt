@@ -158,6 +158,38 @@ func (t *Task) mkdirAt(dirfd int32, addr uint64, mode uint32) int64 {
 	return 0
 }
 
+const atSymlinkNoFollow = 0x100
+const atEmptyPath = 0x1000
+
+func (t *Task) metadataAt(dirfd int32, path uint64, flags uint32) (uint16, int64) {
+	if flags & ^uint32(atSymlinkNoFollow|atEmptyPath) != 0 {
+		return 0, einval
+	}
+	name, errno := t.pathname(path)
+	if errno == enoent && flags&atEmptyPath != 0 {
+		if dirfd == atFDCWD {
+			return t.CWD.node, 0
+		}
+		return t.metadataFD(dirfd)
+	}
+	if errno != 0 {
+		return 0, errno
+	}
+	node, _, errno := t.resolveAt(dirfd, name, flags&atSymlinkNoFollow == 0)
+	return node, errno
+}
+
+func (t *Task) metadataFD(fd int32) (uint16, int64) {
+	switch t.descriptor(uint32(fd)) {
+	case fileFD, rootFD:
+		return t.fds[fd].node, 0
+	case closedFD:
+		return 0, ebadf
+	default:
+		return 0, enosys
+	}
+}
+
 func (t *Task) chmod(addr uint64, mode uint32) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {
@@ -192,9 +224,6 @@ func (t *Task) chown(addr uint64, uid, gid uint32) int64 {
 	node, _, errno := t.lookup(addr)
 	if errno != 0 {
 		return errno
-	}
-	if node == 0 || !t.Files[node-1].Directory {
-		return enosys
 	}
 	return t.chownNode(node, uid, gid)
 }

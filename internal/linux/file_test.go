@@ -279,9 +279,12 @@ func TestDirectoryMetadataAt(t *testing.T) {
 	}{
 		{268, 0xffffff9c, 0, 0700, 0, 0, 0},
 		{268, 0xffffff9c, 5, 0700, 0, 0, enosys},
-		{260, 0xffffff9c, 0, 999, 0xffffffff, 0x100, enosys},
+		{260, 0xffffff9c, 0, 999, 0xffffffff, 0x100, 0},
+		{260, 0xffffff9c, 0, 88, 0xffffffff, 0x200, einval},
+		{452, 0xffffff9c, 0, 0700, 0x100, 0, 0},
+		{452, 0xffffff9c, 0, 0777, 0x200, 0, einval},
 		{260, 0xffffff9c, 0, 999, 0xffffffff, 0, 0},
-		{268, 3, 0, 0777, 0, 0, enosys},
+		{268, 3, 0, 0777, 0, 0, ebadf},
 	} {
 		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.dir, cpu.RSI: tc.path, cpu.RDX: tc.id, cpu.R10: tc.group, cpu.R8: tc.flags}
 		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
@@ -300,6 +303,39 @@ func TestDirectoryMetadataAt(t *testing.T) {
 	r = cpu.Registers{cpu.RAX: 90, cpu.RDI: 0, cpu.RSI: 0750}
 	if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != 0 || task.Files[1].Mode != 0750 {
 		t.Fatalf("chmod by directory owner: %d %v", int64(r[cpu.RAX]), err)
+	}
+}
+
+func TestNoFollowMetadataAt(t *testing.T) {
+	mem := data("dir\x00file\x00link\x00\x00/dir/file\x00")
+	task := NewTaskAs(mem, io.Discard, io.Discard, Owner{})
+	task.LoadFiles([]File{
+		{Name: "dir", Directory: true, Mode: 0755, Owner: &Owner{}},
+		{Name: "dir/link", Link: "file"},
+		{Name: "dir/file", Created: true, Mode: 0600},
+	})
+	if task.open(0, directoryFlag, 0) != 3 {
+		t.Fatal("open directory")
+	}
+	for _, tc := range []struct {
+		nr, fd, path, value, arg4, arg5 uint64
+		want                            int64
+	}{
+		{452, 3, 4, 0644, 0x100, 0, 0},
+		{260, 3, 4, 33, 33, 0x100, 0},
+		{452, 3, 9, 0700, 0x100, 0, -95},
+		{260, 3, 9, 0, 0, 0x100, enosys},
+		{452, 3, 14, 0700, 0, 0, enoent},
+		{452, 99, 15, 0644, 0, 0, 0},
+		{452, 3, 9, 0640, 0, 0, 0},
+	} {
+		r := cpu.Registers{cpu.RAX: tc.nr, cpu.RDI: tc.fd, cpu.RSI: tc.path, cpu.RDX: tc.value, cpu.R10: tc.arg4, cpu.R8: tc.arg5}
+		if _, _, err := task.Handle(&r); err != nil || int64(r[cpu.RAX]) != tc.want {
+			t.Fatalf("%+v: %d %v", tc, int64(r[cpu.RAX]), err)
+		}
+	}
+	if f := task.Files[2]; f.Mode != 0640 || f.Owner.UID != 33 || f.Owner.GID != 33 {
+		t.Fatalf("target: %+v", f)
 	}
 }
 

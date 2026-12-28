@@ -129,6 +129,7 @@ const (
 	sysPwritev       = 296
 	sysPrlimit64     = 302
 	sysGetrandom     = 318
+	sysFchmodat2     = 452
 
 	archSetFS    = 0x1002
 	archGetFS    = 0x1003
@@ -425,7 +426,6 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysAccess:
 		complete(r, t.access(c.args[0], uint32(c.args[1])))
 	case sysNewfstatat:
-		const atSymlinkNoFollow = 0x100
 		const atNoAutomount = 0x800 // 来宾目录树没有自动挂载点。
 		if c.args[3]&^(atSymlinkNoFollow|atNoAutomount) != 0 {
 			complete(r, enosys)
@@ -504,31 +504,30 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 	case sysChmod:
 		complete(r, t.chmod(c.args[0], uint32(c.args[1])))
 	case sysFchmod, sysFchown:
-		fd := uint32(c.args[0])
-		switch t.descriptor(fd) {
-		case rootFD, fileFD:
-			node := t.fds[fd].node
-			if c.number == sysFchmod {
-				complete(r, t.chmodNode(node, uint32(c.args[1])))
-			} else {
-				complete(r, t.chownNode(node, uint32(c.args[1]), uint32(c.args[2])))
-			}
-		case closedFD:
-			complete(r, ebadf)
-		default:
-			complete(r, enosys)
-		}
-	case sysFchownat:
-		if int32(c.args[0]) != -100 || c.args[4] != 0 {
-			complete(r, enosys)
+		node, errno := t.metadataFD(int32(c.args[0]))
+		if errno != 0 {
+			complete(r, errno)
+		} else if c.number == sysFchmod {
+			complete(r, t.chmodNode(node, uint32(c.args[1])))
 		} else {
-			complete(r, t.chown(c.args[1], uint32(c.args[2]), uint32(c.args[3])))
+			complete(r, t.chownNode(node, uint32(c.args[1]), uint32(c.args[2])))
 		}
-	case sysFchmodat:
-		if int32(c.args[0]) != -100 {
-			complete(r, enosys)
+	case sysFchownat, sysFchmodat, sysFchmodat2:
+		var flags uint32
+		if c.number == sysFchownat {
+			flags = uint32(c.args[4])
+		} else if c.number == sysFchmodat2 {
+			flags = uint32(c.args[3])
+		}
+		node, errno := t.metadataAt(int32(c.args[0]), c.args[1], flags)
+		if errno != 0 {
+			complete(r, errno)
+		} else if c.number == sysFchownat {
+			complete(r, t.chownNode(node, uint32(c.args[2]), uint32(c.args[3])))
+		} else if node != 0 && t.Files[node-1].Link != "" {
+			complete(r, -95) // EOPNOTSUPP
 		} else {
-			complete(r, t.chmod(c.args[1], uint32(c.args[2])))
+			complete(r, t.chmodNode(node, uint32(c.args[2])))
 		}
 	case sysRename:
 		complete(r, t.rename(c.args[0], c.args[1]))
