@@ -102,7 +102,7 @@
 | [`prctl`](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) | 157 | 通过 PR_SET_PDEATHSIG 和 PR_GET_PDEATHSIG 设置或查询[父进程退出信号](../test/reference/probes/parent-signal.s)。标准信号入队时携带退出父进程的来宾 PID。传入 0 可清除设置。fork 后子进程及凭据变化时清除设置，普通 exec 保留。PID 1 退出时结束本次运行。 |
 | `arch_prctl` | 158 | 支持 ARCH_SET_FS 和 ARCH_GET_FS。基址保存在来宾寄存器中。FS 相对寻址使用相同的来宾内存权限检查。 |
 | `gettid` | 186 | 返回当前来宾线程号，主线程的 TID 等于 PID。 |
-| [`futex`](../test/reference/probes/shared-futex.s) | 202 | 支持无超时的 WAIT、WAIT_BITSET 和普通 WAKE。WAIT_BITSET 允许 CLOCK_REALTIME，要求掩码非零。WAKE 匹配所有掩码。值不匹配时返回 EAGAIN。共享映射的同一个字可以通过不同地址或在 fork 后跨进程唤醒。私有映射和设置 FUTEX_PRIVATE_FLAG 的等待限于同一进程。带超时的等待和 WAKE_BITSET 返回 ENOSYS。 |
+| [`futex`](../test/reference/probes/shared-futex.s) | 202 | 支持无超时的 WAIT、WAIT_BITSET 和普通 WAKE。无超时的 WAIT_BITSET 允许 CLOCK_REALTIME，要求掩码非零。[带超时的 WAIT_BITSET_PRIVATE](../test/reference/probes/futex-timeout.s) 支持 CLOCK_MONOTONIC 绝对截止时间和 0xffffffff 掩码。值不匹配时即使已过期也返回 EAGAIN。等待到期返回 ETIMEDOUT。剩余等待时间超过 30 秒时要求宿主提供取消通道。WAKE 匹配所有掩码。共享映射的同一个字可以通过不同地址或在 fork 后跨进程唤醒。私有映射和设置 FUTEX_PRIVATE_FLAG 的等待限于同一进程。其他带超时的等待和 WAKE_BITSET 返回 ENOSYS。 |
 | [`epoll_create`、`epoll_create1`、`epoll_ctl`、`epoll_wait`、`epoll_pwait`](https://man7.org/linux/man-pages/man7/epoll.7.html) | 213、291、233、232、281 | 管道和流套接字支持水平触发，已连接的流套接字还支持边沿触发，每条记录 12 字节，每个事件集最多注册 1024 项。无限期等待和定时等待期间可调度其他线程和进程。超过 30 秒的定时等待需要宿主提供取消通道。非空信号掩码以及管道和监听套接字的边沿触发返回 ENOSYS。 |
 | `getdents64` | 217 | 每次打开目录时创建独立游标，依次返回 `.`、`..` 和直接子项。 |
 | `set_tid_address` | 218 | 记录 clear_child_tid 来宾地址并返回线程号。退出时若仍有其他线程，清零该地址的值并唤醒一个共享等待者。 |

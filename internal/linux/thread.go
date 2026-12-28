@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -20,7 +21,8 @@ type thread struct {
 	clearChildTID uint64         // 线程退出时清零并唤醒等待者的来宾地址
 	blocked       uint64         // 当前生效的信号掩码
 	waiting       bool           // 正在等待 futex 唤醒
-	waitRegs      *cpu.Registers // 等待期间信号中断时写回 EINTR
+	waitRegs      *cpu.Registers // futex 等待结束时写回系统调用结果
+	waitUntil     time.Time      // futex 的单调时钟截止时间，零值表示无限等待
 	directed      *signalQueue   // 指定此线程的待处理信号
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
 	waitKey       futexKey       // 等待注册时的地址或共享存储标识
@@ -164,15 +166,25 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			}
 			next.sleep = nil
 		}
-		if sig != 0 {
-			if next.waiting {
-				next.waiting = false
-				next.waitKey = futexKey{}
-				if next.waitRegs != nil {
-					complete(next.waitRegs, -4)
-					next.waitRegs = nil
+		if next.waiting {
+			switch {
+			case next.futexExpired():
+				next.finishFutex(etimedout)
+			case sig != 0:
+				next.finishFutex(-4) // EINTR
+			default:
+				if !next.waitUntil.IsZero() {
+					blocked = true
+					if until.IsZero() || next.waitUntil.Before(until) {
+						until = next.waitUntil
+					}
+				} else if next.waitKey.shared != nil && len(t.processes) > 1 {
+					blocked = true
 				}
+				continue
 			}
+		}
+		if sig != 0 {
 			if p := next.pollWait; p != nil {
 				if p.sets != nil {
 					t.selectRemaining(p)
@@ -187,11 +199,6 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 			if next.acceptWait != nil || next.pipeRead != nil || next.pipeWrite != nil {
 				next.interruptIO(t.actions[sig-1].flags&0x10000000 != 0) // SA_RESTART
 			}
-		} else if next.waiting {
-			if next.waitKey.shared != nil && len(t.processes) > 1 {
-				blocked = true
-			}
-			continue
 		} else if next.suspended {
 			blocked = true
 			continue
@@ -351,6 +358,19 @@ func (t *Task) futexKey(addr uint64, private bool) futexKey {
 	return futexKey{addr: addr, private: private}
 }
 
+const etimedout = -110
+
+func (th *thread) futexExpired() bool {
+	return !th.waitUntil.IsZero() && !time.Now().Before(th.waitUntil)
+}
+
+func (th *thread) finishFutex(result int64) {
+	if th.waitRegs != nil {
+		complete(th.waitRegs, result)
+	}
+	th.waiting, th.waitKey, th.waitUntil, th.waitRegs = false, futexKey{}, time.Time{}, nil
+}
+
 func (t *Task) futex(args [6]uint64) int64 {
 	addr, op, value := args[0], uint32(args[1]), uint32(args[2])
 	if addr%4 != 0 {
@@ -365,8 +385,24 @@ func (t *Task) futex(args [6]uint64) int64 {
 		}
 		fallthrough
 	case 0: // FUTEX_WAIT
+		var until time.Time
 		if args[3] != 0 {
-			return enosys
+			if op != 9|128 || uint32(args[5]) != 0xffffffff {
+				return enosys
+			}
+			var raw [16]byte
+			if t.Memory.Read(args[3], raw[:]) != nil {
+				return efault
+			}
+			sec, ns := binary.LittleEndian.Uint64(raw[:]), binary.LittleEndian.Uint64(raw[8:])
+			if int64(sec) < 0 || ns >= 1e9 {
+				return einval
+			}
+			if sec > (math.MaxInt64-ns)/1e9 {
+				return enosys
+			}
+			// WAIT_BITSET 的绝对时间与 clock_gettime(CLOCK_MONOTONIC) 共用原点。
+			until = t.rootCreated.Add(time.Duration(sec*1e9 + ns))
 		}
 		var b [4]byte
 		if t.Memory.Read(addr, b[:]) != nil {
@@ -375,7 +411,16 @@ func (t *Task) futex(args [6]uint64) int64 {
 		if binary.LittleEndian.Uint32(b[:]) != value {
 			return eagain
 		}
-		t.waiting, t.waitKey = true, t.futexKey(addr, private)
+		if !until.IsZero() {
+			left := time.Until(until)
+			if left <= 0 {
+				return etimedout
+			}
+			if left > 30*time.Second && t.Stop == nil {
+				return enosys
+			}
+		}
+		t.waiting, t.waitKey, t.waitUntil = true, t.futexKey(addr, private), until
 		t.trackWait()
 		return 0
 	case 1: // FUTEX_WAKE
@@ -408,9 +453,12 @@ func (t *Task) wakeThreads(key futexKey, limit uint32) uint32 {
 			break
 		}
 		if th.waiting && th.waitKey == key {
-			th.waiting = false
-			th.waitKey = futexKey{}
-			th.waitRegs = nil
+			// 当前线程可能一直运行到截止时间之后，尚未轮到等待者检查超时。
+			if th.futexExpired() {
+				th.finishFutex(etimedout)
+				continue
+			}
+			th.finishFutex(0)
 			n++
 		}
 	}
