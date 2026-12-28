@@ -719,7 +719,7 @@ func TestWritableFileBudget(t *testing.T) {
 	if task.open(0, 0x42, 0600) != 3 || task.fallocate(3, 0, 0, MaxWritten+1) != enospc {
 		t.Fatal("default quota")
 	}
-	if task.SetWritableMiB(145) == nil || task.SetWritableMiB(-1) == nil || task.SetWritableMiB(17) != nil {
+	if task.SetWritableMiB(193) == nil || task.SetWritableMiB(-1) == nil || task.SetWritableMiB(17) != nil {
 		t.Fatal("budget range")
 	}
 	if task.fallocate(3, 0, 0, 17<<20) != 0 || task.pwrite(3, 0, 1, 17<<20) != enospc ||
@@ -731,6 +731,9 @@ func TestWritableFileBudget(t *testing.T) {
 		t.Fatal("short write at 48 MiB")
 	}
 	if task.SetWritableMiB(144) != nil || task.writeLimit != 144<<20 || task.fallocate(3, 0, 0, 144<<20+1) != enospc {
+		t.Fatal("144 MiB writable budget")
+	}
+	if task.SetWritableMiB(192) != nil || task.writeLimit != 192<<20 || task.fallocate(3, 0, 0, 192<<20+1) != enospc {
 		t.Fatal("maximum writable budget")
 	}
 }
