@@ -273,12 +273,20 @@ func (t *Task) Handle(r *cpu.Registers) (status uint8, exited bool, err error) {
 		fallthrough
 	case sysRead:
 		fd := uint32(c.args[0])
-		// 单线程进程等待期间不能替换自身的读端。管道就绪时再校验来宾缓冲区。
-		if t.descriptor(fd) == pipeReadFD && c.args[2] != 0 && !t.Threaded() && len(t.processes) > 1 {
-			f := t.fds[fd]
-			if f.flags&nonblockFlag == 0 && f.pipe.data.Len() == 0 && f.pipe.writers != 0 {
+		// 单线程进程等待期间不能替换自身的读端。管道和 Unix 流就绪时再校验来宾缓冲区。
+		if c.args[2] != 0 && !t.Threaded() && len(t.processes) > 1 {
+			var p *pipe
+			switch t.descriptor(fd) {
+			case pipeReadFD:
+				p = t.fds[fd].pipe
+			case socketFD:
+				if s := t.fds[fd].stream; s.connectedUnix() {
+					p = s.rx
+				}
+			}
+			if p != nil && t.fds[fd].flags&nonblockFlag == 0 && p.data.Len() == 0 && p.writers != 0 {
 				t.trackWait()
-				t.pipeRead = &pipeReadWait{f.pipe, c.args[1], c.args[2], r}
+				t.pipeRead = &pipeReadWait{p, c.args[1], c.args[2], r}
 				break
 			}
 		}

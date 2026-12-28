@@ -5,7 +5,144 @@ import (
 	"io"
 	"slices"
 	"testing"
+
+	"github.com/Sanjeever/lxnt/internal/cpu"
 )
+
+func unixReadPair(t *testing.T, flags uint32) (*Task, *Task, data) {
+	t.Helper()
+	mem := make(data, 128)
+	copy(mem[8:], "ping")
+	parent := NewTask(mem, io.Discard, io.Discard)
+	if parent.socketpair(afUnix, sockStream|flags, 0, 0) != 0 {
+		t.Fatal("socketpair")
+	}
+	childMem := make(data, 64)
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) {
+		child = c
+		c.Memory = childMem
+		return 0, ErrChildRunning
+	}
+	if id, err := parent.fork(); id != 2 || err != nil || child.close(4) != 0 {
+		t.Fatalf("fork: pid=%d err=%v", id, err)
+	}
+	return parent, child, childMem
+}
+
+func TestUnixBlockingRead(t *testing.T) {
+	parent, child, mem := unixReadPair(t, 0)
+	var r cpu.Registers
+	block := func(nr, addr uint64) {
+		t.Helper()
+		r = cpu.Registers{cpu.RAX: nr, cpu.RDI: 3, cpu.RSI: addr, cpu.RDX: 16384}
+		if _, exit, err := child.Handle(&r); err != nil || exit {
+			t.Fatalf("read: exit=%v err=%v", exit, err)
+		}
+		if id, until, err := child.PollThread(); id != 0 || !until.IsZero() || err != nil {
+			t.Fatalf("expected blocked reader: tid=%d until=%v err=%v", id, until, err)
+		}
+	}
+	resume := func(want int64) {
+		t.Helper()
+		if id, _, err := child.PollThread(); id != child.pid || err != nil || int64(r[cpu.RAX]) != want {
+			t.Fatalf("resume: tid=%d result=%d want=%d err=%v", id, int64(r[cpu.RAX]), want, err)
+		}
+	}
+	write := func() {
+		t.Helper()
+		if n, err := parent.write(4, 8, 4); n != 4 || err != nil {
+			t.Fatalf("write: %d %v", n, err)
+		}
+	}
+	block(sysRead, 64)
+	write()
+	resume(efault)
+	if n, err := child.read(3, 0, 4); n != 4 || err != nil || string(mem[:4]) != "ping" {
+		t.Fatal("read fault consumed payload")
+	}
+	// 父进程在子进程恢复前已收到边沿通知。子进程读空队列后必须允许再次通知。
+	binary.LittleEndian.PutUint32(parent.Memory.(data)[16:], epollEdge|1)
+	if parent.epollCreate(0) != 5 || parent.epollCtl(5, epollAdd, 3, 16) != 0 {
+		t.Fatal("watch reader")
+	}
+	for _, nr := range []uint64{sysRecvfrom, sysRead} {
+		clear(mem[8:12])
+		block(nr, 8)
+		write()
+		if parent.epollWait(5, 32, 1, 0) != 1 || parent.epollWait(5, 32, 1, 0) != 0 {
+			t.Fatal("expected one read edge")
+		}
+		resume(4)
+		if string(mem[8:12]) != "ping" {
+			t.Fatal("missing payload")
+		}
+	}
+	block(sysRead, 8)
+	child.actions[9] = signalAction{handler: 256}
+	child.QueueSignal(10)
+	resume(-4)
+	child.inbox.pending = 0
+	block(sysRecvfrom, 8)
+	if parent.close(4) != 0 {
+		t.Fatal("close writer")
+	}
+	resume(0)
+}
+
+func TestUnixNonblockingRead(t *testing.T) {
+	_, child, _ := unixReadPair(t, sockNonblock)
+	for _, nr := range []uint64{sysRead, sysRecvfrom} {
+		r := cpu.Registers{cpu.RAX: nr, cpu.RDI: 3, cpu.RDX: 8}
+		if _, _, err := child.Handle(&r); err != nil || int64(r[cpu.RAX]) != eagain {
+			t.Fatalf("nonblocking syscall %d: result=%d err=%v", nr, int64(r[cpu.RAX]), err)
+		}
+		if tid, _, err := child.PollThread(); tid != child.pid || err != nil {
+			t.Fatalf("blocked nonblocking read: tid=%d err=%v", tid, err)
+		}
+	}
+}
+
+func TestUnixReadBeforeAccept(t *testing.T) {
+	mem := data("\x01\x00/db\x00")
+	parent := NewTask(mem, io.Discard, io.Discard)
+	if parent.socket(afUnix, sockStream, 0) != 3 ||
+		parent.socketCall(call{sysBind, [6]uint64{3, 0, 6}}) != 0 ||
+		parent.socketCall(call{sysListen, [6]uint64{3, 1}}) != 0 {
+		t.Fatal("listen")
+	}
+	var child *Task
+	parent.RunChild = func(c *Task) (uint8, error) {
+		child = c
+		c.Memory = slices.Clone(mem)
+		return 0, ErrChildRunning
+	}
+	if id, err := parent.fork(); err != nil || id != 2 || child.close(3) != 0 ||
+		child.socket(afUnix, sockStream, 0) != 3 ||
+		child.socketCall(call{sysConnect, [6]uint64{3, 0, 6}}) != 0 {
+		t.Fatalf("connect: pid=%d err=%v", id, err)
+	}
+	r := cpu.Registers{cpu.RAX: sysRecvfrom, cpu.RDI: 3}
+	if _, _, err := child.Handle(&r); err != nil || r[cpu.RAX] != 0 {
+		t.Fatalf("zero byte recvfrom: %d %v", int64(r[cpu.RAX]), err)
+	}
+	r = cpu.Registers{cpu.RAX: sysRecvfrom, cpu.RDI: 3, cpu.RDX: 16384}
+	if _, _, err := child.Handle(&r); err != nil {
+		t.Fatal(err)
+	}
+	if id, _, err := child.PollThread(); id != 0 || err != nil {
+		t.Fatalf("pending connection read: tid=%d err=%v", id, err)
+	}
+	if parent.close(3) != 0 {
+		t.Fatal("close listener")
+	}
+	if id, _, err := child.PollThread(); id != child.pid || err != nil || int64(r[cpu.RAX]) != econnreset {
+		t.Fatalf("reset: tid=%d result=%d err=%v", id, int64(r[cpu.RAX]), err)
+	}
+	if n, err := child.read(3, 0, 8); n != 0 || err != nil {
+		t.Fatalf("EOF after reset: %d %v", n, err)
+	}
+}
 
 func TestUnixSocketError(t *testing.T) {
 	mem := make(data, 64)

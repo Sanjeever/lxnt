@@ -31,7 +31,7 @@ type thread struct {
 	pollWait      *eventWait     // 待完成的 poll 或 epoll 调用
 	sleep         *sleepWait     // 等待相对休眠到期或信号中断
 	childWait     *childWait     // 待完成的 wait4 调用
-	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道
+	pipeRead      *pipeReadWait  // 等待其他进程写入或关闭管道或 Unix 流
 	pipeWrite     *pipeWriteWait // 等待其他进程读取或关闭管道
 	acceptWait    *cpu.Registers // 单线程进程等待监听队列时保留原系统调用寄存器
 	restartIO     bool           // 信号帧应从被中断且尚未完成传输的系统调用恢复
@@ -241,7 +241,8 @@ func (t *Task) PollThread() (int32, time.Time, error) {
 				blocked = true
 				continue
 			}
-			n, err := t.readPipe(p.pipe, p.addr, p.count)
+			// 保留套接字读空队列后重置 epoll 边沿的行为。
+			n, err := t.read(uint32(p.regs[cpu.RDI]), p.addr, p.count)
 			if err != nil {
 				return 0, until, err
 			}
