@@ -278,7 +278,7 @@
 
 ### Changed
 
-- Volumes with more than 16 MiB of writable space compress files of at least 1 MiB on save. **Older builds cannot restore compressed entries.**
+- Volumes with more than 16 MiB of writable space compress files of at least 1 MiB on save. Docker API sessions reuse up to 8 MiB of unchanged compressed data per volume across syncs. **Older builds cannot restore compressed entries.**
 
 - Volumes mounted with image ownership now retain changes to root permissions, ownership and timestamps. **Older builds cannot read the resulting v2 archives.** Existing v1 archives remain readable.
 

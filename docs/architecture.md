@@ -62,6 +62,8 @@ The first root metadata update switches the archive comment from `lxnt-volume-v1
 
 With a writable budget above 16 MiB, LXNT uses fast ZIP Deflate for files of at least 1 MiB to reduce repeated writes of preallocated pages. Smaller files use Store. Both methods count the expanded file size against the budget. Older builds that require Store cannot restore compressed entries.
 
+During a Docker API run, each mounted volume can retain up to 8 MiB of compressed data from its last successful save. Reuse requires unchanged guest content, name, size and metadata. Guest writes, truncation and reload invalidate the content identity. Direct saves from external file slices always re-encode. The previous and next sets of compressed entries can coexist during a save. Each sync still flushes a complete replacement archive.
+
 In a pull session, the pipe owner can place `--volume-entries <count>` after `--volume-root <dir>` and the optional volume count to set a limit of 1–5120 entries. Directory creation, file creation and archive save and restore use the same limit. The default archive limit is 17 MiB. In a pull session it follows the [writable file budget](security.md#local-docker-api) plus 1 MiB.
 
 Guest exit or explicit [file or directory synchronization](linux-abi.md) commits pending changes across the volume. LXNT writes a new archive, flushes it with `File.Sync`, closes it and replaces the previous archive. Cancellation and runtime faults discard edits since the last commit. Power-loss recovery and concurrent sharing remain unverified.
