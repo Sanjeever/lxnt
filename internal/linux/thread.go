@@ -23,7 +23,7 @@ type thread struct {
 	blocked       uint64         // 当前生效的信号掩码
 	waiting       bool           // 正在等待 futex 唤醒
 	waitRegs      *cpu.Registers // futex 等待结束时写回系统调用结果
-	waitUntil     time.Time      // futex 的单调时钟截止时间，零值表示无限等待
+	waitUntil     time.Time      // futex 的绝对截止时间，零值表示无限等待
 	directed      *signalQueue   // 指定此线程的待处理信号
 	sigWait       *signalWait    // 同步等待指定集合中的一个信号
 	exited        bool           // 调度器可回收该线程的 CPU 上下文
@@ -403,7 +403,7 @@ func (t *Task) futex(args [6]uint64) int64 {
 	case 0: // FUTEX_WAIT
 		var until time.Time
 		if args[3] != 0 {
-			if op != 9|128 || uint32(args[5]) != 0xffffffff {
+			if op&^256 != 9|128 || uint32(args[5]) != 0xffffffff {
 				return enosys
 			}
 			var raw [16]byte
@@ -417,8 +417,12 @@ func (t *Task) futex(args [6]uint64) int64 {
 			if sec > (math.MaxInt64-ns)/1e9 {
 				return enosys
 			}
-			// WAIT_BITSET 的绝对时间与 clock_gettime(CLOCK_MONOTONIC) 共用原点。
-			until = t.rootCreated.Add(time.Duration(sec*1e9 + ns))
+			if op&256 != 0 {
+				until = time.Unix(int64(sec), int64(ns))
+			} else {
+				// 与 clock_gettime(CLOCK_MONOTONIC) 共用原点。
+				until = t.rootCreated.Add(time.Duration(sec*1e9 + ns))
+			}
 		}
 		var b [4]byte
 		if t.Memory.Read(addr, b[:]) != nil {

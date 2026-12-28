@@ -31,6 +31,30 @@ func TestPrivateFutexTimeout(t *testing.T) {
 	}
 }
 
+func TestPrivateFutexRealtime(t *testing.T) {
+	mem := make(data, 24)
+	task := NewTask(mem, io.Discard, io.Discard)
+	wait := [6]uint64{4, 0x189, 0, 8, 0, 0xffffffff}
+	putTimespec(mem[8:], time.Now().Add(-time.Second))
+	if got := task.futex(wait); got != etimedout || task.waiting {
+		t.Fatalf("expired wall clock deadline: %d", got)
+	}
+	putTimespec(mem[8:], time.Now().Add(time.Minute))
+	if got := task.futex(wait); got != enosys || task.waiting {
+		t.Fatalf("unbounded wait: %d", got)
+	}
+	deadline := time.Now().Add(5 * time.Millisecond)
+	putTimespec(mem[8:], deadline)
+	r := timedFutexRegisters()
+	r[cpu.RSI] = 0x189
+	if _, _, err := task.Handle(&r); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := task.NextThread(); err != nil || id != 1 || int64(r[cpu.RAX]) != etimedout || time.Now().Before(deadline) {
+		t.Fatalf("realtime timeout: tid=%d result=%d err=%v", id, int64(r[cpu.RAX]), err)
+	}
+}
+
 func TestPrivateFutexDeadlineValidation(t *testing.T) {
 	mem := make(data, 24)
 	task := NewTask(mem, io.Discard, io.Discard)
@@ -55,7 +79,7 @@ func TestPrivateFutexDeadlineValidation(t *testing.T) {
 		want  int64
 	}{
 		{0, 24, efault}, {0, 5, einval}, {2, 1, eagain}, {3, 9, efault},
-		{5, 0, einval}, {5, 1, enosys}, {1, 9, enosys}, {1, 0x189, enosys}, {1, 128, enosys},
+		{5, 0, einval}, {5, 1, enosys}, {1, 9, enosys}, {1, 0x189, etimedout}, {1, 0x109, enosys}, {1, 128, enosys},
 	} {
 		args := wait
 		args[tc.index] = tc.value
