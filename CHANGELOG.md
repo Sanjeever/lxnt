@@ -6,6 +6,8 @@
 
 ### Added
 
+- Let the interpreter run guest code generated in private anonymous mappings, including PCRE JIT code. Host pages remain non-executable.
+
 - Support the thread-directed one-shot timers PHP uses to limit request execution time.
 
 - Execute memory bit operations with signed register indices, including BTS when setting descriptor bits for `select`.

@@ -6,11 +6,11 @@
 
 ## 从这里接续
 
-[Windows 在 `9ef3a29` 上](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296)从空卷完成初始化，停止临时数据库并以 PID 1 在 5432 端口启动 PostgreSQL。数据库就绪后，PHP 接受了首次宿主 IPv4 回环连接。客户端报 `Adminer HTTP 0 Operation timed out after 15000 milliseconds with 0 bytes received`。[Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638112913) 已通过重启读回和清理。[完整 CI](https://github.com/Sanjeever/lxnt/actions/runs/50760390403) 通过。Windows 登录、事务、重启读回和清理仍待验收。
+[`5bef079` 的对照](https://github.com/Sanjeever/lxnt/actions/runs/52244960336)复现了 [Windows 超时](https://github.com/Sanjeever/lxnt/actions/runs/50760391371/job/156638354296)。PostgreSQL 完成卷初始化并以 PID 1 启动。PHP 接受首次回环连接，客户端报 `Adminer HTTP 0 Operation timed out after 15002 milliseconds with 0 bytes received`。Linux Docker 已通过重启读回和清理。Windows 登录、事务、重启读回和清理仍待验收。
 
 本机 Windows 使用固定摘要的 Adminer 镜像单独运行两次，客户端均未请求压缩，并将诊断等待时间延长到 15 秒以上。两次从接受连接到响应均约 41 秒。原始命令返回 HTTP 200，正文为 2517 字节错误页。另一次跟踪显示，mmap 申请 65536 字节匿名内存，保护位为 7，标志为 0x22，返回 EINVAL。PCRE JIT 警告导致响应头提前发出，session_start 失败，Adminer 报 SID 常量未定义。诊断时添加 `-d pcre.jit=0` 后，返回 5753 字节登录页，包含令牌。此前请求压缩时客户端报告 gzip 解码错误。上述诊断均不计入验收。
 
-[ABI](docs/linux-abi.zh-CN.md) 要求 PROT_EXEC 对应可执行的导入内容。支持 JIT 前需确认是否授权解释器执行来宾私有匿名页中的代码。保留原始 PHP 命令和 15 秒对照，分别检查首次响应耗时与表单内容。
+`8e7862e` 支持[私有匿名页中的来宾代码](test/reference/probes/private-code.s)后，Windows 本机离线重放相同请求，原始 PHP 命令在 38.7 秒后返回 5753 字节登录页，包含表单令牌。此前一次耗时 42.5 秒，返回错误页。PHP 在请求结束时报 `ftruncate() failed: Function not implemented (38)` 和 `Failed to write session data (files)`。下一步检查会话保存并缩短首次请求耗时，保留原有 15 秒对照。单独对错误页采样时，指令解码占 CPU 时间的 31%，来宾内存传输占 20%。
 
 [Windows 在 `83099e9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50756119852)修复 [cat 的 fstat 失败](https://github.com/Sanjeever/lxnt/actions/runs/50754534678)后达到数据库就绪。[在 `94c59d9` 上](https://github.com/Sanjeever/lxnt/actions/runs/50758430135)，Adminer 接受请求，客户端报 `Missing Adminer form token`。本机 PHP 报 `Could not create timer: Function not implemented (38)`。它请求 CLOCK_BOOTTIME、SIGEV_THREAD_ID、信号 35 和 600 秒超时。
 
