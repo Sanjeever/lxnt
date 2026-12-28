@@ -20,7 +20,7 @@
 
 - 支持相对已打开的目录创建子目录，并通过描述符设置来宾文件的权限、属主和时间戳。拉取会话可显式授权每个容器 144 MiB 可写空间、每个卷 5120 个条目。
 
-- 支持有符号打包字比较、PMAXSD、PINSRD、PINSRQ、ROUNDSD、MOVDDUP、更多 XMM 重排、混合和比较指令，以及 PCMPISTRI、CMPXCHG16B、POPCNT 和 LAHF/SAHF。
+- 支持有符号打包字比较、PMAXSD、PINSRD、PINSRQ、PEXTRQ、ROUNDSD、MOVDDUP、更多 XMM 重排、混合和比较指令，以及 PCMPISTRI、CMPXCHG16B、POPCNT 和 LAHF/SAHF。
 
 - 单线程来宾进程写满管道时可等待其他进程读取后继续写入，双向传输的数据量均可超过 64 KiB 管道容量。
 
