@@ -6,11 +6,27 @@
 
 ## 从这里接续
 
-**`6b861db` 仍未通过 Windows 上的 MySQL 就绪检查。** [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/52335920260/job/161866594243) 更换两个容器后再次验证了公开文章和附件，删除两个卷并重新绑定 8080。[Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/52335920260/job/161867184193) 已启动 Apache 并完成 InnoDB 初始化。检查 240 次后，两个容器仍在运行，均未重启。日志未出现 `Database files initialized` 或 3306 端口就绪信息。尚未执行宿主安装步骤。卷内有 44 个 performance_schema 定义，尚无 ca.pem，[上轮截止时](https://github.com/Sanjeever/lxnt/actions/runs/52333289070/job/161858050622)有 110 个定义和 ca.pem。[完整验证](https://github.com/Sanjeever/lxnt/actions/runs/52335920098)通过。
+**`728aec5` 仍未通过 Windows 上的 MySQL 就绪检查。** [Linux Docker](https://github.com/Sanjeever/lxnt/actions/runs/52430041502/job/162186936594) 发布了文章和附件，替换两个容器后再次读回，删除两个卷并重新绑定 8080。[Windows LXNT](https://github.com/Sanjeever/lxnt/actions/runs/52430041502/job/162187256448) 启动了 Apache，完成 InnoDB 初始化，并记录了 MySQL 初始账户创建信息（MY-010453）。检查 240 次后，两个容器仍在运行，均未重启。数据库卷有 178 个条目，包含 110 个 performance_schema 定义、ca.pem 和 server-cert.pem。日志未出现 `Database files initialized` 或 3306 端口就绪信息。尚未执行宿主安装步骤。[完整验证](https://github.com/Sanjeever/lxnt/actions/runs/52430041222)通过。
 
-设置 `LXNT_CHECK_PROGRESS=1` 后，[验收构建](internal/runner/progress_check.go)对挂载卷的每棵进程树每一亿条指令采样一次。MySQL 最后一个样本显示，321.075 秒内执行了 2,200,048,298 条指令。10,188 次同步保存累计耗时 166.709 秒，占 51.9%。其余 154.366 秒包括解释执行、调度和其他等待。上轮未采样时也未能按时就绪。距离 240 亿条指令上限仍很远。
+设置 `LXNT_CHECK_PROGRESS=1` 后，[验收构建](internal/runner/progress_check.go)对挂载卷的每棵进程树每一亿条指令采样一次。在 22 亿条指令采样点，[`6b861db`](https://github.com/Sanjeever/lxnt/actions/runs/52335920260/job/161867184193) 耗时 321.075 秒，其中 10,188 次卷保存用了 166.709 秒，卷内有 44 个 performance_schema 定义，尚无 ca.pem。`728aec5` 在同一采样点耗时 155.393 秒，其中 9,897 次保存用了 41.926 秒。最后一次采样在 315.672 秒时达到 5,500,100,771 条指令，14,425 次保存耗时 75.229 秒。其余 240.443 秒包括解释执行、调度和其他等待，扣除卷保存后每秒约执行 2,290 万条指令。
 
-**下一项实验**是在相同 Windows 负载下分别测量构建归档、刷盘和替换文件的耗时，按相同指令数比较累计保存时间。保留[现有卷语义](docs/architecture.zh-CN.md#本地-oci-镜像)，确保保存失败后仍可恢复旧归档，每次成功同步都提交来宾数据。同时测量扣除保存时间后的解释器吞吐量。若 Windows 所需指令数与本地重放相近，按当前速度推算，即使省去全部保存时间，仍有较大差距。保留原有 240 次检查以及发布、替换后读回两个阶段。
+**下一项实验**是测量 MySQL 初始化时，分支、写入和跨页之间可复用的连续指令数。对比缓存短指令序列与现有逐条缓存的取指和分派成本。复测原项目前，检查代码改写、执行权限撤销、故障位置和指令预算。保留原有 240 次就绪检查以及发布、替换后读回两个阶段。若 Windows 也需要单独在 macOS 重放时观测到的 192 亿条指令，即使省去所有保存时间，要在 315.672 秒内就绪仍需每秒约 6,100 万条指令。
+
+### 解释器采样
+
+在 26 亿至 47 亿条指令之间，[`d9b9645` 的 Windows 对照](https://github.com/Sanjeever/lxnt/actions/runs/52426572297/job/162175795912)耗时 83.395 秒，期间 8 次卷保存合计 55 毫秒。`728aec5` 直接写入寄存器后，该区间耗时 67.694 秒，期间 7 次保存合计 52 毫秒。两次运行到达相同启动步骤。在本机 Windows 上单独重放 `d9b9645` 的 MySQL，使用空磁盘卷，保留相同镜像、入口、环境和 CPU 设置。网络超时后，诊断程序延长了镜像层下载时限。临时 Go overlay 在第 26 亿条指令开始采集 CPU 调用栈，每 65,521 步采样一次来宾指令地址和解码操作数，直到耗尽本次诊断的 47 亿条指令预算。子进程 74 停在 `0x7fffffb87310`。
+
+32,048 个样本中，寄存器和立即数的 ADC 占 5,670 个，寄存器之间的 ADD 和 MOV 分别占 4,960 和 4,447 个。`executeData` 及其调用的函数占宿主 CPU 样本的 40.9%。临时基准对 4 KiB 页循环 5,000 次，覆盖加载、MUL、ADD、ADC、MOV 和循环分支。在 i5-10400 上交替各测 5 次，直接定位 64 位目标寄存器后，每条指令耗时中位数从 28.85 纳秒降至 24.13 纳秒。同次对照中，[混合指令循环](internal/cpu/decode_test.go)从 34.18 纳秒降至 33.09 纳秒。
+
+### 启动测量
+
+在 22 亿条指令采样点，[`6276dbe`](https://github.com/Sanjeever/lxnt/actions/runs/52424646328/job/162169301921) 耗时 211.790 秒，其中保存卷用时 74.907 秒。[`a56b5b9`](https://github.com/Sanjeever/lxnt/actions/runs/52426051204/job/162174050429) 耗时 147.499 秒，其中保存卷用时 83.097 秒。两次最后采样分别达到 42 亿和 59 亿条指令。两个数据库卷都有 110 个 performance_schema 定义、ca.pem 和 server-cert.pem，数据库均未完成初始化。托管运行器之间耗时差异很大。在同一台 i5-10400 上交替运行 [BenchmarkDecodeLoop](internal/cpu/decode_test.go)，每个版本测 5 次，每次处理 30,000 页，每页 1,793 条指令。填充缓存时校验前缀并在命中时只读复用指令后，每条指令耗时中位数从 49.66 纳秒降至 39.15 纳秒。
+
+在本机 Windows 上为 `f2746b8` 加入临时计时 overlay，两次均遇到 `fsync() returned EIO, aborting`。第二次成功保存 578 次后，Windows 拒绝将临时文件重命名为 files.zip。MySQL 随后拒绝初始化非空目录。尚未确认占用文件的进程。[Windows 测试](internal/service/volume_windows_test.go)用读句柄复现了拒绝访问错误。短暂占用解除后，同步现在能完成。持续失败时保留上一版归档和缓存。
+
+在本机用 `d9b9645` 重跑完整 Compose 检查，25 次替换被拒绝后均等待 1 毫秒，首次重试就成功。最后一次采样记录了 13,733 次保存和 27 亿条指令。两个容器均未重启。240 次检查结束时，卷内有 110 个 performance_schema 定义，尚无 ca.pem。临时计时 overlay 显示，前 1,000 次保存共写入 0.75 GB，构建和写入用时 3.64 秒，刷盘用时 1.70 秒，替换用时 1.60 秒。在 10 亿条指令采样点，保存总耗时从 9.368 秒（1,096 次）变为 9.224 秒（1,120 次）。两次运行期间本机负载有变化。
+
+第一次运行中，MySQL 前 1,000 次保存共写入 1.71 GB。构建和写入归档耗时 3.38 秒，File.Sync 耗时 2.29 秒，替换耗时 1.38 秒。ZIP 原样存储了 10 个各 80 KiB 的预分配文件。同一台主机使用 Go 1.27.5，临时基准从含 53 个条目的快照恢复，每轮依次覆盖 mysql.ibd 中 60 个 16 KiB 页，每次写入后同步。两个版本交替各跑 3 轮。压缩门槛降至 64 KiB 并复用压缩器后，最终归档从 3,177,487 字节缩至 2,171,081 字节，单次保存耗时中位数从 26.65 毫秒降至 14.95 毫秒，分配量从 1.44 MB 降至 0.63 MB。每次成功同步仍[将完整替换归档刷盘](docs/architecture.zh-CN.md#本地-oci-镜像)。
 
 在 macOS arm64 上单独运行固定 MySQL 镜像，正式服务首次报告 3306 端口就绪。诊断通过 Go overlay 统计指令和 fork 次数，在内存中保留卷快照。使用空卷和原始入口脚本，启动耗时约 817 秒。第 358 秒完成数据库文件初始化，第 394 秒临时服务启动成功，随后导入时区、创建 exampledb 和 exampleuser、授予权限，第 785 秒关停临时服务。观测到就绪日志后停止诊断，累计使用 19,214,605,393 条指令和 106 次 fork，卷数据达到 210,311,739 字节。原生 AIO、CAP_SYS_NICE 和创建 mysql.sock 符号链接仍有报错。这次重放未验证磁盘持久化、Compose、客户端连接 3306 或 WordPress。
 
