@@ -24,6 +24,7 @@ type Volume struct {
 	target      string
 	rootComment string                      // 私有挂载遮住卷根时，仍保留打开卷时的根目录元数据
 	compressed  map[string]*compressedEntry // 上次成功同步的各个卷内路径对应的压缩数据
+	compressor  *flate.Writer               // 同一挂载期间串行保存的 Deflate 工作区
 }
 
 func OpenVolume(dir string, root []linux.File, target string) (*Volume, []linux.File, error) {
@@ -244,8 +245,11 @@ func (v *Volume) save(files []linux.File, next map[string]*compressedEntry) erro
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
 	err = v.writeVolume(tmp, files, next)
+	if v.compressor != nil {
+		// 即使写入失败也断开对本次归档、来宾文件和分片缓存的引用。
+		v.compressor.Reset(io.Discard)
+	}
 	if err == nil {
 		var info os.FileInfo
 		info, err = tmp.Stat()
@@ -256,10 +260,11 @@ func (v *Volume) save(files []linux.File, next map[string]*compressedEntry) erro
 	if err == nil {
 		err = tmp.Sync()
 	}
-	if err = errors.Join(err, tmp.Close()); err != nil {
-		return err
+	if err = errors.Join(err, tmp.Close()); err == nil {
+		err = replaceVolume(tmp.Name(), filepath.Join(v.dir, "files.zip"))
 	}
-	if err := replaceVolume(tmp.Name(), filepath.Join(v.dir, "files.zip")); err != nil {
+	if err != nil {
+		os.Remove(tmp.Name())
 		return err
 	}
 	v.compressed = next
@@ -373,18 +378,16 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[string]
 	space := maxCompressedBytes
 	entries := 0
 	w := zip.NewWriter(dst)
-	// 同一归档按顺序写入条目，复用压缩器，避免每个大文件都分配工作区。
-	var compressor *flate.Writer
 	var capture *partWriter
 	w.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
-		if compressor == nil {
+		if v.compressor == nil {
 			var err error
-			compressor, err = flate.NewWriter(out, flate.BestSpeed)
+			v.compressor, err = flate.NewWriter(out, flate.BestSpeed)
 			if err != nil {
 				return nil, err
 			}
 		} else {
-			compressor.Reset(out)
+			v.compressor.Reset(out)
 		}
 		if capture != nil {
 			// 小范围覆盖时按上次归档大小预留最多一个分片的增长空间，避免反复复制前缀。
@@ -393,11 +396,11 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[string]
 				capture.current.data = make([]byte, 0, n)
 				space -= n
 			}
-			capture.encoder = compressor
+			capture.encoder = v.compressor
 			capture.out = io.MultiWriter(out, captureEntry{capture.current, &space})
 			return capture, nil
 		}
-		return compressor, nil
+		return v.compressor, nil
 	})
 	comment := v.rootComment
 	if comment == "" {
@@ -443,7 +446,7 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[string]
 		remaining -= len(f.Data)
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
 		// 大卷中的预分配文件含有大量零页。预算始终按未压缩的字节数计算。
-		if v.limit > linux.MaxWritten && len(f.Data) >= 1<<20 {
+		if v.limit > linux.MaxWritten && len(f.Data) >= linux.ContentPartSize {
 			h.Method = zip.Deflate
 		}
 		mode := os.FileMode(f.Mode & 0777)

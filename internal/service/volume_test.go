@@ -194,6 +194,40 @@ func TestGuestVolumeReuse(t *testing.T) {
 	}
 }
 
+func TestGuestVolumeCompressionBoundary(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "volume")
+	v, _, err := openVolume(dir, nil, "", 32, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	files := []linux.File{
+		{Name: "short", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize-1)},
+		{Name: "block", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize)},
+		{Name: "partial", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize+1)},
+	}
+	write := guestWriter(t, files, "partial")
+	if err := v.saveGuest(files); err != nil {
+		t.Fatal(err)
+	}
+	write(linux.ContentPartSize, []byte{42})
+	if err := v.saveGuest(files); err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.OpenReader(filepath.Join(dir, "files.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if len(r.File) != 3 || r.File[0].Method != zip.Store || r.File[1].Method != zip.Deflate || r.File[2].Method != zip.Deflate {
+		t.Fatal("expected compression starting at one full block")
+	}
+	got, err := v.load(nil)
+	if err != nil || len(got) != len(files) || !bytes.Equal(got[2].Data, files[2].Data) {
+		t.Fatalf("lost partial block after overwrite: %v", err)
+	}
+}
+
 func TestGuestVolumeOverwrites(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "volume")
 	v, _, err := openVolume(dir, nil, "", 32, 1)
