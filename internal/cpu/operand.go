@@ -78,6 +78,26 @@ func (r register) write(value uint64) {
 }
 
 func (c *CPU) executeData(inst *x86asm.Inst, next uint64) error {
+	// 这三种操作写入整个通用寄存器时无需构造子寄存器掩码和移位量。
+	if inst.Op == x86asm.MOV || inst.Op == x86asm.ADD || inst.Op == x86asm.ADC {
+		if r, ok := inst.Args[0].(x86asm.Reg); ok && r >= x86asm.RAX && r <= x86asm.R15 {
+			value, err := c.readOperand(inst, 1, next)
+			if err != nil {
+				return err
+			}
+			dst := &c.Regs[r-x86asm.RAX]
+			if inst.Op == x86asm.MOV {
+				*dst = value
+				return nil
+			}
+			var carry uint64
+			if inst.Op == x86asm.ADC {
+				carry = c.flags & 1
+			}
+			*dst, c.flags = arithmeticWithCarry(*dst, value, ^uint64(0), true, carry)
+			return nil
+		}
+	}
 	if dest, ok := inst.Args[0].(x86asm.Mem); ok {
 		switch inst.Op {
 		case x86asm.MOV:

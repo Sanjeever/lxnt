@@ -845,6 +845,30 @@ func TestZeroExtension(t *testing.T) {
 	}
 }
 
+func TestFullRegisterCarry(t *testing.T) {
+	c := New(code{
+		0x4d, 0x01, 0xff, // add r15,r15
+		0x4c, 0x89, 0xf8, // mov rax,r15
+		0x49, 0x83, 0xd0, 0xff, // adc r8,-1
+		0x0f, 5,
+	}, 0, 0, 4)
+	c.Regs[R15], c.Regs[R8], c.Regs[RAX], c.flags = 1<<63, 7, 9, 0x203
+	// ADD 忽略旧进位，MOV 保留它产生的进位，ADC 对立即数作符号扩展。
+	if err := c.Run(); err != nil || c.Regs[R15] != 0 || c.Regs[RAX] != 0 || c.Regs[R8] != 7 || c.flags != 0x213 {
+		t.Fatalf("add/mov/adc: registers=%x flags=%#x err=%v", c.Regs, c.flags, err)
+	}
+}
+
+func TestFullRegisterReadFault(t *testing.T) {
+	for _, op := range []byte{0x8b, 0x03, 0x13} { // mov/add/adc rax,[rax]
+		c := New(code{0x48, op, 0x00}, 0, 0, 1)
+		c.Regs[RAX], c.flags = 0x1000, 0x247
+		if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 0 || c.Regs[RAX] != 0x1000 || c.flags != 0x247 {
+			t.Fatalf("opcode %#x: ip=%#x rax=%#x flags=%#x err=%v", op, c.IP, c.Regs[RAX], c.flags, err)
+		}
+	}
+}
+
 func TestSignedTableLookup(t *testing.T) {
 	c := New(code{
 		0x0f, 0xbe, 0x07, // movsx eax,byte [rdi]
