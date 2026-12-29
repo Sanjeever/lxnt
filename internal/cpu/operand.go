@@ -93,11 +93,11 @@ func (c *CPU) executeData(inst *x86asm.Inst, next uint64) error {
 				offset := int64(index.read()<<shift) >> shift
 				delta := (offset >> 3) &^ int64(inst.MemBytes-1)
 				dest = x86asm.Mem{Disp: int64(c.linear(dest, next)) + delta}
-				inst.Args[0] = dest
 			}
 			fallthrough
 		default:
-			left, err := c.readOperand(inst, 0, next)
+			// 寄存器决定的位偏移仅用于本次访存，不能写入共享的解码结果。
+			left, err := c.readValue(inst, dest, next)
 			if err != nil {
 				return err
 			}
@@ -429,17 +429,21 @@ func (c *CPU) readOperand(inst *x86asm.Inst, index int, next uint64) (uint64, er
 			return reg.read(), nil
 		}
 	case x86asm.Mem:
-		if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
-			break
-		}
-		// 窄读前清掉上次访存留下的高位，保留零扩展语义。
-		c.scalar = [8]byte{}
-		if err := c.mem.Read(c.linear(src, next), c.scalar[:inst.MemBytes]); err != nil {
-			return 0, fmt.Errorf("read at IP %#x: %w", c.IP, err)
-		}
-		return binary.LittleEndian.Uint64(c.scalar[:]), nil
+		return c.readValue(inst, src, next)
 	}
 	return 0, unsupported(c.IP, *inst)
+}
+
+func (c *CPU) readValue(inst *x86asm.Inst, src x86asm.Mem, next uint64) (uint64, error) {
+	if inst.MemBytes != 1 && inst.MemBytes != 2 && inst.MemBytes != 4 && inst.MemBytes != 8 {
+		return 0, unsupported(c.IP, *inst)
+	}
+	// 窄读前清掉上次访存留下的高位，保留零扩展语义。
+	c.scalar = [8]byte{}
+	if err := c.mem.Read(c.linear(src, next), c.scalar[:inst.MemBytes]); err != nil {
+		return 0, fmt.Errorf("read at IP %#x: %w", c.IP, err)
+	}
+	return binary.LittleEndian.Uint64(c.scalar[:]), nil
 }
 
 func (c *CPU) store(inst *x86asm.Inst, dst x86asm.Mem, next uint64) error {

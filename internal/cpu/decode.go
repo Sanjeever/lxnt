@@ -32,10 +32,11 @@ type decoded struct {
 
 type decoder struct {
 	seen  int                   // 短程序无需分配整张表
-	slots *[decodeSlots]decoded // 进程树共用，命中时复制指令再处理前缀
+	slots *[decodeSlots]decoded // 进程树共用，缓存已检查前缀的指令
 }
 
-func (d *decoder) decode(ip uint64, buf []byte, inst *x86asm.Inst) error {
+// 返回只读指令，生命周期到同一进程树下一次解码为止。
+func (d *decoder) decode(ip uint64, buf []byte, fault error, scratch *x86asm.Inst) (*x86asm.Inst, error) {
 	// 每次先由来宾内存检查执行权限。跨页取指不完整时，保留解码器的截断诊断。
 	if len(buf) == 15 && d.slots == nil {
 		d.seen++
@@ -48,14 +49,14 @@ func (d *decoder) decode(ip uint64, buf []byte, inst *x86asm.Inst) error {
 	if len(buf) == 15 && d.slots != nil {
 		slot = &d.slots[(ip^(ip>>decodeBits))&(decodeSlots-1)]
 		if slot.inst.Len != 0 && slot.bytes == [15]byte(buf) {
-			*inst = slot.inst
-			return nil
+			return &slot.inst, nil
 		}
 	}
-	var err error
-	*inst, err = x86asm.Decode(buf, 64)
-	if slot != nil && err == nil && inst.Op != 0 {
-		*slot = decoded{[15]byte(buf), *inst}
+	if err := decodeInstruction(ip, buf, fault, scratch); err != nil {
+		return nil, err
 	}
-	return err
+	if slot != nil {
+		*slot = decoded{[15]byte(buf), *scratch}
+	}
+	return scratch, nil
 }

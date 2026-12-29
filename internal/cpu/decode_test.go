@@ -1,11 +1,100 @@
 package cpu
 
 import (
+	"bytes"
+	"encoding/binary"
 	"strings"
 	"testing"
 
 	"github.com/Sanjeever/lxnt/internal/loader"
 )
+
+func TestDecodeStorePrefixes(t *testing.T) {
+	b := make(code, 64)
+	copy(b, code{0xf3, 0xaa, 0xaa, 0x48, 0xab, 0x0f, 5}) // rep stosb; stosb; stosq; syscall
+	c := New(b, 0, 0, 11)
+	c.decoder.seen = decodeSlots - 1
+	for _, dst := range []uint64{32, 48} {
+		c.IP = 0
+		c.Regs[RAX], c.Regs[RCX], c.Regs[RDI] = 0x0102030405060708, 2, dst
+		err := c.Run()
+		want := []byte{8, 8, 8, 8, 7, 6, 5, 4, 3, 2, 1}
+		if err != nil || c.Regs[RDI] != dst+11 || !bytes.Equal(b[dst:dst+11], want) {
+			t.Fatalf("stores at %d: rdi=%d data=%x err=%v", dst, c.Regs[RDI], b[dst:dst+11], err)
+		}
+	}
+	// 在相同地址将 REX.W 换成非法 LOCK，不能沿用已缓存的 STOSQ。
+	b[3] = 0xf0
+	c.IP = 3
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "unsupported prefix at 0x3") || c.IP != 3 || c.Remaining() != 0 {
+		t.Fatalf("lock stosd: ip=%d remaining=%d err=%v", c.IP, c.Remaining(), err)
+	}
+}
+
+func TestDecodeBitAddress(t *testing.T) {
+	b := make(code, 80)
+	copy(b, code{0x48, 0x0f, 0xab, 0x0f, 0x0f, 5}) // bts [rdi],rcx; syscall
+	c := New(b, 0, 0, 6)
+	c.decoder.seen = decodeSlots - 1
+	// 连续命中时，基址和位偏移都取本次的寄存器值。
+	for i, index := range []uint64{1, 66, ^uint64(0)} {
+		c.IP = 0
+		c.Regs[RDI], c.Regs[RCX] = uint64(24+24*i), index
+		if err := c.Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b[24] != 2 || b[56] != 4 || b[71] != 128 {
+		t.Fatalf("bit sets: %x", b[24:])
+	}
+}
+
+func BenchmarkDecodeLoop(b *testing.B) {
+	// 每轮读取一页，混合无前缀、单 REX 和带必需前缀的向量指令。
+	program := code{
+		0x8b, 0x06, // mov eax,[rsi]
+		0x41, 0x01, 0xc0, // add r8d,eax
+		0xf3, 0x0f, 0x6f, 0x06, // movdqu xmm0,[rsi]
+		0x66, 0x0f, 0xfe, 0xc8, // paddd xmm1,xmm0
+		0x48, 0x83, 0xc6, 0x10, // add rsi,16
+		0x48, 0x39, 0xfe, // cmp rsi,rdi
+		0x75, 0xea, // jne loop
+		0x0f, 5, // syscall
+	}
+	m := new(loader.Memory)
+	ip, ok := m.MapFile(0, 4096, true, false, true, false, program)
+	if !ok {
+		b.Fatal("map code")
+	}
+	data := make([]byte, 4096)
+	for i := 0; i < len(data); i += 16 {
+		data[i] = 1
+	}
+	base, ok := m.MapFile(0, 4096, true, false, false, false, data)
+	if !ok {
+		b.Fatal("map data")
+	}
+	const steps = 7*256 + 1
+	c := New(m, ip, 0, uint64(b.N+1)*steps)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RSI], c.Regs[RDI] = base, base+4096
+	if err := c.Run(); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for range b.N {
+		c.IP, c.Regs[RSI] = ip, base
+		if err := c.Run(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.StopTimer()
+	want := uint32(b.N+1) * 256
+	if c.Remaining() != 0 || c.Regs[R8] != uint64(want) || binary.LittleEndian.Uint32(c.xmm[1][:]) != want {
+		b.Fatalf("remaining=%d r8=%d xmm1=%x want=%d", c.Remaining(), c.Regs[R8], c.xmm[1], want)
+	}
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/steps, "ns/inst")
+}
 
 func TestDecodeAfterCodeChange(t *testing.T) {
 	b := make(code, 32)

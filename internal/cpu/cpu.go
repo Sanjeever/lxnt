@@ -107,44 +107,40 @@ func (c *CPU) RunSlice() error {
 	return c.runUntil(*c.left - min(*c.left, quantum))
 }
 
-func (c *CPU) runUntil(stop uint64) error {
-	var buf [15]byte
-	var inst x86asm.Inst
-	for *c.left > stop {
-		*c.left--
-		n, fault := c.mem.Fetch(c.IP, buf[:])
-		err := c.decoder.decode(c.IP, buf[:n], &inst)
-		if err != nil || inst.Op == 0 {
-			if size := disabledCETLen(buf[:n]); size != 0 {
-				c.IP += size
-				continue
-			}
-			if fault != nil && (err == nil || errors.Is(err, x86asm.ErrTruncated)) {
-				return fmt.Errorf("fetch at %#x: %w", c.IP, fault)
-			}
-			if err == nil {
-				err = x86asm.ErrUnrecognized
-			}
-			return fmt.Errorf("decode at %#x: %w (bytes % x)", c.IP, err, buf[:min(n, 8)])
+func decodeInstruction(ip uint64, buf []byte, fault error, inst *x86asm.Inst) error {
+	var err error
+	*inst, err = x86asm.Decode(buf, 64)
+	if err != nil || inst.Op == 0 {
+		if size := disabledCETLen(buf); size != 0 {
+			*inst = x86asm.Inst{Op: x86asm.NOP, Len: int(size)}
+			return nil
 		}
-		next := c.IP + uint64(inst.Len)
-		// PAUSE 是自旋提示，消耗一条指令预算，沿用当前线程的时间片。
-		if inst.Op == x86asm.PAUSE && inst.Len == 2 && buf[0] == 0xf3 && buf[1] == 0x90 {
-			c.IP = next
-			continue
+		if fault != nil && (err == nil || errors.Is(err, x86asm.ErrTruncated)) {
+			return fmt.Errorf("fetch at %#x: %w", ip, fault)
 		}
-		if inst.Op == x86asm.NOP {
-			for _, p := range inst.Prefix {
-				if p == 0 {
-					break
-				}
-				if p&x86asm.PrefixInvalid != 0 || (p&0xff != x86asm.PrefixDataSize && p&0xff != x86asm.PrefixCS && !p.IsREX()) {
-					return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
-				}
+		if err == nil {
+			err = x86asm.ErrUnrecognized
+		}
+		return fmt.Errorf("decode at %#x: %w (bytes % x)", ip, err, buf[:min(len(buf), 8)])
+	}
+	// PAUSE 是自旋提示，消耗一条指令预算，沿用当前线程的时间片。
+	if inst.Op == x86asm.PAUSE && inst.Len == 2 && buf[0] == 0xf3 && buf[1] == 0x90 {
+		inst.Op = x86asm.NOP
+		return nil
+	}
+	if inst.Op == x86asm.NOP {
+		for _, p := range inst.Prefix {
+			if p == 0 {
+				break
 			}
-			c.IP = next
-			continue
+			if p&x86asm.PrefixInvalid != 0 || (p&0xff != x86asm.PrefixDataSize && p&0xff != x86asm.PrefixCS && !p.IsREX()) {
+				return fmt.Errorf("unsupported prefix at %#x: %s", ip, *inst)
+			}
 		}
+		return nil
+	}
+	// 无前缀或只有一个 REX 时，解码结果已包含寄存器编号和操作数宽度。
+	if p := inst.Prefix[0]; p != 0 && (!p.IsREX() || inst.Prefix[1] != 0) {
 		prefix := 0
 		if inst.Prefix[0]&0xff == x86asm.PrefixAddrSize && inst.AddrSize == 32 {
 			// 纯寄存器和立即数运算没有地址操作数，67 前缀不改变操作数宽度。
@@ -179,8 +175,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		}
 		stringInstruction := inst.Op == x86asm.MOVSQ || inst.Op == x86asm.MOVSD || inst.Op == x86asm.MOVSB || inst.Op == x86asm.STOSD || inst.Op == x86asm.STOSB || inst.Op == x86asm.STOSQ
-		repeat := inst.Prefix[0] == x86asm.PrefixREP && stringInstruction
-		if repeat {
+		if inst.Prefix[0] == x86asm.PrefixREP && stringInstruction {
 			prefix++
 		}
 		if _, memory := inst.Args[0].(x86asm.Mem); memory && inst.Prefix[0] == x86asm.PrefixLOCK {
@@ -248,10 +243,29 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		}
 		if inst.Prefix[prefix] != 0 && (!inst.Prefix[prefix].IsREX() || inst.Prefix[prefix+1] != 0) {
-			return fmt.Errorf("unsupported prefix at %#x: %s", c.IP, inst)
+			return fmt.Errorf("unsupported prefix at %#x: %s", ip, *inst)
+		}
+	}
+	return nil
+}
+
+func (c *CPU) runUntil(stop uint64) error {
+	var buf [15]byte
+	var scratch x86asm.Inst
+	for *c.left > stop {
+		*c.left--
+		n, fault := c.mem.Fetch(c.IP, buf[:])
+		inst, err := c.decoder.decode(c.IP, buf[:n], fault, &scratch)
+		if err != nil {
+			return err
+		}
+		next := c.IP + uint64(inst.Len)
+		if inst.Op == x86asm.NOP {
+			c.IP = next
+			continue
 		}
 		if isMMX(inst.Args[0]) || isMMX(inst.Args[1]) {
-			if err := c.mmx(inst, next); err != nil {
+			if err := c.mmx(*inst, next); err != nil {
 				return err
 			}
 			c.IP = next
@@ -263,27 +277,27 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.FWAIT:
 			// 当前支持的 x87 控制字屏蔽所有异常，FXRSTOR 也拒绝待处理异常。
 		case x86asm.FXSAVE, x86asm.FXSAVE64, x86asm.FXRSTOR, x86asm.FXRSTOR64, x86asm.STMXCSR, x86asm.LDMXCSR:
-			if err := c.fxState(inst, next); err != nil {
+			if err := c.fxState(*inst, next); err != nil {
 				return fmt.Errorf("%s at %#x: %w", inst.Op, c.IP, err)
 			}
 		case x86asm.FLD, x86asm.FSTP, x86asm.FXCH:
-			if err := c.floatTransfer(inst, next); err != nil {
+			if err := c.floatTransfer(*inst, next); err != nil {
 				return err
 			}
-			c.recordFloat(inst, next)
+			c.recordFloat(*inst, next)
 		case x86asm.FLDZ, x86asm.FLD1, x86asm.FILD, x86asm.FISTP, x86asm.FNSTCW, x86asm.FLDCW, x86asm.FCHS, x86asm.FPREM, x86asm.FNSTSW,
 			x86asm.FCMOVB, x86asm.FCMOVBE, x86asm.FCMOVE, x86asm.FCMOVU, x86asm.FCMOVNB, x86asm.FCMOVNBE, x86asm.FCMOVNE, x86asm.FCMOVNU,
 			x86asm.FADD, x86asm.FADDP, x86asm.FMUL, x86asm.FMULP, x86asm.FSUBP, x86asm.FUCOMI, x86asm.FUCOMIP:
-			if err := c.floatOp(inst, next); err != nil {
+			if err := c.floatOp(*inst, next); err != nil {
 				return fmt.Errorf("x87 %s at %#x: %w", inst.Op, c.IP, err)
 			}
 			if inst.Op != x86asm.FNSTCW && inst.Op != x86asm.FLDCW && inst.Op != x86asm.FNSTSW {
-				c.recordFloat(inst, next)
+				c.recordFloat(*inst, next)
 			}
 		case x86asm.PREFETCHT0, x86asm.PREFETCHNTA:
 			// 缓存预取提示没有架构可见的读操作。
 		case x86asm.PCMPISTRI:
-			if err := c.pcmpistri(inst, next); err != nil {
+			if err := c.pcmpistri(*inst, next); err != nil {
 				return err
 			}
 		case x86asm.MFENCE, x86asm.LFENCE, x86asm.SFENCE:
@@ -304,7 +318,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.BSWAP:
 			dst, ok := c.register(inst.Args[0])
 			if !ok || dst.mask < 0xffffffff {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			if dst.mask == 0xffffffff {
 				dst.write(uint64(bits.ReverseBytes32(uint32(dst.read()))))
@@ -312,7 +326,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				dst.write(bits.ReverseBytes64(dst.read()))
 			}
 		case x86asm.XCHG, x86asm.XADD:
-			if err := c.exchange(&inst, next); err != nil {
+			if err := c.exchange(inst, next); err != nil {
 				return err
 			}
 		case x86asm.MOVUPS, x86asm.MOVAPS, x86asm.MOVHPS, x86asm.MOVHLPS, x86asm.MOVUPD, x86asm.MOVAPD, x86asm.MOVLPD, x86asm.MOVHPD, x86asm.MOVDDUP, x86asm.MOVSD_XMM, x86asm.CMPSD_XMM,
@@ -329,15 +343,15 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.PXOR, x86asm.PAND, x86asm.PANDN, x86asm.POR, x86asm.PSRLW, x86asm.PSLLW, x86asm.PSRLD, x86asm.PSLLD, x86asm.PSLLQ, x86asm.PSRLQ,
 			x86asm.PMULHUW, x86asm.PMULLW, x86asm.PCMPEQB, x86asm.PCMPGTB, x86asm.PMOVMSKB, x86asm.PADDB, x86asm.PSUBB, x86asm.PMINUB, x86asm.PMAXUB,
 			x86asm.PACKUSWB, x86asm.PUNPCKHBW, x86asm.PUNPCKLBW, x86asm.PSRLDQ, x86asm.PSLLDQ, x86asm.PADDD, x86asm.PSUBD, x86asm.PADDQ, x86asm.PSUBQ, x86asm.PCMPEQD, x86asm.PCMPGTD:
-			if err := c.vector(inst, next); err != nil {
+			if err := c.vector(*inst, next); err != nil {
 				return err
 			}
 		case x86asm.MOVSQ, x86asm.MOVSD, x86asm.MOVSB, x86asm.STOSD, x86asm.STOSB, x86asm.STOSQ:
-			if err := c.stringOp(inst.Op, repeat); err != nil {
+			if err := c.stringOp(inst.Op, inst.Prefix[0] == x86asm.PrefixREP); err != nil {
 				return err
 			}
 		case x86asm.IMUL:
-			if err := c.multiply(&inst, next); err != nil {
+			if err := c.multiply(inst, next); err != nil {
 				return err
 			}
 		case x86asm.MUL:
@@ -347,9 +361,9 @@ func (c *CPU) runUntil(stop uint64) error {
 				width = bits.Len64(reg.mask)
 			}
 			if width != 8 && width != 32 && width != 64 {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
-			value, err := c.readOperand(&inst, 0, next)
+			value, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -383,12 +397,12 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RAX] = uint64(int64(int32(c.Regs[RAX])))
 		case x86asm.DIV:
 			if inst.DataSize != 64 && inst.DataSize != 32 && inst.DataSize != 16 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
-			divisor, err := c.readOperand(&inst, 0, next)
+			divisor, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -412,12 +426,12 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 		case x86asm.IDIV:
 			if inst.DataSize != 32 && inst.DataSize != 64 || inst.MemBytes != 0 && inst.MemBytes*8 != inst.DataSize {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			if reg, ok := c.register(inst.Args[0]); ok && bits.Len64(reg.mask) != inst.DataSize {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
-			raw, err := c.readOperand(&inst, 0, next)
+			raw, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -439,7 +453,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if rel, ok := inst.Args[0].(x86asm.Rel); ok {
 				target += uint64(rel)
 			} else {
-				target, err = c.readOperand(&inst, 0, next)
+				target, err = c.readOperand(inst, 0, next)
 				if err != nil {
 					return err
 				}
@@ -452,7 +466,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			next = target
 		case x86asm.RET:
 			if inst.Args[0] != nil {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			next, err = c.pop(c.Regs[RSP])
 			if err != nil {
@@ -466,7 +480,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			c.Regs[RBP] = frame
 		case x86asm.PUSH:
 			// 源操作数可能使用压栈前的 RSP。
-			value, err := c.readOperand(&inst, 0, next)
+			value, err := c.readOperand(inst, 0, next)
 			if err != nil {
 				return err
 			}
@@ -481,7 +495,7 @@ func (c *CPU) runUntil(stop uint64) error {
 				if err != nil {
 					return err
 				}
-				if err := c.writeValue(&inst, dst, next, value); err != nil {
+				if err := c.writeValue(inst, dst, next, value); err != nil {
 					c.Regs[RSP] = sp
 					return err
 				}
@@ -489,7 +503,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			}
 			reg, ok := inst.Args[0].(x86asm.Reg)
 			if !ok || reg < x86asm.RAX || reg > x86asm.R15 {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			value, err := c.pop(c.Regs[RSP])
 			if err != nil {
@@ -500,7 +514,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.JG, x86asm.JGE, x86asm.JL, x86asm.JLE, x86asm.JO, x86asm.JNO:
 			rel, ok := inst.Args[0].(x86asm.Rel)
 			if !ok {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			if c.condition(inst.Op) {
 				next += uint64(rel)
@@ -510,10 +524,10 @@ func (c *CPU) runUntil(stop uint64) error {
 			x86asm.CMOVG, x86asm.CMOVGE, x86asm.CMOVL, x86asm.CMOVLE, x86asm.CMOVS, x86asm.CMOVNS:
 			dst, ok := c.register(inst.Args[0])
 			if !ok {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 			// 条件不成立时也要检查源操作数。
-			value, err := c.readOperand(&inst, 1, next)
+			value, err := c.readOperand(inst, 1, next)
 			if err != nil {
 				return err
 			}
@@ -528,23 +542,23 @@ func (c *CPU) runUntil(stop uint64) error {
 				value = 1
 			}
 			if mem, ok := inst.Args[0].(x86asm.Mem); ok {
-				if err := c.writeValue(&inst, mem, next, value); err != nil {
+				if err := c.writeValue(inst, mem, next, value); err != nil {
 					return err
 				}
 			} else if dst, ok := c.register(inst.Args[0]); ok {
 				dst.write(value)
 			} else {
-				return unsupported(c.IP, inst)
+				return unsupported(c.IP, *inst)
 			}
 		case x86asm.MOV, x86asm.MOVSX, x86asm.MOVSXD, x86asm.MOVZX, x86asm.LEA, x86asm.CMP, x86asm.XOR, x86asm.AND, x86asm.OR,
 			x86asm.SUB, x86asm.SBB, x86asm.ADD, x86asm.ADC, x86asm.INC, x86asm.DEC, x86asm.NEG, x86asm.NOT,
 			x86asm.TEST, x86asm.SAR, x86asm.SHR, x86asm.SHL, x86asm.SHLD, x86asm.SHRD, x86asm.ROL, x86asm.ROR, x86asm.RCR, x86asm.CMPXCHG,
 			x86asm.BSF, x86asm.BSR, x86asm.POPCNT, x86asm.CRC32, x86asm.BT, x86asm.BTR, x86asm.BTS, x86asm.BTC, x86asm.CMPXCHG8B, x86asm.CMPXCHG16B:
-			if err := c.executeData(&inst, next); err != nil {
+			if err := c.executeData(inst, next); err != nil {
 				return err
 			}
 		default:
-			return unsupported(c.IP, inst)
+			return unsupported(c.IP, *inst)
 		}
 		c.IP = next
 	}
