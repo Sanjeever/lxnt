@@ -259,7 +259,7 @@ func (v *Volume) save(files []linux.File, next map[string]*compressedEntry) erro
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(v.dir, "files.zip")); err != nil {
+	if err := replaceVolume(tmp.Name(), filepath.Join(v.dir, "files.zip")); err != nil {
 		return err
 	}
 	v.compressed = next

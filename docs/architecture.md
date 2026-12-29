@@ -66,7 +66,7 @@ During a Docker API run, each mounted volume can retain up to 8 MiB of compresse
 
 In a pull session, the pipe owner can place `--volume-entries <count>` after `--volume-root <dir>` and the optional volume count to set a limit of 1–5120 entries. Directory creation, file creation and archive save and restore use the same limit. The default archive limit is 17 MiB. In a pull session it follows the [writable file budget](security.md#local-docker-api) plus 1 MiB.
 
-Guest exit or explicit [file or directory synchronization](linux-abi.md) commits pending changes across the volume. LXNT writes a new archive, flushes it with `File.Sync`, closes it and replaces the previous archive. Cancellation and runtime faults discard edits since the last commit. Power-loss recovery and concurrent sharing remain unverified.
+Guest exit or explicit [file or directory synchronization](linux-abi.md) commits pending changes across the volume. LXNT writes a new archive, flushes it with `File.Sync`, closes it and replaces the previous archive. If Windows denies access during replacement, LXNT holds the volume lock and retries the same rename after delays of 1, 2, 4, 8, 16, 32 and 64 ms. A persistent failure leaves the previous archive and its cache intact and returns EIO to a guest sync. Cancellation and runtime faults discard edits since the last commit. Power-loss recovery and concurrent sharing remain unverified.
 
 ## From runner to engine
 

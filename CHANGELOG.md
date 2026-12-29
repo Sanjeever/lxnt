@@ -308,6 +308,8 @@
 
 ### Fixed
 
+- On Windows, a reader that briefly blocks volume archive replacement can now close its handle before a guest sync fails with EIO.
+
 - Accept repeated address-size prefixes on register operations and honor REX.W when it overrides operand-size padding.
 
 - Ignore unused x86-64 flag bits 2–5 in `open` and `openat` so exclusive file creation with these bits no longer returns EINVAL.

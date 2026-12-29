@@ -12,6 +12,10 @@ func createOwner(path string) (*os.File, error) {
 	return lockVolume(path, true)
 }
 
+func replaceVolume(src, dst string) error {
+	return os.Rename(src, dst)
+}
+
 func lockVolume(path string, create bool) (*os.File, error) {
 	flags := os.O_RDWR
 	if create {
