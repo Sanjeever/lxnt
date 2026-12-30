@@ -3,6 +3,8 @@ package cpu
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -124,6 +126,57 @@ func TestDecodeAfterCodeChange(t *testing.T) {
 	c.Replace(b, 0, 0)
 	if err := c.Run(); err != nil || c.Regs[RAX] != 2 || c.Remaining() != 0 {
 		t.Fatalf("exec: %d %d %v", c.Regs[RAX], c.Remaining(), err)
+	}
+}
+
+func TestDecodeRegisterLoopBudget(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0x48, 0x89, 0xd8, // mov rax,rbx
+		0x48, 0x01, 0xd0, // add rax,rdx
+		0x49, 0x83, 0xd0, 0, // adc r8,0
+		0x4d, 0x89, 0xc1, // mov r9,r8
+		0xeb, 0xf1, // jmp loop
+	})
+	c := New(b, 0, 0, 4096+2)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RBX], c.Regs[RDX] = ^uint64(0), 1
+	// 819 轮后，本时间片只够执行下一轮的 MOV，总预算则在 ADC 后耗尽。
+	if err := c.RunSlice(); err != ErrYield || c.IP != 3 || c.Remaining() != 2 ||
+		c.Regs[RAX] != ^uint64(0) || c.Regs[R8] != 819 || c.Regs[R9] != 819 {
+		t.Fatalf("yield: ip=%d remaining=%d regs=%x err=%v", c.IP, c.Remaining(), c.Regs, err)
+	}
+	if err := c.RunSlice(); !errors.Is(err, ErrLimit) || c.IP != 10 || c.Remaining() != 0 ||
+		c.Regs[RAX] != 0 || c.Regs[R8] != 820 || c.Regs[R9] != 819 {
+		t.Fatalf("limit: ip=%d remaining=%d regs=%x err=%v", c.IP, c.Remaining(), c.Regs, err)
+	}
+}
+
+func TestDecodeRegisterLoopReadFault(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0x48, 0x89, 0xd8, // mov rax,rbx
+		0x48, 0x01, 0xd0, // add rax,rdx
+		0x49, 0x83, 0xd0, 0, // adc r8,0
+		0x4c, 0x03, 0x0f, // add r9,[rdi]
+		0x0f, 5, // syscall
+	})
+	c := New(b, 0, 0, 4*5+5)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RBX], c.Regs[RDX], c.Regs[RDI] = ^uint64(0), 1, 24
+	b[24] = 3
+	for range 4 {
+		c.IP = 0
+		if err := c.Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 修改窗口后段的立即数。随后的读故障必须保留 ADC 的结果和标志。
+	b[9] = 0xfe // adc r8,-2
+	c.IP, c.Regs[RDI] = 0, 25
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 10 || c.Remaining() != 1 ||
+		c.Regs[R8] != 3 || c.Regs[R9] != 12 || c.Flags() != 0x217 {
+		t.Fatalf("read fault: ip=%d remaining=%d regs=%x flags=%#x err=%v", c.IP, c.Remaining(), c.Regs, c.Flags(), err)
 	}
 }
 
