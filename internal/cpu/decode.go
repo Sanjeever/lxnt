@@ -45,8 +45,18 @@ func (d *decoder) slot(ip uint64) *decoded {
 	return &d.slots[(ip^(ip>>decodeBits))&(decodeSlots-1)]
 }
 
-// 返回只读指令，生命周期到同一进程树下一次解码为止。
-func (d *decoder) decode(ip uint64, buf []byte, fault error, scratch *decoded) (*decoded, error) {
+// 地址只用于选槽。自修改代码、重映射和 exec 后都必须重新比较全部字节。
+func (d *decoder) lookup(ip uint64, buf []byte) *decoded {
+	if len(buf) == 15 && d.slots != nil {
+		slot := d.slot(ip)
+		if slot.inst.Len != 0 && slot.bytes == [15]byte(buf) {
+			return slot
+		}
+	}
+	return nil
+}
+
+func (d *decoder) fill(ip uint64, buf []byte, fault error, inst *x86asm.Inst) error {
 	// 每次先由来宾内存检查执行权限。跨页取指不完整时，保留解码器的截断诊断。
 	if len(buf) == 15 && d.slots == nil {
 		d.seen++
@@ -54,25 +64,13 @@ func (d *decoder) decode(ip uint64, buf []byte, fault error, scratch *decoded) (
 			d.slots = new([decodeSlots]decoded)
 		}
 	}
-	// 地址只用于选槽。自修改代码、重映射和 exec 后都必须重新比较全部字节。
-	var slot *decoded
+	if err := decodeInstruction(ip, buf, fault, inst); err != nil {
+		return err
+	}
 	if len(buf) == 15 && d.slots != nil {
-		slot = d.slot(ip)
-		if slot.inst.Len != 0 && slot.bytes == [15]byte(buf) {
-			if slot.probe {
-				slot.probe = false
-				slot.block = d.registerBlock(ip, buf)
-			}
-			return slot, nil
-		}
+		*d.slot(ip) = decoded{bytes: [15]byte(buf), inst: *inst, probe: registerDestination(inst) != 0}
 	}
-	if err := decodeInstruction(ip, buf, fault, &scratch.inst); err != nil {
-		return nil, err
-	}
-	if slot != nil {
-		*slot = decoded{bytes: [15]byte(buf), inst: scratch.inst, probe: registerDestination(&scratch.inst) != 0}
-	}
-	return scratch, nil
+	return nil
 }
 
 func registerDestination(inst *x86asm.Inst) x86asm.Reg {

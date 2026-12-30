@@ -255,9 +255,15 @@ func (c *CPU) runUntil(stop uint64) error {
 	for *c.left > stop {
 		*c.left--
 		n, fault := c.mem.Fetch(c.IP, buf[:])
-		entry, err := c.decoder.decode(c.IP, buf[:n], fault, &scratch)
-		if err != nil {
-			return err
+		entry := c.decoder.lookup(c.IP, buf[:n])
+		if entry == nil {
+			if err := c.decoder.fill(c.IP, buf[:n], fault, &scratch.inst); err != nil {
+				return err
+			}
+			entry = &scratch
+		} else if entry.probe {
+			entry.probe = false
+			entry.block = c.decoder.registerBlock(c.IP, buf[:])
 		}
 		// 首条已扣费。剩余预算不足时仍逐条执行，精确停在时间片或预算边界。
 		if b := entry.block; b != nil && *c.left-stop >= uint64(b.count-1) {
@@ -467,6 +473,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if rel, ok := inst.Args[0].(x86asm.Rel); ok {
 				target += uint64(rel)
 			} else {
+				var err error
 				target, err = c.readOperand(inst, 0, next)
 				if err != nil {
 					return err
@@ -482,6 +489,7 @@ func (c *CPU) runUntil(stop uint64) error {
 			if inst.Args[0] != nil {
 				return unsupported(c.IP, *inst)
 			}
+			var err error
 			next, err = c.pop(c.Regs[RSP])
 			if err != nil {
 				return err
