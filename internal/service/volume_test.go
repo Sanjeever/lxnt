@@ -202,15 +202,19 @@ func TestGuestVolumeCompressionBoundary(t *testing.T) {
 	}
 	defer v.Close()
 	files := []linux.File{
-		{Name: "short", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize-1)},
+		{Name: "short", Created: true, Mode: 0600, Data: make([]byte, (8<<10)-1)},
+		{Name: "small", Created: true, Mode: 0600, Data: make([]byte, 8<<10)},
+		{Name: "subblock", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize-1)},
 		{Name: "block", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize)},
 		{Name: "partial", Created: true, Mode: 0600, Data: make([]byte, linux.ContentPartSize+1)},
 	}
 	write := guestWriter(t, files, "partial")
+	writeSmall := guestWriter(t, files, "small")
 	if err := v.saveGuest(files); err != nil {
 		t.Fatal(err)
 	}
 	write(linux.ContentPartSize, []byte{42})
+	writeSmall((8<<10)-1, []byte{17})
 	if err := v.saveGuest(files); err != nil {
 		t.Fatal(err)
 	}
@@ -219,12 +223,22 @@ func TestGuestVolumeCompressionBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if len(r.File) != 3 || r.File[0].Method != zip.Store || r.File[1].Method != zip.Deflate || r.File[2].Method != zip.Deflate {
-		t.Fatal("expected compression starting at one full block")
+	if len(r.File) != len(files) || r.File[0].Method != zip.Store {
+		t.Fatal("expected an uncompressed file below 8 KiB")
+	}
+	for _, entry := range r.File[1:] {
+		if entry.Method != zip.Deflate {
+			t.Fatalf("expected compression for %s", entry.Name)
+		}
 	}
 	got, err := v.load(nil)
-	if err != nil || len(got) != len(files) || !bytes.Equal(got[2].Data, files[2].Data) {
-		t.Fatalf("lost partial block after overwrite: %v", err)
+	if err != nil || len(got) != len(files) {
+		t.Fatalf("restore after overwrite: %v", err)
+	}
+	for i, f := range files {
+		if got[i].Name != f.Name || !bytes.Equal(got[i].Data, f.Data) {
+			t.Fatalf("lost data for %s after overwrite", f.Name)
+		}
 	}
 }
 

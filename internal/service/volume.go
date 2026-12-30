@@ -445,8 +445,8 @@ func (v *Volume) writeVolume(dst io.Writer, files []linux.File, next map[string]
 		}
 		remaining -= len(f.Data)
 		h := &zip.FileHeader{Name: name, Method: zip.Store}
-		// 大卷中的预分配文件含有大量零页。预算始终按未压缩的字节数计算。
-		if v.limit > linux.MaxWritten && len(f.Data) >= linux.ContentPartSize {
+		// 大卷中反复写入的表定义可能小于一个分片。预算仍按未压缩的字节数计算。
+		if v.limit > linux.MaxWritten && len(f.Data) >= 8<<10 {
 			h.Method = zip.Deflate
 		}
 		mode := os.FileMode(f.Mode & 0777)
