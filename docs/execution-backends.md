@@ -59,7 +59,7 @@ Redis startup exercises ROL, ROR, BSR, one-operand 64-bit IMUL, XADD, locked mem
 
 The Go runtime in the Redis image's `gosu` uses MOVSS, UCOMISS and memory LOCK AND. Legacy MOVSS preserves the destination's high 96 bits on register transfers and clears them on memory loads. UCOMISS uses the same flag results as UCOMISD.
 
-The same startup path uses PCMPEQB and PMOVMSKB for byte searches and 16-bit unsigned DIV on DX:AX. The interpreter completes loads in order across LFENCE. RDTSC reads a virtual 1 GHz counter based on monotonic elapsed time since the guest process tree started. Fork and exec preserve the time origin.
+The same startup path uses PCMPEQB and PMOVMSKB for byte searches and 16-bit unsigned DIV on DX:AX. The interpreter completes loads in order across LFENCE. RDTSC reads a virtual 1 GHz counter based on monotonic elapsed time since the guest process tree started. Fork and exec preserve the time origin. On Windows, LXNT converts [QueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) ticks to nanoseconds. The [thread clock test](../internal/runner/cputime_test.go) checks that the counter advances across two closely spaced thread CPU time queries.
 
 Runtime scheduling uses 32-bit unsigned MUL with the product in EDX:EAX and RCR to rotate through the carry flag. Byte MUL multiplies AL by a register or memory byte and writes AX. A nonzero AH sets both carry and overflow.
 

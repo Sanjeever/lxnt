@@ -59,7 +59,7 @@ Redis 启动路径用到 ROL、ROR、BSR、单操作数 64 位 IMUL、XADD、带
 
 Redis 镜像中 `gosu` 的 Go 运行时使用 MOVSS、UCOMISS 和内存 LOCK AND。传统编码的 MOVSS 在寄存器之间传送时保留目标高 96 位，从内存加载时将其清零。UCOMISS 与 UCOMISD 使用相同的比较结果标志。
 
-同一启动路径还使用 PCMPEQB 和 PMOVMSKB 查找字节，用 16 位无符号 DIV 对 DX:AX 做除法。解释器按顺序完成 LFENCE 前后的读取。RDTSC 读取频率为 1 GHz 的虚拟计数器，数值来自来宾进程树启动后经过的单调时间。fork 和 exec 保留计时起点。
+同一启动路径还使用 PCMPEQB 和 PMOVMSKB 查找字节，用 16 位无符号 DIV 对 DX:AX 做除法。解释器按顺序完成 LFENCE 前后的读取。RDTSC 读取频率为 1 GHz 的虚拟计数器，数值来自来宾进程树启动后经过的单调时间。fork 和 exec 保留计时起点。在 Windows 上，LXNT 将 [QueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) 的计数换算为纳秒。[线程时钟测试](../internal/runner/cputime_test.go)验证两次紧邻的线程 CPU 时间查询期间计数器会前进。
 
 运行时调度使用 32 位无符号 MUL 将乘积写入 EDX:EAX，并使用 RCR 将进位标志纳入循环右移。字节 MUL 将 AL 与寄存器或内存中的一个字节相乘，结果写入 AX。AH 非零时置位进位和溢出标志。
 

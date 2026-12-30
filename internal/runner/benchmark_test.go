@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/monotime"
 )
 
 type timedOutput struct {
@@ -19,7 +21,7 @@ type timedOutput struct {
 
 func (w *timedOutput) Write(p []byte) (int, error) {
 	if w.output.Len() == 0 {
-		w.first = benchmarkTime() - w.start
+		w.first = monotime.Now() - w.start
 	}
 	return w.output.Write(p)
 }
@@ -36,7 +38,7 @@ func BenchmarkHello(b *testing.B) {
 		for i := range samples {
 			var out timedOutput
 			var stderr bytes.Buffer
-			out.start = benchmarkTime()
+			out.start = monotime.Now()
 			f, err := os.Open(path)
 			if err != nil {
 				b.Fatal(err)
@@ -57,9 +59,9 @@ func BenchmarkHello(b *testing.B) {
 			cmd := exec.Command(cli, "exec", path)
 			var out, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &stderr
-			start := benchmarkTime()
+			start := monotime.Now()
 			err := cmd.Run()
-			samples[i] = benchmarkTime() - start
+			samples[i] = monotime.Now() - start
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 42 || out.String() != "LXNT\n" || stderr.String() != "ok\n" {
 				b.Fatalf("stdout %q, stderr %q, exec %v", out.Bytes(), stderr.Bytes(), err)

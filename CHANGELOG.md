@@ -308,6 +308,8 @@
 
 ### Fixed
 
+- Use a high-resolution clock for RDTSC on Windows. MySQL could read the same timestamp twice during timer calibration and stop with a divide error.
+
 - On Windows, a reader that briefly blocks volume archive replacement can now close its handle before a guest sync fails with EIO.
 
 - Accept repeated address-size prefixes on register operations and honor REX.W when it overrides operand-size padding.

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/arch/x86/x86asm"
+
+	"github.com/Sanjeever/lxnt/internal/monotime"
 )
 
 const (
@@ -54,7 +56,7 @@ type CPU struct {
 	flags    uint64
 	backward bool
 	left     *uint64
-	started  time.Time // 进程树共享的虚拟时间戳计数器起点
+	started  time.Duration // 进程树共享的虚拟时间戳计数器起点
 	mem      Memory
 	scalar   [8]byte  // 标量和栈访存共用，避免每次通过 Memory 接口传递临时数组
 	xmmBuf   [16]byte // 向量操作数在每个 CPU 内复用，避免逐条分配
@@ -66,7 +68,7 @@ var ErrYield = errors.New("guest thread quantum expired")
 var ErrDivide = errors.New("guest divide error")
 
 func New(mem Memory, entry, stack, limit uint64) *CPU {
-	c := &CPU{left: &limit, started: time.Now(), decoder: new(decoder)}
+	c := &CPU{left: &limit, started: monotime.Now(), decoder: new(decoder)}
 	c.Replace(mem, entry, stack)
 	return c
 }
@@ -323,7 +325,7 @@ func (c *CPU) runUntil(stop uint64) error {
 		case x86asm.MFENCE, x86asm.LFENCE, x86asm.SFENCE:
 			// 来宾线程串行执行，每次访存都在下一条指令前完成，已满足屏障顺序。
 		case x86asm.RDTSC:
-			ticks := uint64(time.Since(c.started))
+			ticks := uint64(monotime.Now() - c.started)
 			c.Regs[RAX], c.Regs[RDX] = uint64(uint32(ticks)), ticks>>32
 		case x86asm.CLD, x86asm.STD:
 			c.backward = inst.Op == x86asm.STD

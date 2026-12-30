@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sanjeever/lxnt/internal/monotime"
 )
 
 type code []byte
@@ -778,14 +780,14 @@ func TestComplementAndPadding(t *testing.T) {
 func TestTimestampCounter(t *testing.T) {
 	mem := code{0x0f, 0xae, 0xe8, 0x0f, 0x31, 0x0f, 5}
 	c := New(mem, 0, 0, 3)
-	c.started = time.Now().Add(-5 * time.Second)
+	c.started -= 5 * time.Second
 	child := c.Fork(mem)
 	child.Replace(mem, 0, 0)
 	child.flags = 0x247
 	child.Regs[RAX], child.Regs[RDX] = ^uint64(0), ^uint64(0)
-	before := uint64(time.Since(c.started))
+	before := uint64(monotime.Now() - c.started)
 	err := child.Run()
-	after := uint64(time.Since(c.started))
+	after := uint64(monotime.Now() - c.started)
 	lo, hi := child.Regs[RAX], child.Regs[RDX]
 	if err != nil || hi>>32 != 0 || lo>>32 != 0 || hi<<32|lo < before || hi<<32|lo > after || child.flags != 0x247 {
 		t.Fatalf("rdtsc: %x:%x %v", hi, lo, err)
