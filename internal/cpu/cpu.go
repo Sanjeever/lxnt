@@ -251,14 +251,28 @@ func decodeInstruction(ip uint64, buf []byte, fault error, inst *x86asm.Inst) er
 
 func (c *CPU) runUntil(stop uint64) error {
 	var buf [15]byte
-	var scratch x86asm.Inst
+	var scratch decoded
 	for *c.left > stop {
 		*c.left--
 		n, fault := c.mem.Fetch(c.IP, buf[:])
-		inst, err := c.decoder.decode(c.IP, buf[:n], fault, &scratch)
+		entry, err := c.decoder.decode(c.IP, buf[:n], fault, &scratch)
 		if err != nil {
 			return err
 		}
+		// 首条已扣费。剩余预算不足时仍逐条执行，精确停在时间片或预算边界。
+		if b := entry.block; b != nil && *c.left-stop >= uint64(b.count-1) {
+			*c.left -= uint64(b.count - 1)
+			for _, op := range b.ops[:b.count] {
+				value := op.imm
+				if op.src != 0 {
+					value = c.Regs[op.src-x86asm.RAX]
+				}
+				c.writeRegister(op.op, op.dst, value)
+			}
+			c.IP += uint64(b.size)
+			continue
+		}
+		inst := &entry.inst
 		next := c.IP + uint64(inst.Len)
 		if inst.Op == x86asm.NOP {
 			c.IP = next

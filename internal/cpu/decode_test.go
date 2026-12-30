@@ -161,7 +161,7 @@ func TestDecodeRegisterLoopReadFault(t *testing.T) {
 		0x4c, 0x03, 0x0f, // add r9,[rdi]
 		0x0f, 5, // syscall
 	})
-	c := New(b, 0, 0, 4*5+5)
+	c := New(b, 0, 0, 4*5+4+5)
 	c.decoder.seen = decodeSlots - 1
 	c.Regs[RBX], c.Regs[RDX], c.Regs[RDI] = ^uint64(0), 1, 24
 	b[24] = 3
@@ -171,12 +171,96 @@ func TestDecodeRegisterLoopReadFault(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 修改窗口后段的立即数。随后的读故障必须保留 ADC 的结果和标志。
-	b[9] = 0xfe // adc r8,-2
+	// 先在命中时触发读故障，再改写窗口后段的立即数，检查两次 ADC 的结果和标志。
 	c.IP, c.Regs[RDI] = 0, 25
+	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 10 || c.Remaining() != 5 ||
+		c.Regs[R8] != 5 || c.Regs[R9] != 12 || c.Flags() != 0x206 {
+		t.Fatalf("cached read fault: ip=%d remaining=%d regs=%x flags=%#x err=%v", c.IP, c.Remaining(), c.Regs, c.Flags(), err)
+	}
+	b[9] = 0xfe // adc r8,-2
+	c.IP, c.Regs[R8] = 0, 4
 	if err := c.Run(); !errors.Is(err, io.EOF) || c.IP != 10 || c.Remaining() != 1 ||
 		c.Regs[R8] != 3 || c.Regs[R9] != 12 || c.Flags() != 0x217 {
 		t.Fatalf("read fault: ip=%d remaining=%d regs=%x flags=%#x err=%v", c.IP, c.Remaining(), c.Regs, c.Flags(), err)
+	}
+}
+
+func TestDecodeRegisterWindowEnd(t *testing.T) {
+	b := make(code, 40)
+	copy(b, code{
+		0x48, 0xb8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, // mov rax,-1
+		0x48, 0x01, 0xd8, // add rax,rbx
+		0x49, 0x83, 0xd0, 1, // adc r8,1
+		0x0f, 5, // syscall
+	})
+	c := New(b, 0, 0, 12)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RBX] = 1
+	for _, imm := range []byte{1, 1, 7} {
+		// ADC 只有前两个字节落在首条指令的 15 字节窗口内。
+		b[16] = imm
+		c.IP, c.Regs[R8] = 0, 0
+		if err := c.Run(); err != nil || c.Regs[R8] != uint64(imm)+1 {
+			t.Fatalf("adc %d: r8=%d err=%v", imm, c.Regs[R8], err)
+		}
+	}
+}
+
+func TestDecodeRegisterLoopAfterFork(t *testing.T) {
+	b := make(code, 32)
+	copy(b, code{
+		0x48, 0x89, 0xd8, // mov rax,rbx
+		0x48, 0x83, 0xc0, 1, // add rax,1
+		0x0f, 5, // syscall
+	})
+	c := New(b, 0, 0, 8)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RBX] = 8
+	if err := c.Run(); err != nil || c.Regs[RAX] != 9 {
+		t.Fatalf("first run: rax=%d err=%v", c.Regs[RAX], err)
+	}
+	// 子进程只替换第二条指令的缓存，父进程仍能命中第一条指令。
+	other := append(code(nil), b...)
+	other[6] = 2
+	child := c.Fork(other)
+	child.IP = 3
+	if err := child.Run(); err != nil || child.Regs[RAX] != 11 {
+		t.Fatalf("child: rax=%d err=%v", child.Regs[RAX], err)
+	}
+	c.IP = 0
+	if err := c.Run(); err != nil || c.Regs[RAX] != 9 || c.Remaining() != 0 {
+		t.Fatalf("parent: rax=%d remaining=%d err=%v", c.Regs[RAX], c.Remaining(), err)
+	}
+}
+
+func TestDecodeRegisterLoopAcrossProtectedPage(t *testing.T) {
+	m := new(loader.Memory)
+	b := make([]byte, 8192)
+	copy(b[4093:], code{
+		0x48, 0x89, 0xd8, // mov rax,rbx
+		0x48, 0x01, 0xd0, // add rax,rdx
+		0x0f, 5, // syscall
+	})
+	base, ok := m.MapFile(0, 8192, true, false, true, false, b)
+	if !ok {
+		t.Fatal("map")
+	}
+	c := New(m, base+4093, 0, 8)
+	c.decoder.seen = decodeSlots - 1
+	c.Regs[RBX], c.Regs[RDX] = 3, 4
+	for range 2 {
+		c.IP = base + 4093
+		if err := c.Run(); err != nil || c.Regs[RAX] != 7 {
+			t.Fatalf("warm loop: rax=%d err=%v", c.Regs[RAX], err)
+		}
+	}
+	if !m.Protect(base+4096, 4096, true, false) {
+		t.Fatal("protect")
+	}
+	c.IP = base + 4093
+	if err := c.Run(); err == nil || !strings.Contains(err.Error(), "fetch at") ||
+		c.IP != base+4096 || c.Regs[RAX] != 3 || c.Remaining() != 0 {
+		t.Fatalf("revoked execute: ip=%#x rax=%d remaining=%d err=%v", c.IP, c.Regs[RAX], c.Remaining(), err)
 	}
 }
 
